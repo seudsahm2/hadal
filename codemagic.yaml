@@ -1,0 +1,33 @@
+workflows:
+  hadal-release:
+    name: HADAL Android & iOS Release
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      flutter: stable
+      xcode: latest
+      vars:
+        PACKAGE_NAME: "com.sudotechlabs.hadal"
+    scripts:
+      - name: Install dependencies
+        script: flutter pub get
+      - name: Static analysis & automated tests
+        script: |
+          flutter analyze
+          flutter test
+      - name: Build Android App Bundle (Impeller + Obfuscation + Crashlytics Symbols)
+        script: |
+          flutter build appbundle --release \
+            --obfuscate \
+            --split-debug-info=build/symbols/android \
+            --dart-define-from-file=dart_defines.json
+      - name: Build iOS IPA (Impeller + Obfuscation + Symbols)
+        script: |
+          flutter build ipa --release \
+            --obfuscate \
+            --split-debug-info=build/symbols/ios \
+            --dart-define-from-file=dart_defines.json
+    artifacts:
+      - build/app/outputs/bundle/release/*.aab
+      - build/ios/ipa/*.ipa
+      - build/symbols/**/*
