@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hadal/app/app.dart';
+import 'package:hadal/core/storage/hadal_storage_service.dart';
 import 'package:hadal/core/constants/game_constants.dart';
 
 void main() {
@@ -26,32 +27,27 @@ void main() {
       );
     });
 
-    testWidgets('Splash -> HangarDeck -> GameScreen -> Abort navigation', (
+    testWidgets('Splash -> v2 first-launch intro (The Lantern)', (
       tester,
     ) async {
+      await tester.runAsync(() async {
+        await HadalStorageService.instance.init();
+        await HadalStorageService.instance.clearForTest();
+      });
       await tester.pumpWidget(const ProviderScope(child: HadalApp()));
 
-      expect(find.text('HADAL'), findsOneWidget);
-      expect(find.text('CALIBRATING SONAR ARRAY...'), findsOneWidget);
+      expect(find.text('HADAL'), findsWidgets);
 
-      // Advance past splash calibration (2.2s) into HangarDeckScreen
+      // Advance past splash calibration (2.2s) into the v2 home, which
+      // opens the first-launch intro on a fresh profile.
       await tester.pump(const Duration(milliseconds: 2300));
-      await tester.pump(const Duration(milliseconds: 400));
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
 
-      expect(find.textContaining('DEPLOY BATHYSPHERE'), findsOneWidget);
-
-      await tester.tap(find.textContaining('DEPLOY BATHYSPHERE'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-
-      expect(find.text('HULL PSI'), findsOneWidget);
-      expect(find.text('ABORT'), findsOneWidget);
-
-      await tester.tap(find.text('ABORT'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-
-      expect(find.textContaining('DEPLOY BATHYSPHERE'), findsOneWidget);
+      expect(find.text('BEGIN THE DIVE'), findsWidgets);
+      // Let the intro fade-in finish before the tree is torn down.
+      await tester.pump(const Duration(milliseconds: 1600));
     });
   });
 }

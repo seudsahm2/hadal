@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hadal/app/app.dart';
 import 'package:hadal/core/constants/remote_config_defaults.dart';
@@ -12,6 +13,8 @@ import 'package:material_ui/material_ui.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Fonts are bundled in assets/google_fonts: work offline, no network fetch.
+  GoogleFonts.config.allowRuntimeFetching = false;
   await HadalStorageService.instance.init();
   final firebaseReady = await HadalTelemetryService.instance.initialize();
   HadalRemoteConfigService.instance.initialize(

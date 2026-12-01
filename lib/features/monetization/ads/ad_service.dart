@@ -10,6 +10,12 @@ enum RewardedPlacement {
   emergencyHullPatch,
   decryptBlackboxFast,
   doubleSalvageExtraction,
+
+  /// v2: ×2 Lumen after a race (player-chosen).
+  doubleLumen,
+
+  /// v2: +1 Daily Shift attempt (player-chosen).
+  extraDailyShift,
 }
 
 abstract class AdGateway {

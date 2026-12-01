@@ -54,6 +54,20 @@ class HadalStorageService {
     await box.put(_profileKey, profile.toMap());
   }
 
+  /// Raw map storage for feature modules (e.g. v2 Descent progress).
+  Map<dynamic, dynamic>? readMap(String key) {
+    final box = _box;
+    if (box == null || !box.isOpen) return null;
+    final raw = box.get(key);
+    return raw is Map ? raw : null;
+  }
+
+  Future<void> writeMap(String key, Map<String, dynamic> value) async {
+    final box = _box;
+    if (box == null || !box.isOpen) return;
+    await box.put(key, value);
+  }
+
   Future<void> clearForTest() async {
     final box = _box;
     if (box != null && box.isOpen) {

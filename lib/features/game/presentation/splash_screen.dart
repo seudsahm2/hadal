@@ -40,7 +40,7 @@ class _SplashScreenState extends State<SplashScreen>
   void _enterHangar() {
     if (_navigated || !mounted) return;
     _navigated = true;
-    Navigator.of(context).pushReplacementNamed(AppRoutes.hangarDeck);
+    Navigator.of(context).pushReplacementNamed(AppRoutes.descentHome);
   }
 
   @override
@@ -62,7 +62,7 @@ class _SplashScreenState extends State<SplashScreen>
             Opacity(
               opacity: 0.34,
               child: Image.asset(
-                'assets/images/photo_2_2026-11-28_23-22-05.jpg',
+                'assets/images/splash_backdrop.jpg',
                 fit: BoxFit.cover,
               ),
             ),
@@ -106,7 +106,7 @@ class _SplashScreenState extends State<SplashScreen>
                       ),
                       clipBehavior: Clip.antiAlias,
                       child: Image.asset(
-                        'assets/images/photo_1_2026-11-28_23-22-05.jpg',
+                        'assets/images/hadal_logo.jpg',
                         fit: BoxFit.cover,
                       ),
                     ),

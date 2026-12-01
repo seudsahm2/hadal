@@ -1,7 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:hadal/features/descent/ui/descent_home_screen.dart';
+import 'package:hadal/features/descent/ui/descent_splash_screen.dart';
 import 'package:hadal/features/game/presentation/game_screen.dart';
 import 'package:hadal/features/game/presentation/hangar_deck_screen.dart';
-import 'package:hadal/features/game/presentation/splash_screen.dart';
 import 'package:hadal/features/multiplayer/domain/matchmaking_state.dart';
 
 /// Optional route arguments when deploying into a Campaign node or Ranked 1v1 match.
@@ -20,6 +21,9 @@ abstract final class AppRoutes {
   static const String splash = '/';
   static const String hangarDeck = '/hangar';
   static const String trenchDeployment = '/trench';
+
+  /// v2 home (HADAL v2 "The Lantern").
+  static const String descentHome = '/descent';
 }
 
 /// Central route generator with deep-water fade transitions.
@@ -37,6 +41,16 @@ abstract final class AppRouter {
           ),
           transitionDuration: const Duration(milliseconds: 220),
         );
+      case AppRoutes.descentHome:
+        return PageRouteBuilder<void>(
+          settings: settings,
+          pageBuilder: (_, _, _) => const DescentHomeScreen(),
+          transitionsBuilder: (_, animation, _, child) => FadeTransition(
+            opacity: animation,
+            child: child,
+          ),
+          transitionDuration: const Duration(milliseconds: 600),
+        );
       case AppRoutes.hangarDeck:
         return PageRouteBuilder<void>(
           settings: settings,
@@ -51,7 +65,7 @@ abstract final class AppRouter {
       default:
         return MaterialPageRoute<void>(
           settings: settings,
-          builder: (_) => const SplashScreen(),
+          builder: (_) => const DescentSplashScreen(),
         );
     }
   }

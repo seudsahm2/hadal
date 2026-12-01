@@ -36,9 +36,9 @@ dev_dependencies:
 flutter_launcher_icons:
   android: true
   ios: true
-  image_path: "assets/images/photo_1_2026-11-28_23-22-05.jpg"
+  image_path: "art_source/legacy_originals/photo_1_2026-11-28_23-22-05.jpg"
   adaptive_icon_background: "#04070B"
-  adaptive_icon_foreground: "assets/images/photo_1_2026-11-28_23-22-05.jpg"
+  adaptive_icon_foreground: "art_source/legacy_originals/photo_1_2026-11-28_23-22-05.jpg"
 
 flutter:
   uses-material-design: true
@@ -51,3 +51,4 @@ flutter:
     - assets/audio/
     - assets/images/
     - assets/rive/
+    - assets/google_fonts/

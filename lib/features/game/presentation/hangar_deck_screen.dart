@@ -191,7 +191,7 @@ class _HangarDeckScreenState extends ConsumerState<HangarDeckScreen> {
               ClipRRect(
                 borderRadius: BorderRadius.circular(6),
                 child: Image.asset(
-                  'assets/images/photo_1_2026-11-28_23-22-05.jpg',
+                  'assets/images/hadal_logo.jpg',
                   width: 34,
                   height: 34,
                   fit: BoxFit.cover,
