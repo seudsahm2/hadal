@@ -52,3 +52,7 @@ dart_defines.json
 *.jks
 *.keystore
 android/key.properties
+
+# Designer masters & recordings (large binaries; kept locally, never bundled)
+art_source/v3_masters/
+art_source/playtest/
