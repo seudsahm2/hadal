@@ -1,0 +1,483 @@
+{
+ "schema_version": 3,
+ "category_id": 4,
+ "category_key": "04_abilities",
+ "name": "Ship Special Abilities",
+ "bus": "bus_combat_abilities_powerups",
+ "folder": "assets/audio/ogg/04_abilities/",
+ "source_manifest": "category4_ship_abilities_manifest.json",
+ "global_mix_rules": {
+  "player_ability_bus_volume": 0.92,
+  "rival_ability_3d_max_volume": 0.65,
+  "duck_bgm_during_ultimate_to": 0.45,
+  "flak_single_shot_pitch_randomization_percent": 6.0
+ },
+ "entry_count": 12,
+ "entries": [
+  {
+   "id": "ability_t1_rov7_magwinch_launch_clamp",
+   "file": "ability_01_t1_rov7_magwinch_launch_clamp_oneshot.ogg",
+   "path": "assets/audio/ogg/04_abilities/ability_01_t1_rov7_magwinch_launch_clamp_oneshot.ogg",
+   "source_wav": "ability_01_t1_rov7_magwinch_launch_clamp_oneshot.wav",
+   "category_id": 4,
+   "bus": "bus_combat_abilities_powerups",
+   "type": "ability_oneshot",
+   "loop": false,
+   "duration_sec": 1.65,
+   "volume": 0.9,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_MagWinch_Right",
+    "Socket_MagWinch_Left"
+   ],
+   "socket_owners": {
+    "Socket_MagWinch_Right": [
+     "tier1_rov7_reef_striker"
+    ],
+    "Socket_MagWinch_Left": [
+     "tier1_rov7_reef_striker"
+    ]
+   },
+   "ship_label": "Tier 1 — ROV-7 Reef Striker (tier1_rov7_reef_striker_hq_v2.glb)",
+   "ship_id": "tier1_rov7_reef_striker",
+   "animation_owners": {
+    "Special_MagWinch_Slingshot": [
+     "tier1_rov7_reef_striker"
+    ]
+   },
+   "ability": "Mag-Winch Slingshot (Phase 1: Harpoon Fire & Clamp)",
+   "key_timestamps_sec": {
+    "harpoon_fire": 0.01,
+    "magnetic_clamp_clank": 0.34
+   },
+   "sync_animation": "Special_MagWinch_Slingshot"
+  },
+  {
+   "id": "ability_t1_rov7_magwinch_slingshot_release",
+   "file": "ability_01b_t1_rov7_magwinch_slingshot_release_oneshot.ogg",
+   "path": "assets/audio/ogg/04_abilities/ability_01b_t1_rov7_magwinch_slingshot_release_oneshot.ogg",
+   "source_wav": "ability_01b_t1_rov7_magwinch_slingshot_release_oneshot.wav",
+   "category_id": 4,
+   "bus": "bus_combat_abilities_powerups",
+   "type": "ability_oneshot",
+   "loop": false,
+   "duration_sec": 1.7,
+   "volume": 0.92,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_MagWinch_Right",
+    "Socket_Thruster_Rear"
+   ],
+   "socket_owners": {
+    "Socket_MagWinch_Right": [
+     "tier1_rov7_reef_striker"
+    ],
+    "Socket_Thruster_Rear": [
+     "tier1_rov7_reef_striker",
+     "tier3_vx1_abyssal_viper",
+     "tier5_kr5_crimson_mako",
+     "tier6_x13_cavitation_dart",
+     "tier7_tr7_manta_sovereign"
+    ]
+   },
+   "ship_label": "Tier 1 — ROV-7 Reef Striker (tier1_rov7_reef_striker_hq_v2.glb)",
+   "ship_id": "tier1_rov7_reef_striker",
+   "animation_owners": {
+    "Special_MagWinch_Slingshot": [
+     "tier1_rov7_reef_striker"
+    ]
+   },
+   "ability": "Mag-Winch Slingshot (Phase 2: Reel-In & Speed-Siphon Boost)",
+   "key_timestamps_sec": {
+    "winch_zip_start": 0.0,
+    "slingshot_snap_boost": 0.3
+   },
+   "sync_animation": "Special_MagWinch_Slingshot"
+  },
+  {
+   "id": "ability_t2_uaf9_mhd_ghost_cloak_engage",
+   "file": "ability_02_t2_uaf9_mhd_ghost_cloak_engage_oneshot.ogg",
+   "path": "assets/audio/ogg/04_abilities/ability_02_t2_uaf9_mhd_ghost_cloak_engage_oneshot.ogg",
+   "source_wav": "ability_02_t2_uaf9_mhd_ghost_cloak_engage_oneshot.wav",
+   "category_id": 4,
+   "bus": "bus_combat_abilities_powerups",
+   "type": "ability_oneshot",
+   "loop": false,
+   "duration_sec": 2.2,
+   "volume": 0.88,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_GhostCloak_Origin"
+   ],
+   "socket_owners": {
+    "Socket_GhostCloak_Origin": [
+     "tier2_uaf9_shadow_ray"
+    ]
+   },
+   "ship_label": "Tier 2 — UAF-9 Shadow Ray (tier2_uaf9_shadow_ray_hq.glb)",
+   "ship_id": "tier2_uaf9_shadow_ray",
+   "animation_owners": {
+    "Special_MHD_Acoustic_Ghost": [
+     "tier2_uaf9_shadow_ray"
+    ]
+   },
+   "ability": "MHD Acoustic Ghost (Cloak Engage / Disengage)",
+   "sync_animation": "Special_MHD_Acoustic_Ghost"
+  },
+  {
+   "id": "ability_t2_uaf9_mhd_ghost_stealth_active",
+   "file": "ability_02b_t2_uaf9_mhd_ghost_stealth_active_loop.ogg",
+   "path": "assets/audio/ogg/04_abilities/ability_02b_t2_uaf9_mhd_ghost_stealth_active_loop.ogg",
+   "source_wav": "ability_02b_t2_uaf9_mhd_ghost_stealth_active_loop.wav",
+   "category_id": 4,
+   "bus": "bus_combat_abilities_powerups",
+   "type": "ability_loop",
+   "loop": true,
+   "duration_sec": 4.0,
+   "volume": 0.58,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_GhostCloak_Origin"
+   ],
+   "socket_owners": {
+    "Socket_GhostCloak_Origin": [
+     "tier2_uaf9_shadow_ray"
+    ]
+   },
+   "ship_label": "Tier 2 — UAF-9 Shadow Ray (tier2_uaf9_shadow_ray_hq.glb)",
+   "ship_id": "tier2_uaf9_shadow_ray",
+   "animation_owners": {
+    "Special_MHD_Acoustic_Ghost": [
+     "tier2_uaf9_shadow_ray"
+    ]
+   },
+   "ability": "MHD Acoustic Ghost (Active Stealth Field Loop)",
+   "sync_animation": "Special_MHD_Acoustic_Ghost"
+  },
+  {
+   "id": "ability_t3_vx1_flak_curtain_shot",
+   "file": "ability_03_t3_vx1_flak_curtain_shot_oneshot.ogg",
+   "path": "assets/audio/ogg/04_abilities/ability_03_t3_vx1_flak_curtain_shot_oneshot.ogg",
+   "source_wav": "ability_03_t3_vx1_flak_curtain_shot_oneshot.wav",
+   "category_id": 4,
+   "bus": "bus_combat_abilities_powerups",
+   "type": "ability_oneshot",
+   "loop": false,
+   "duration_sec": 0.48,
+   "volume": 0.86,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_CannonPod_Right",
+    "Socket_CannonPod_Left"
+   ],
+   "socket_owners": {
+    "Socket_CannonPod_Right": [
+     "tier3_vx1_abyssal_viper"
+    ],
+    "Socket_CannonPod_Left": [
+     "tier3_vx1_abyssal_viper"
+    ]
+   },
+   "ship_label": "Tier 3 — VX-1 Abyssal Viper (tier3_vx1_abyssal_viper_hq.glb)",
+   "ship_id": "tier3_vx1_abyssal_viper",
+   "animation_owners": {
+    "Special_Supercavitation_Flak_Curtain": [
+     "tier3_vx1_abyssal_viper"
+    ]
+   },
+   "ability": "Supercavitation Flak Curtain (Single Autocannon Round)",
+   "trigger_note": "Fire every 100-130ms alternating CannonPod_Left / CannonPod_Right with +/-6% pitch variation",
+   "sync_animation": "Special_Supercavitation_Flak_Curtain"
+  },
+  {
+   "id": "ability_t3_vx1_flak_curtain_barrage",
+   "file": "ability_03b_t3_vx1_flak_curtain_barrage_loop.ogg",
+   "path": "assets/audio/ogg/04_abilities/ability_03b_t3_vx1_flak_curtain_barrage_loop.ogg",
+   "source_wav": "ability_03b_t3_vx1_flak_curtain_barrage_loop.wav",
+   "category_id": 4,
+   "bus": "bus_combat_abilities_powerups",
+   "type": "ability_loop",
+   "loop": true,
+   "duration_sec": 2.4,
+   "volume": 0.84,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_CannonPod_Right",
+    "Socket_CannonPod_Left"
+   ],
+   "socket_owners": {
+    "Socket_CannonPod_Right": [
+     "tier3_vx1_abyssal_viper"
+    ],
+    "Socket_CannonPod_Left": [
+     "tier3_vx1_abyssal_viper"
+    ]
+   },
+   "ship_label": "Tier 3 — VX-1 Abyssal Viper (tier3_vx1_abyssal_viper_hq.glb)",
+   "ship_id": "tier3_vx1_abyssal_viper",
+   "animation_owners": {
+    "Special_Supercavitation_Flak_Curtain": [
+     "tier3_vx1_abyssal_viper"
+    ]
+   },
+   "ability": "Supercavitation Flak Curtain (Continuous 500-RPM Barrage Loop)",
+   "trigger_note": "Alternative single-voice loop for the full 5.0s overclock duration (zero CPU voice overhead)",
+   "sync_animation": "Special_Supercavitation_Flak_Curtain"
+  },
+  {
+   "id": "ability_t4_s12_active_sonar_concussion",
+   "file": "ability_04_t4_s12_active_sonar_concussion_oneshot.ogg",
+   "path": "assets/audio/ogg/04_abilities/ability_04_t4_s12_active_sonar_concussion_oneshot.ogg",
+   "source_wav": "ability_04_t4_s12_active_sonar_concussion_oneshot.wav",
+   "category_id": 4,
+   "bus": "bus_combat_abilities_powerups",
+   "type": "ability_oneshot",
+   "loop": false,
+   "duration_sec": 3.4,
+   "volume": 0.94,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_Sonar_Nose"
+   ],
+   "socket_owners": {
+    "Socket_Sonar_Nose": [
+     "tier4_s12_barracuda",
+     "pwr_force_aegis"
+    ]
+   },
+   "ship_label": "Tier 4 — S-12 Barracuda (tier4_s12_barracuda_hq.glb)",
+   "ship_id": "tier4_s12_barracuda",
+   "animation_owners": {
+    "Special_Active_Sonar_Concussion": [
+     "tier4_s12_barracuda"
+    ]
+   },
+   "ability": "Active Sonar Concussion (250m Shockwave Cone)",
+   "key_timestamps_sec": {
+    "sonar_ping": 0.01,
+    "shockwave_boom": 0.32
+   },
+   "sync_animation": "Special_Active_Sonar_Concussion"
+  },
+  {
+   "id": "ability_t5_kr5_quad_shkval_salvo",
+   "file": "ability_05_t5_kr5_quad_shkval_salvo_oneshot.ogg",
+   "path": "assets/audio/ogg/04_abilities/ability_05_t5_kr5_quad_shkval_salvo_oneshot.ogg",
+   "source_wav": "ability_05_t5_kr5_quad_shkval_salvo_oneshot.wav",
+   "category_id": 4,
+   "bus": "bus_combat_abilities_powerups",
+   "type": "ability_oneshot",
+   "loop": false,
+   "duration_sec": 3.2,
+   "volume": 0.92,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_Torpedo_UpperRight",
+    "Socket_Torpedo_UpperLeft",
+    "Socket_Torpedo_LowerRight",
+    "Socket_Torpedo_LowerLeft"
+   ],
+   "socket_owners": {
+    "Socket_Torpedo_UpperRight": [
+     "tier5_kr5_crimson_mako"
+    ],
+    "Socket_Torpedo_UpperLeft": [
+     "tier5_kr5_crimson_mako"
+    ],
+    "Socket_Torpedo_LowerRight": [
+     "tier5_kr5_crimson_mako"
+    ],
+    "Socket_Torpedo_LowerLeft": [
+     "tier5_kr5_crimson_mako"
+    ]
+   },
+   "ship_label": "Tier 5 — KR-5 Crimson Mako (tier5_kr5_crimson_mako_hq.glb)",
+   "ship_id": "tier5_kr5_crimson_mako",
+   "animation_owners": {
+    "Special_Quad_Shkval_Salvo": [
+     "tier5_kr5_crimson_mako"
+    ]
+   },
+   "ability": "Quad Shkval Salvo (Bay Doors + 4 Supercavitating Torpedoes)",
+   "key_timestamps_sec": {
+    "bay_doors_open": 0.0,
+    "torpedo_1": 0.26,
+    "torpedo_2": 0.48,
+    "torpedo_3": 0.7,
+    "torpedo_4": 0.92
+   },
+   "sync_animation": "Special_Quad_Shkval_Salvo"
+  },
+  {
+   "id": "ability_t6_x13_zerodrag_warp_ignite",
+   "file": "ability_06_t6_x13_zerodrag_warp_ignite_oneshot.ogg",
+   "path": "assets/audio/ogg/04_abilities/ability_06_t6_x13_zerodrag_warp_ignite_oneshot.ogg",
+   "source_wav": "ability_06_t6_x13_zerodrag_warp_ignite_oneshot.wav",
+   "category_id": 4,
+   "bus": "bus_combat_abilities_powerups",
+   "type": "ability_oneshot",
+   "loop": false,
+   "duration_sec": 2.2,
+   "volume": 0.9,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_Nose_Cavitator"
+   ],
+   "socket_owners": {
+    "Socket_Nose_Cavitator": [
+     "tier6_x13_cavitation_dart"
+    ]
+   },
+   "ship_label": "Tier 6 — X-13 Cavitation Dart (tier6_x13_cavitation_dart_hq.glb)",
+   "ship_id": "tier6_x13_cavitation_dart",
+   "animation_owners": {
+    "Special_ZeroDrag_Warp_Envelope": [
+     "tier6_x13_cavitation_dart"
+    ]
+   },
+   "ability": "Zero-Drag Warp Envelope (Bubble Snap & Ignite)",
+   "key_timestamps_sec": {
+    "pressure_inhale": 0.0,
+    "bubble_snap_implosion": 0.09
+   },
+   "sync_animation": "Special_ZeroDrag_Warp_Envelope"
+  },
+  {
+   "id": "ability_t6_x13_zerodrag_warp_envelope",
+   "file": "ability_06b_t6_x13_zerodrag_warp_envelope_loop.ogg",
+   "path": "assets/audio/ogg/04_abilities/ability_06b_t6_x13_zerodrag_warp_envelope_loop.ogg",
+   "source_wav": "ability_06b_t6_x13_zerodrag_warp_envelope_loop.wav",
+   "category_id": 4,
+   "bus": "bus_combat_abilities_powerups",
+   "type": "ability_loop",
+   "loop": true,
+   "duration_sec": 4.0,
+   "volume": 0.64,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_Nose_Cavitator"
+   ],
+   "socket_owners": {
+    "Socket_Nose_Cavitator": [
+     "tier6_x13_cavitation_dart"
+    ]
+   },
+   "ship_label": "Tier 6 — X-13 Cavitation Dart (tier6_x13_cavitation_dart_hq.glb)",
+   "ship_id": "tier6_x13_cavitation_dart",
+   "animation_owners": {
+    "Special_ZeroDrag_Warp_Envelope": [
+     "tier6_x13_cavitation_dart"
+    ]
+   },
+   "ability": "Zero-Drag Warp Envelope (Active Hyper-Velocity Bubble Loop)",
+   "sync_animation": "Special_ZeroDrag_Warp_Envelope"
+  },
+  {
+   "id": "ability_t7_tr7_saltwater_emp_maelstrom",
+   "file": "ability_07_t7_tr7_saltwater_emp_maelstrom_oneshot.ogg",
+   "path": "assets/audio/ogg/04_abilities/ability_07_t7_tr7_saltwater_emp_maelstrom_oneshot.ogg",
+   "source_wav": "ability_07_t7_tr7_saltwater_emp_maelstrom_oneshot.wav",
+   "category_id": 4,
+   "bus": "bus_combat_abilities_powerups",
+   "type": "ability_oneshot",
+   "loop": false,
+   "duration_sec": 3.6,
+   "volume": 0.96,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_EMP_Origin_360",
+    "Socket_WingTip_Right",
+    "Socket_WingTip_Left"
+   ],
+   "socket_owners": {
+    "Socket_EMP_Origin_360": [
+     "tier7_tr7_manta_sovereign"
+    ],
+    "Socket_WingTip_Right": [
+     "tier6_x13_cavitation_dart",
+     "tier7_tr7_manta_sovereign"
+    ],
+    "Socket_WingTip_Left": [
+     "tier6_x13_cavitation_dart",
+     "tier7_tr7_manta_sovereign"
+    ]
+   },
+   "ship_label": "Tier 7 — TR-7 Manta Sovereign (tier7_tr7_manta_sovereign_hq.glb)",
+   "ship_id": "tier7_tr7_manta_sovereign",
+   "animation_owners": {
+    "Special_Saltwater_EMP_Maelstrom": [
+     "tier7_tr7_manta_sovereign"
+    ]
+   },
+   "ability": "Saltwater EMP Maelstrom (360-Degree Plasma Discharge)",
+   "key_timestamps_sec": {
+    "capacitor_charge_start": 0.0,
+    "emp_discharge_boom": 0.54
+   },
+   "sync_animation": "Special_Saltwater_EMP_Maelstrom"
+  },
+  {
+   "id": "ability_t8_ox1_abyssal_vortex_charge",
+   "file": "ability_08_t8_ox1_abyssal_vortex_charge_oneshot.ogg",
+   "path": "assets/audio/ogg/04_abilities/ability_08_t8_ox1_abyssal_vortex_charge_oneshot.ogg",
+   "source_wav": "ability_08_t8_ox1_abyssal_vortex_charge_oneshot.wav",
+   "category_id": 4,
+   "bus": "bus_combat_abilities_powerups",
+   "type": "ability_oneshot",
+   "loop": false,
+   "duration_sec": 3.8,
+   "volume": 0.96,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_BowRam_VortexOrigin",
+    "Socket_MaelstromWake_Rear"
+   ],
+   "socket_owners": {
+    "Socket_BowRam_VortexOrigin": [
+     "tier8_ox1_trench_leviathan"
+    ],
+    "Socket_MaelstromWake_Rear": [
+     "tier8_ox1_trench_leviathan"
+    ]
+   },
+   "ship_label": "Tier 8 — Omega-X1 Trench Leviathan (tier8_ox1_trench_leviathan_hq.glb)",
+   "ship_id": "tier8_ox1_trench_leviathan",
+   "animation_owners": {
+    "Special_Abyssal_Vortex_Charge": [
+     "tier8_ox1_trench_leviathan"
+    ]
+   },
+   "ability": "Abyssal Vortex Charge (Gravitational Bow Shield & Vortex Ram)",
+   "key_timestamps_sec": {
+    "bow_ram_lock": 0.02,
+    "gravitational_drop": 0.04
+   },
+   "sync_animation": "Special_Abyssal_Vortex_Charge"
+  }
+ ],
+ "total_bytes": 497069
+}

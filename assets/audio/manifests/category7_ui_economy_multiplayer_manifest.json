@@ -1,0 +1,395 @@
+{
+ "schema_version": 3,
+ "category_id": 7,
+ "category_key": "07_ui_mp",
+ "name": "UI, Economy, Progression & Multiplayer",
+ "bus": "bus_ui_economy_mp",
+ "folder": "assets/audio/ogg/07_ui_mp/",
+ "source_manifest": "category7_ui_economy_multiplayer_manifest.json",
+ "global_mix_rules": {
+  "ui_bus_default_volume": 0.78,
+  "economy_bus_default_volume": 0.88,
+  "boost_gate_combo_pitch_formula": "pow(2.0, min(chainedGatesCount, 8) / 12.0)",
+  "countdown_pitch_optional_step": "Play race_01 at pitch 1.0 (3), 1.06 (2), 1.12 (1), then fire race_02 on GO!",
+  "coin_pickup_pitch_randomization_percent": 6.0,
+  "crit_hit_pitch_randomization_percent": 5.0
+ },
+ "ram_preload_note": "Preload ALL 17 Category 7 files into RAM at app startup (zero latency for rapid clicks, coins, boost gates & crit hits!).",
+ "entry_count": 17,
+ "entries": [
+  {
+   "id": "ui_button_click",
+   "file": "ui_01_button_click_sonar_tap_oneshot.ogg",
+   "path": "assets/audio/ogg/07_ui_mp/ui_01_button_click_sonar_tap_oneshot.ogg",
+   "source_wav": "ui_01_button_click_sonar_tap_oneshot.wav",
+   "category_id": 7,
+   "bus": "bus_ui_economy_mp",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 0.24,
+   "volume": 0.76,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": false,
+   "group": "UI",
+   "trigger_event": "OnPrimaryButtonPress"
+  },
+  {
+   "id": "ui_button_hover",
+   "file": "ui_02_button_hover_tick_oneshot.ogg",
+   "path": "assets/audio/ogg/07_ui_mp/ui_02_button_hover_tick_oneshot.ogg",
+   "source_wav": "ui_02_button_hover_tick_oneshot.wav",
+   "category_id": 7,
+   "bus": "bus_ui_economy_mp",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 0.11,
+   "volume": 0.58,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": false,
+   "group": "UI",
+   "trigger_event": "OnButtonHover | OnCarouselTick"
+  },
+  {
+   "id": "ui_back_cancel",
+   "file": "ui_03_back_cancel_bloop_oneshot.ogg",
+   "path": "assets/audio/ogg/07_ui_mp/ui_03_back_cancel_bloop_oneshot.ogg",
+   "source_wav": "ui_03_back_cancel_bloop_oneshot.wav",
+   "category_id": 7,
+   "bus": "bus_ui_economy_mp",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 0.28,
+   "volume": 0.72,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": false,
+   "group": "UI",
+   "trigger_event": "OnBackButton | OnModalClose | OnCancel"
+  },
+  {
+   "id": "ui_tab_switch",
+   "file": "ui_04_tab_switch_slide_oneshot.ogg",
+   "path": "assets/audio/ogg/07_ui_mp/ui_04_tab_switch_slide_oneshot.ogg",
+   "source_wav": "ui_04_tab_switch_slide_oneshot.wav",
+   "category_id": 7,
+   "bus": "bus_ui_economy_mp",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 0.34,
+   "volume": 0.74,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": false,
+   "group": "UI",
+   "trigger_event": "OnTabSwipe | OnHangarShipRotateSwitch"
+  },
+  {
+   "id": "race_countdown_3_2_1",
+   "file": "race_01_countdown_beep_3_2_1_oneshot.ogg",
+   "path": "assets/audio/ogg/07_ui_mp/race_01_countdown_beep_3_2_1_oneshot.ogg",
+   "source_wav": "race_01_countdown_beep_3_2_1_oneshot.wav",
+   "category_id": 7,
+   "bus": "bus_ui_economy_mp",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 0.65,
+   "volume": 0.9,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": false,
+   "group": "RaceFlow",
+   "trigger_event": "OnCountdown3 | OnCountdown2 | OnCountdown1"
+  },
+  {
+   "id": "race_countdown_go",
+   "file": "race_02_countdown_go_horn_oneshot.ogg",
+   "path": "assets/audio/ogg/07_ui_mp/race_02_countdown_go_horn_oneshot.ogg",
+   "source_wav": "race_02_countdown_go_horn_oneshot.wav",
+   "category_id": 7,
+   "bus": "bus_ui_economy_mp",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 1.65,
+   "volume": 0.94,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": false,
+   "group": "RaceFlow",
+   "trigger_event": "OnCountdownGO"
+  },
+  {
+   "id": "race_boost_gate_combo",
+   "file": "race_03_boost_gate_combo_chime_oneshot.ogg",
+   "path": "assets/audio/ogg/07_ui_mp/race_03_boost_gate_combo_chime_oneshot.ogg",
+   "source_wav": "race_03_boost_gate_combo_chime_oneshot.wav",
+   "category_id": 7,
+   "bus": "bus_ui_economy_mp",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 1.05,
+   "volume": 0.88,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": false,
+   "attach_to_sockets": [
+    "Socket_SlalomGate_01",
+    "Socket_SlalomGate_02",
+    "Socket_SlalomGate_03",
+    "Socket_SlalomGate_04",
+    "Socket_SlalomGate_05",
+    "Socket_SlalomGate_06",
+    "Socket_ThermalDraftRing_01",
+    "Socket_ThermalDraftRing_02",
+    "Socket_ThermalDraftRing_03",
+    "Socket_ThermalDraftRing_04",
+    "Socket_ThermalDraftRing_05",
+    "Socket_ThermalDraftRing_06",
+    "Socket_ThermalDraftRing_07",
+    "Socket_DriftBoostGate_1",
+    "Socket_DriftBoostGate_2",
+    "Socket_DriftBoostGate_3",
+    "Socket_DriftBoostGate_4"
+   ],
+   "socket_owners": {
+    "Socket_SlalomGate_01": [
+     "structure_16_needle_spire_colonnade"
+    ],
+    "Socket_SlalomGate_02": [
+     "structure_16_needle_spire_colonnade"
+    ],
+    "Socket_SlalomGate_03": [
+     "structure_16_needle_spire_colonnade"
+    ],
+    "Socket_SlalomGate_04": [
+     "structure_16_needle_spire_colonnade"
+    ],
+    "Socket_SlalomGate_05": [
+     "structure_16_needle_spire_colonnade"
+    ],
+    "Socket_SlalomGate_06": [
+     "structure_16_needle_spire_colonnade"
+    ],
+    "Socket_ThermalDraftRing_01": [
+     "structure_18_abyssal_vent_escalator"
+    ],
+    "Socket_ThermalDraftRing_02": [
+     "structure_18_abyssal_vent_escalator"
+    ],
+    "Socket_ThermalDraftRing_03": [
+     "structure_18_abyssal_vent_escalator"
+    ],
+    "Socket_ThermalDraftRing_04": [
+     "structure_18_abyssal_vent_escalator"
+    ],
+    "Socket_ThermalDraftRing_05": [
+     "structure_18_abyssal_vent_escalator"
+    ],
+    "Socket_ThermalDraftRing_06": [
+     "structure_18_abyssal_vent_escalator"
+    ],
+    "Socket_ThermalDraftRing_07": [
+     "structure_18_abyssal_vent_escalator"
+    ],
+    "Socket_DriftBoostGate_1": [
+     "structure_20_midnight_void_slalom_loop"
+    ],
+    "Socket_DriftBoostGate_2": [
+     "structure_20_midnight_void_slalom_loop"
+    ],
+    "Socket_DriftBoostGate_3": [
+     "structure_20_midnight_void_slalom_loop"
+    ],
+    "Socket_DriftBoostGate_4": [
+     "structure_20_midnight_void_slalom_loop"
+    ]
+   },
+   "group": "RaceFlow",
+   "trigger_event": "OnPassBoostGate (pitch +1 semitone per chained ring!)"
+  },
+  {
+   "id": "race_lap_complete",
+   "file": "race_04_lap_complete_chime_oneshot.ogg",
+   "path": "assets/audio/ogg/07_ui_mp/race_04_lap_complete_chime_oneshot.ogg",
+   "source_wav": "race_04_lap_complete_chime_oneshot.wav",
+   "category_id": 7,
+   "bus": "bus_ui_economy_mp",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 1.8,
+   "volume": 0.88,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": false,
+   "group": "RaceFlow",
+   "trigger_event": "OnLapCompleted (Non-Final Lap)"
+  },
+  {
+   "id": "race_final_lap_alarm",
+   "file": "race_05_final_lap_alarm_horn_oneshot.ogg",
+   "path": "assets/audio/ogg/07_ui_mp/race_05_final_lap_alarm_horn_oneshot.ogg",
+   "source_wav": "race_05_final_lap_alarm_horn_oneshot.wav",
+   "category_id": 7,
+   "bus": "bus_ui_economy_mp",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 2.4,
+   "volume": 0.92,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": false,
+   "group": "RaceFlow",
+   "trigger_event": "OnFinalLapStart (trigger 900ms BGM crossfade into bgm_06_midnight_void_final_lap_boss_loop)"
+  },
+  {
+   "id": "econ_coin_pickup",
+   "file": "econ_01_coin_pickup_metallic_oneshot.ogg",
+   "path": "assets/audio/ogg/07_ui_mp/econ_01_coin_pickup_metallic_oneshot.ogg",
+   "source_wav": "econ_01_coin_pickup_metallic_oneshot.wav",
+   "category_id": 7,
+   "bus": "bus_ui_economy_mp",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 0.52,
+   "volume": 0.82,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": false,
+   "group": "Economy",
+   "trigger_event": "OnCollectCoin | OnCoinCounterTick"
+  },
+  {
+   "id": "econ_coin_jackpot",
+   "file": "econ_02_coin_jackpot_cascade_oneshot.ogg",
+   "path": "assets/audio/ogg/07_ui_mp/econ_02_coin_jackpot_cascade_oneshot.ogg",
+   "source_wav": "econ_02_coin_jackpot_cascade_oneshot.wav",
+   "category_id": 7,
+   "bus": "bus_ui_economy_mp",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 2.8,
+   "volume": 0.9,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": false,
+   "group": "Economy",
+   "trigger_event": "OnMatchWinPayout | On2xRewardedAdMultiplier | OnDailyStreakClaim"
+  },
+  {
+   "id": "econ_upgrade_installed",
+   "file": "econ_03_upgrade_installed_wrench_oneshot.ogg",
+   "path": "assets/audio/ogg/07_ui_mp/econ_03_upgrade_installed_wrench_oneshot.ogg",
+   "source_wav": "econ_03_upgrade_installed_wrench_oneshot.wav",
+   "category_id": 7,
+   "bus": "bus_ui_economy_mp",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 1.95,
+   "volume": 0.9,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": false,
+   "group": "Economy",
+   "key_timestamps_sec": {
+    "wrench_ratchet": 0.0,
+    "lock_in_chord": 0.3
+   },
+   "trigger_event": "OnSubmersibleStatUpgradeInstalled"
+  },
+  {
+   "id": "econ_mystery_crate_open",
+   "file": "econ_04_mystery_crate_open_oneshot.ogg",
+   "path": "assets/audio/ogg/07_ui_mp/econ_04_mystery_crate_open_oneshot.ogg",
+   "source_wav": "econ_04_mystery_crate_open_oneshot.wav",
+   "category_id": 7,
+   "bus": "bus_ui_economy_mp",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 3.2,
+   "volume": 0.92,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": false,
+   "group": "Economy",
+   "key_timestamps_sec": {
+    "charge_build": 0.0,
+    "crate_burst_reveal": 1.15
+   },
+   "trigger_event": "OnOpenMysteryCrate | OnRewardedAdBonusChest"
+  },
+  {
+   "id": "mp_online_match_found",
+   "file": "mp_01_online_match_found_radar_oneshot.ogg",
+   "path": "assets/audio/ogg/07_ui_mp/mp_01_online_match_found_radar_oneshot.ogg",
+   "source_wav": "mp_01_online_match_found_radar_oneshot.wav",
+   "category_id": 7,
+   "bus": "bus_ui_economy_mp",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 1.9,
+   "volume": 0.9,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": false,
+   "group": "Multiplayer",
+   "key_timestamps_sec": {
+    "radar_pings": 0.0,
+    "match_lock_chord": 0.42
+   },
+   "trigger_event": "OnOnlineMatchFound | OnWagerDuelAccepted"
+  },
+  {
+   "id": "mp_knockout_warning_siren",
+   "file": "mp_02_knockout_warning_siren_loop.ogg",
+   "path": "assets/audio/ogg/07_ui_mp/mp_02_knockout_warning_siren_loop.ogg",
+   "source_wav": "mp_02_knockout_warning_siren_loop.wav",
+   "category_id": 7,
+   "bus": "bus_ui_economy_mp",
+   "type": "loop",
+   "loop": true,
+   "duration_sec": 2.0,
+   "volume": 0.72,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": false,
+   "group": "Multiplayer",
+   "trigger_event": "WhileInLastPlaceDuringAbyssalKnockoutOrLeviathanBait"
+  },
+  {
+   "id": "mp_rival_eliminated",
+   "file": "mp_03_rival_eliminated_kill_confirm_oneshot.ogg",
+   "path": "assets/audio/ogg/07_ui_mp/mp_03_rival_eliminated_kill_confirm_oneshot.ogg",
+   "source_wav": "mp_03_rival_eliminated_kill_confirm_oneshot.wav",
+   "category_id": 7,
+   "bus": "bus_ui_economy_mp",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 1.25,
+   "volume": 0.94,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": false,
+   "group": "Multiplayer",
+   "trigger_event": "OnRivalSubmarineEliminated | OnWagerTakedown"
+  },
+  {
+   "id": "mp_boss_weakpoint_crit",
+   "file": "mp_04_boss_weakpoint_crit_hit_oneshot.ogg",
+   "path": "assets/audio/ogg/07_ui_mp/mp_04_boss_weakpoint_crit_hit_oneshot.ogg",
+   "source_wav": "mp_04_boss_weakpoint_crit_hit_oneshot.wav",
+   "category_id": 7,
+   "bus": "bus_ui_economy_mp",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 1.05,
+   "volume": 0.92,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": false,
+   "group": "Multiplayer",
+   "trigger_event": "OnWorldRaidBossWeakPointCriticalHit"
+  }
+ ],
+ "total_bytes": 423747
+}

@@ -1,0 +1,276 @@
+{
+ "schema_version": 3,
+ "category_id": 3,
+ "category_key": "03_engines",
+ "name": "Submersible Engines, Steering & Collisions",
+ "bus": "bus_engines",
+ "folder": "assets/audio/ogg/03_engines/",
+ "source_manifest": "category3_engines_steering_collisions_manifest.json",
+ "global_mix_rules": {
+  "player_engine_volume_range": [
+   0.34,
+   0.68
+  ],
+  "rival_ai_engine_max_volume": 0.28,
+  "engine_pitch_formula": "0.75 + 0.90 * clamp(currentSpeed / maxSpeed, 0.0, 1.0)",
+  "proximity_skim_combo_pitch_step": "pow(2.0, min(comboCount, 8) / 12.0)",
+  "impact_pitch_randomization_percent": 6.0
+ },
+ "entry_count": 10,
+ "entries": [
+  {
+   "id": "eng_mechanical_hydro_turbine",
+   "file": "eng_01_mechanical_hydro_turbine_t1_t3_t5_loop.ogg",
+   "path": "assets/audio/ogg/03_engines/eng_01_mechanical_hydro_turbine_t1_t3_t5_loop.ogg",
+   "source_wav": "eng_01_mechanical_hydro_turbine_t1_t3_t5_loop.wav",
+   "category_id": 3,
+   "bus": "bus_engines",
+   "type": "engine_loop",
+   "loop": true,
+   "duration_sec": 6.0,
+   "volume": 0.56,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_Thruster_Rear"
+   ],
+   "socket_owners": {
+    "Socket_Thruster_Rear": [
+     "tier1_rov7_reef_striker",
+     "tier3_vx1_abyssal_viper",
+     "tier5_kr5_crimson_mako",
+     "tier6_x13_cavitation_dart",
+     "tier7_tr7_manta_sovereign"
+    ]
+   },
+   "assign_to_ships": [
+    "Tier 1 — ROV-7 Reef Striker (tier1_rov7_reef_striker_hq_v2.glb)",
+    "Tier 3 — VX-1 Abyssal Viper (tier3_vx1_abyssal_viper_hq.glb)",
+    "Tier 5 — KR-5 Crimson Mako (tier5_kr5_crimson_mako_hq.glb)"
+   ],
+   "dynamic_pitch_range": [
+    0.75,
+    1.65
+   ]
+  },
+  {
+   "id": "eng_mhd_stealth_ion_hum",
+   "file": "eng_02_mhd_stealth_ion_hum_t2_t6_t7_loop.ogg",
+   "path": "assets/audio/ogg/03_engines/eng_02_mhd_stealth_ion_hum_t2_t6_t7_loop.ogg",
+   "source_wav": "eng_02_mhd_stealth_ion_hum_t2_t6_t7_loop.wav",
+   "category_id": 3,
+   "bus": "bus_engines",
+   "type": "engine_loop",
+   "loop": true,
+   "duration_sec": 6.0,
+   "volume": 0.52,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_MHD_Exhaust_Right",
+    "Socket_Thruster_Rear"
+   ],
+   "socket_owners": {
+    "Socket_MHD_Exhaust_Right": [
+     "tier2_uaf9_shadow_ray"
+    ],
+    "Socket_Thruster_Rear": [
+     "tier1_rov7_reef_striker",
+     "tier3_vx1_abyssal_viper",
+     "tier5_kr5_crimson_mako",
+     "tier6_x13_cavitation_dart",
+     "tier7_tr7_manta_sovereign"
+    ]
+   },
+   "assign_to_ships": [
+    "Tier 2 — UAF-9 Shadow Ray (tier2_uaf9_shadow_ray_hq.glb)",
+    "Tier 6 — X-13 Cavitation Dart (tier6_x13_cavitation_dart_hq.glb)",
+    "Tier 7 — TR-7 Manta Sovereign (tier7_tr7_manta_sovereign_hq.glb)"
+   ],
+   "dynamic_pitch_range": [
+    0.8,
+    1.75
+   ]
+  },
+  {
+   "id": "eng_heavy_dreadnought_reactor",
+   "file": "eng_03_heavy_dreadnought_reactor_t4_t8_loop.ogg",
+   "path": "assets/audio/ogg/03_engines/eng_03_heavy_dreadnought_reactor_t4_t8_loop.ogg",
+   "source_wav": "eng_03_heavy_dreadnought_reactor_t4_t8_loop.wav",
+   "category_id": 3,
+   "bus": "bus_engines",
+   "type": "engine_loop",
+   "loop": true,
+   "duration_sec": 6.0,
+   "volume": 0.58,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_Thruster_Center",
+    "Socket_Thruster_Right"
+   ],
+   "socket_owners": {
+    "Socket_Thruster_Center": [
+     "tier8_ox1_trench_leviathan"
+    ],
+    "Socket_Thruster_Right": [
+     "tier4_s12_barracuda",
+     "tier8_ox1_trench_leviathan",
+     "pwr_force_aegis"
+    ]
+   },
+   "assign_to_ships": [
+    "Tier 4 — S-12 Barracuda (tier4_s12_barracuda_hq.glb)",
+    "Tier 8 — Omega-X1 Trench Leviathan (tier8_ox1_trench_leviathan_hq.glb)"
+   ],
+   "dynamic_pitch_range": [
+    0.72,
+    1.55
+   ]
+  },
+  {
+   "id": "move_turbo_boost_ignite",
+   "file": "move_01_turbo_boost_ignite_oneshot.ogg",
+   "path": "assets/audio/ogg/03_engines/move_01_turbo_boost_ignite_oneshot.ogg",
+   "source_wav": "move_01_turbo_boost_ignite_oneshot.wav",
+   "category_id": 3,
+   "bus": "bus_engines",
+   "type": "movement_oneshot",
+   "loop": false,
+   "duration_sec": 2.2,
+   "volume": 0.86,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "impact_peak_sec": 0.04,
+   "trigger_event": "OnTurboBoostIgnite | OnBoostGatePass | OnRampLaunch"
+  },
+  {
+   "id": "move_high_g_drift_watershear",
+   "file": "move_02_high_g_drift_watershear_loop.ogg",
+   "path": "assets/audio/ogg/03_engines/move_02_high_g_drift_watershear_loop.ogg",
+   "source_wav": "move_02_high_g_drift_watershear_loop.wav",
+   "category_id": 3,
+   "bus": "bus_engines",
+   "type": "movement_loop",
+   "loop": true,
+   "duration_sec": 4.0,
+   "volume": 0.62,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "trigger_event": "Fade volume 0.0 -> 0.65 whenever abs(bankAngleDeg) > 18 or isCentrifugalDrifting"
+  },
+  {
+   "id": "move_canyon_roll_90deg",
+   "file": "move_03_canyon_roll_90deg_oneshot.ogg",
+   "path": "assets/audio/ogg/03_engines/move_03_canyon_roll_90deg_oneshot.ogg",
+   "source_wav": "move_03_canyon_roll_90deg_oneshot.wav",
+   "category_id": 3,
+   "bus": "bus_engines",
+   "type": "movement_oneshot",
+   "loop": false,
+   "duration_sec": 0.95,
+   "volume": 0.82,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "impact_peak_sec": 0.18,
+   "trigger_event": "OnPlayAnimation('Maneuver_90deg_CanyonRoll') | OnQuickDodgeRoll"
+  },
+  {
+   "id": "move_proximity_skim_near_miss",
+   "file": "move_04_proximity_skim_near_miss_oneshot.ogg",
+   "path": "assets/audio/ogg/03_engines/move_04_proximity_skim_near_miss_oneshot.ogg",
+   "source_wav": "move_04_proximity_skim_near_miss_oneshot.wav",
+   "category_id": 3,
+   "bus": "bus_engines",
+   "type": "reward_oneshot",
+   "loop": false,
+   "duration_sec": 1.15,
+   "volume": 0.84,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_ProximitySkim_Spire1",
+    "Socket_ProximitySkim_Spire2",
+    "Socket_ProximitySkim_Spire3",
+    "Socket_ProximitySkim_Spire4",
+    "Socket_ProximitySkim_Spire5"
+   ],
+   "socket_owners": {
+    "Socket_ProximitySkim_Spire1": [
+     "structure_16_needle_spire_colonnade"
+    ],
+    "Socket_ProximitySkim_Spire2": [
+     "structure_16_needle_spire_colonnade"
+    ],
+    "Socket_ProximitySkim_Spire3": [
+     "structure_16_needle_spire_colonnade"
+    ],
+    "Socket_ProximitySkim_Spire4": [
+     "structure_16_needle_spire_colonnade"
+    ],
+    "Socket_ProximitySkim_Spire5": [
+     "structure_16_needle_spire_colonnade"
+    ]
+   },
+   "impact_peak_sec": 0.06,
+   "trigger_event": "OnProximitySkimSpire | OnNearMissHazard | OnNearMissRival (increment pitch +1 semitone per combo chain!)"
+  },
+  {
+   "id": "impact_hull_scrape_metal",
+   "file": "impact_01_hull_scrape_metal_loop.ogg",
+   "path": "assets/audio/ogg/03_engines/impact_01_hull_scrape_metal_loop.ogg",
+   "source_wav": "impact_01_hull_scrape_metal_loop.wav",
+   "category_id": 3,
+   "bus": "bus_engines",
+   "type": "collision_loop",
+   "loop": true,
+   "duration_sec": 3.0,
+   "volume": 0.78,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "trigger_event": "WhileCollidingContinuousWithWallOrRivalHull (scale volume by relative tangential velocity)"
+  },
+  {
+   "id": "impact_heavy_rock_crash",
+   "file": "impact_02_heavy_rock_crash_oneshot.ogg",
+   "path": "assets/audio/ogg/03_engines/impact_02_heavy_rock_crash_oneshot.ogg",
+   "source_wav": "impact_02_heavy_rock_crash_oneshot.wav",
+   "category_id": 3,
+   "bus": "bus_engines",
+   "type": "collision_oneshot",
+   "loop": false,
+   "duration_sec": 2.2,
+   "volume": 0.94,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "impact_peak_sec": 0.01,
+   "trigger_event": "OnHeavyCollisionImpact (normalImpulse > threshold) | OnCrushedByHazard"
+  },
+  {
+   "id": "impact_hull_critical_warning",
+   "file": "impact_03_hull_critical_warning_loop.ogg",
+   "path": "assets/audio/ogg/03_engines/impact_03_hull_critical_warning_loop.ogg",
+   "source_wav": "impact_03_hull_critical_warning_loop.wav",
+   "category_id": 3,
+   "bus": "bus_engines",
+   "type": "status_loop",
+   "loop": true,
+   "duration_sec": 2.0,
+   "volume": 0.65,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "trigger_event": "WhilePlayerHullHealthPercent < 0.25 (pair with 700Hz underwater LPF on BGM bus!)"
+  }
+ ],
+ "total_bytes": 497164
+}

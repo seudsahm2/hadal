@@ -1,0 +1,400 @@
+{
+ "schema_version": 3,
+ "category_id": 2,
+ "category_key": "02_ambience",
+ "name": "Underwater Ambience & Structure Hazards",
+ "bus": "bus_ambience",
+ "folder": "assets/audio/ogg/02_ambience/",
+ "source_manifest": "category2_ambience_hazards_manifest.json",
+ "global_mix_rules": {
+  "ambience_bus_default_volume": 0.42,
+  "hazard_sfx_bus_default_volume": 0.88,
+  "spatial_3d_rolloff": "inverse_distance",
+  "spatial_3d_min_distance_m": 12.0,
+  "spatial_3d_max_distance_m": 85.0,
+  "pitch_randomization_percent_for_oneshots": 6.0
+ },
+ "entry_count": 10,
+ "entries": [
+  {
+   "id": "amb_deep_sea_pressure_bed",
+   "file": "amb_01_deep_sea_pressure_bed_loop.ogg",
+   "path": "assets/audio/ogg/02_ambience/amb_01_deep_sea_pressure_bed_loop.ogg",
+   "source_wav": "amb_01_deep_sea_pressure_bed_loop.wav",
+   "category_id": 2,
+   "bus": "bus_ambience",
+   "type": "ambience_loop",
+   "loop": true,
+   "duration_sec": 16.0,
+   "volume": 0.38,
+   "streaming": true,
+   "preload": false,
+   "spatial_3d": false,
+   "assign_to_oceans": [
+    "All Tiers 1-8 (Always-On Base Layer)"
+   ]
+  },
+  {
+   "id": "amb_vortex_charybdis_suction",
+   "file": "amb_02_vortex_charybdis_suction_loop.ogg",
+   "path": "assets/audio/ogg/02_ambience/amb_02_vortex_charybdis_suction_loop.ogg",
+   "source_wav": "amb_02_vortex_charybdis_suction_loop.wav",
+   "category_id": 2,
+   "bus": "bus_ambience",
+   "type": "structure_ambience_loop",
+   "loop": true,
+   "duration_sec": 12.0,
+   "volume": 0.65,
+   "streaming": true,
+   "preload": false,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_Charybdis_PullCenter",
+    "Socket_Whirlpool_PullCenter"
+   ],
+   "socket_owners": {
+    "Socket_Charybdis_PullCenter": [
+     "structure_11_abyssal_charybdis_eye"
+    ],
+    "Socket_Whirlpool_PullCenter": [
+     "structure_01_vortex_caldera"
+    ]
+   },
+   "assign_to_structures": [
+    "Structure #1 Vortex Caldera",
+    "Structure #11 Abyssal Charybdis Eye",
+    "Structure #21 Tidal Siphon Archway"
+   ],
+   "dynamic_modulation": "Scale volume 0.35 -> 0.95 as submarine radial distance approaches inner whirlpool rim"
+  },
+  {
+   "id": "amb_magma_hydrothermal_vent",
+   "file": "amb_03_magma_hydrothermal_vent_loop.ogg",
+   "path": "assets/audio/ogg/02_ambience/amb_03_magma_hydrothermal_vent_loop.ogg",
+   "source_wav": "amb_03_magma_hydrothermal_vent_loop.wav",
+   "category_id": 2,
+   "bus": "bus_ambience",
+   "type": "structure_ambience_loop",
+   "loop": true,
+   "duration_sec": 12.0,
+   "volume": 0.58,
+   "streaming": true,
+   "preload": false,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_CentralColumn_Core",
+    "Socket_LavaBed_KillZone"
+   ],
+   "socket_owners": {
+    "Socket_CentralColumn_Core": [
+     "structure_12_hydrothermal_helix_spiral"
+    ],
+    "Socket_LavaBed_KillZone": [
+     "structure_14_magma_rift_fault_crush"
+    ]
+   },
+   "assign_to_structures": [
+    "Structure #2 Magma Helix",
+    "Structure #8 Geothermal Vent Escalator",
+    "Structure #12 Hydrothermal Helix",
+    "Structure #14 Magma-Rift Fault Crush",
+    "Structure #18 Abyssal Vent Escalator",
+    "Structure #22 Basalt Lava-Bridge",
+    "Structure #24 Seismic Piston Caldera",
+    "Structure #28 Thermal Geyser Gauntlet"
+   ]
+  },
+  {
+   "id": "amb_brine_waterfall_cascade",
+   "file": "amb_04_brine_waterfall_cascade_loop.ogg",
+   "path": "assets/audio/ogg/02_ambience/amb_04_brine_waterfall_cascade_loop.ogg",
+   "source_wav": "amb_04_brine_waterfall_cascade_loop.wav",
+   "category_id": 2,
+   "bus": "bus_ambience",
+   "type": "structure_ambience_loop",
+   "loop": true,
+   "duration_sec": 12.0,
+   "volume": 0.62,
+   "streaming": true,
+   "preload": false,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_Waterfall1_DropLip",
+    "Socket_Waterfall2_DropZone",
+    "Socket_SplashBasin1_Landing"
+   ],
+   "socket_owners": {
+    "Socket_Waterfall1_DropLip": [
+     "structure_17_cascade_tiered_subduction_trench"
+    ],
+    "Socket_Waterfall2_DropZone": [
+     "structure_17_cascade_tiered_subduction_trench"
+    ],
+    "Socket_SplashBasin1_Landing": [
+     "structure_17_cascade_tiered_subduction_trench"
+    ]
+   },
+   "assign_to_structures": [
+    "Structure #7 Multi-Tier Subduction Gorge",
+    "Structure #17 Cascade Tiered Subduction Trench",
+    "Structure #26 Razor-Fin Canyon Chicanes"
+   ]
+  },
+  {
+   "id": "amb_biolum_glow_draft_hum",
+   "file": "amb_05_biolum_glow_draft_hum_loop.ogg",
+   "path": "assets/audio/ogg/02_ambience/amb_05_biolum_glow_draft_hum_loop.ogg",
+   "source_wav": "amb_05_biolum_glow_draft_hum_loop.wav",
+   "category_id": 2,
+   "bus": "bus_ambience",
+   "type": "slipstream_feedback_loop",
+   "loop": true,
+   "duration_sec": 10.0,
+   "volume": 0.55,
+   "streaming": true,
+   "preload": false,
+   "spatial_3d": false,
+   "assign_to_structures": [
+    "Structure #10 Pitch-Black Void Loop",
+    "Structure #16 Needle-Spire Colonnade",
+    "Structure #20 Midnight Void Slalom Loop",
+    "Structure #30 Abyssal Lantern-Arch Trench"
+   ],
+   "dynamic_modulation": "Fade volume 0.0 -> 0.72 and shift pitch +12% while submarine is inside glowing bioluminescent slipstream ribbon"
+  },
+  {
+   "id": "env_hazard_magma_geyser_burst",
+   "file": "env_hazard_01_magma_geyser_burst_oneshot.ogg",
+   "path": "assets/audio/ogg/02_ambience/env_hazard_01_magma_geyser_burst_oneshot.ogg",
+   "source_wav": "env_hazard_01_magma_geyser_burst_oneshot.wav",
+   "category_id": 2,
+   "bus": "bus_ambience",
+   "type": "hazard_oneshot",
+   "loop": false,
+   "duration_sec": 3.2,
+   "volume": 0.88,
+   "streaming": true,
+   "preload": false,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_LavaGeyser_1_Base",
+    "Socket_LavaGeyser_2_Base",
+    "Socket_LavaGeyser_3_Base",
+    "Socket_LavaGeyser_4_Base",
+    "Socket_SideJet1_RightToLeft_Origin",
+    "Socket_SideJet2_LeftToRight_Origin",
+    "Socket_SideJet3_RightToLeft_Origin",
+    "Socket_SideJet4_LeftToRight_Origin"
+   ],
+   "socket_owners": {
+    "Socket_LavaGeyser_1_Base": [
+     "structure_12_hydrothermal_helix_spiral"
+    ],
+    "Socket_LavaGeyser_2_Base": [
+     "structure_12_hydrothermal_helix_spiral"
+    ],
+    "Socket_LavaGeyser_3_Base": [
+     "structure_12_hydrothermal_helix_spiral"
+    ],
+    "Socket_LavaGeyser_4_Base": [
+     "structure_12_hydrothermal_helix_spiral"
+    ],
+    "Socket_SideJet1_RightToLeft_Origin": [
+     "structure_18_abyssal_vent_escalator"
+    ],
+    "Socket_SideJet2_LeftToRight_Origin": [
+     "structure_18_abyssal_vent_escalator"
+    ],
+    "Socket_SideJet3_RightToLeft_Origin": [
+     "structure_18_abyssal_vent_escalator"
+    ],
+    "Socket_SideJet4_LeftToRight_Origin": [
+     "structure_18_abyssal_vent_escalator"
+    ]
+   },
+   "telegraph_start_sec": 0.0,
+   "impact_peak_sec": 0.62,
+   "assign_to_structures": [
+    "Structure #2",
+    "Structure #8",
+    "Structure #12",
+    "Structure #18",
+    "Structure #28"
+   ]
+  },
+  {
+   "id": "env_hazard_glacial_ice_shelf_collapse",
+   "file": "env_hazard_02_glacial_ice_shelf_collapse_oneshot.ogg",
+   "path": "assets/audio/ogg/02_ambience/env_hazard_02_glacial_ice_shelf_collapse_oneshot.ogg",
+   "source_wav": "env_hazard_02_glacial_ice_shelf_collapse_oneshot.wav",
+   "category_id": 2,
+   "bus": "bus_ambience",
+   "type": "hazard_oneshot",
+   "loop": false,
+   "duration_sec": 3.8,
+   "volume": 0.92,
+   "streaming": true,
+   "preload": false,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_CollapsingShelf_LeftFork_Hitbox",
+    "Socket_CollapsingShelf_CenterFork1_Hitbox",
+    "Socket_CollapsingShelf_CenterFork2_Hitbox",
+    "Socket_CollapsingShelf_RightFork_Hitbox"
+   ],
+   "socket_owners": {
+    "Socket_CollapsingShelf_LeftFork_Hitbox": [
+     "structure_13_cryogenic_frost_shelf_labyrinth"
+    ],
+    "Socket_CollapsingShelf_CenterFork1_Hitbox": [
+     "structure_13_cryogenic_frost_shelf_labyrinth"
+    ],
+    "Socket_CollapsingShelf_CenterFork2_Hitbox": [
+     "structure_13_cryogenic_frost_shelf_labyrinth"
+    ],
+    "Socket_CollapsingShelf_RightFork_Hitbox": [
+     "structure_13_cryogenic_frost_shelf_labyrinth"
+    ]
+   },
+   "telegraph_start_sec": 0.0,
+   "impact_peak_sec": 1.05,
+   "assign_to_structures": [
+    "Structure #3 Shattering Glacial Maze",
+    "Structure #13 Cryogenic Frost-Shelf Labyrinth",
+    "Structure #23 Glacial Half-Pipe Chute"
+   ]
+  },
+  {
+   "id": "env_hazard_tectonic_jaw_grind_slam",
+   "file": "env_hazard_03_tectonic_jaw_grind_slam_oneshot.ogg",
+   "path": "assets/audio/ogg/02_ambience/env_hazard_03_tectonic_jaw_grind_slam_oneshot.ogg",
+   "source_wav": "env_hazard_03_tectonic_jaw_grind_slam_oneshot.wav",
+   "category_id": 2,
+   "bus": "bus_ambience",
+   "type": "hazard_oneshot",
+   "loop": false,
+   "duration_sec": 3.6,
+   "volume": 0.94,
+   "streaming": true,
+   "preload": false,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_JawGate1_EntryCrush_ThreadCenter",
+    "Socket_JawGate2_ShearLeft_ThreadCenter",
+    "Socket_JawGate3_ShearRight_ThreadCenter",
+    "Socket_JawGate4_FinalAbyss_ThreadCenter"
+   ],
+   "socket_owners": {
+    "Socket_JawGate1_EntryCrush_ThreadCenter": [
+     "structure_14_magma_rift_fault_crush"
+    ],
+    "Socket_JawGate2_ShearLeft_ThreadCenter": [
+     "structure_14_magma_rift_fault_crush"
+    ],
+    "Socket_JawGate3_ShearRight_ThreadCenter": [
+     "structure_14_magma_rift_fault_crush"
+    ],
+    "Socket_JawGate4_FinalAbyss_ThreadCenter": [
+     "structure_14_magma_rift_fault_crush"
+    ]
+   },
+   "telegraph_start_sec": 0.0,
+   "impact_peak_sec": 1.0,
+   "assign_to_structures": [
+    "Structure #4 Shifting Tectonic Crush",
+    "Structure #14 Magma-Rift Fault Crush",
+    "Structure #24 Seismic Piston Caldera"
+   ]
+  },
+  {
+   "id": "env_hazard_waterfall_plunge_splash",
+   "file": "env_hazard_04_waterfall_plunge_splash_oneshot.ogg",
+   "path": "assets/audio/ogg/02_ambience/env_hazard_04_waterfall_plunge_splash_oneshot.ogg",
+   "source_wav": "env_hazard_04_waterfall_plunge_splash_oneshot.wav",
+   "category_id": 2,
+   "bus": "bus_ambience",
+   "type": "hazard_oneshot",
+   "loop": false,
+   "duration_sec": 2.8,
+   "volume": 0.86,
+   "streaming": true,
+   "preload": false,
+   "spatial_3d": false,
+   "telegraph_start_sec": 0.0,
+   "impact_peak_sec": 0.12,
+   "trigger_event": "OnSubmarineEnterSplashBasin | OnHighDropLanding",
+   "assign_to_structures": [
+    "Structure #7 Multi-Tier Subduction Gorge",
+    "Structure #17 Cascade Tiered Subduction Trench",
+    "Structure #27 Fractured Quarry Step-Well"
+   ]
+  },
+  {
+   "id": "env_hazard_toxic_spore_pod_swell_pop",
+   "file": "env_hazard_05_toxic_spore_pod_swell_pop_oneshot.ogg",
+   "path": "assets/audio/ogg/02_ambience/env_hazard_05_toxic_spore_pod_swell_pop_oneshot.ogg",
+   "source_wav": "env_hazard_05_toxic_spore_pod_swell_pop_oneshot.wav",
+   "category_id": 2,
+   "bus": "bus_ambience",
+   "type": "hazard_oneshot",
+   "loop": false,
+   "duration_sec": 2.8,
+   "volume": 0.88,
+   "streaming": true,
+   "preload": false,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_SporePod_01_HazardZone",
+    "Socket_SporePod_02_HazardZone",
+    "Socket_SporePod_03_HazardZone",
+    "Socket_SporePod_04_HazardZone",
+    "Socket_SporePod_05_HazardZone",
+    "Socket_SporePod_06_HazardZone",
+    "Socket_SporePod_07_HazardZone",
+    "Socket_SporePod_08_HazardZone",
+    "Socket_SporePod_09_HazardZone",
+    "Socket_SporePod_10_HazardZone"
+   ],
+   "socket_owners": {
+    "Socket_SporePod_01_HazardZone": [
+     "structure_15_toxic_tanglewood_abyss"
+    ],
+    "Socket_SporePod_02_HazardZone": [
+     "structure_15_toxic_tanglewood_abyss"
+    ],
+    "Socket_SporePod_03_HazardZone": [
+     "structure_15_toxic_tanglewood_abyss"
+    ],
+    "Socket_SporePod_04_HazardZone": [
+     "structure_15_toxic_tanglewood_abyss"
+    ],
+    "Socket_SporePod_05_HazardZone": [
+     "structure_15_toxic_tanglewood_abyss"
+    ],
+    "Socket_SporePod_06_HazardZone": [
+     "structure_15_toxic_tanglewood_abyss"
+    ],
+    "Socket_SporePod_07_HazardZone": [
+     "structure_15_toxic_tanglewood_abyss"
+    ],
+    "Socket_SporePod_08_HazardZone": [
+     "structure_15_toxic_tanglewood_abyss"
+    ],
+    "Socket_SporePod_09_HazardZone": [
+     "structure_15_toxic_tanglewood_abyss"
+    ],
+    "Socket_SporePod_10_HazardZone": [
+     "structure_15_toxic_tanglewood_abyss"
+    ]
+   },
+   "telegraph_start_sec": 0.0,
+   "impact_peak_sec": 0.9,
+   "assign_to_structures": [
+    "Structure #5 Bramble Overgrowth Maze",
+    "Structure #15 Toxic Tanglewood Abyss",
+    "Structure #25 Luminous Fungi Canopy Bowl"
+   ]
+  }
+ ],
+ "total_bytes": 1108213
+}

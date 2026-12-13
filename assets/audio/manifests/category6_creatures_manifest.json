@@ -1,0 +1,414 @@
+{
+ "schema_version": 3,
+ "category_id": 6,
+ "category_key": "06_creatures",
+ "name": "Ocean Hazard Creatures & Bosses",
+ "bus": "bus_creatures",
+ "folder": "assets/audio/ogg/06_creatures/",
+ "source_manifest": "category6_creatures_manifest.json",
+ "global_mix_rules": {
+  "creature_bus_default_volume": 0.94,
+  "spatial_3d_min_distance_m": 18.0,
+  "spatial_3d_max_distance_m": 140.0,
+  "duck_bgm_on_boss_roar_to": 0.42,
+  "pitch_randomization_percent": 4.0
+ },
+ "entry_count": 16,
+ "entries": [
+  {
+   "id": "creature_01a_reef_dragon_ambush_growl",
+   "file": "creature_01a_t1_reef_dragon_ambush_growl_oneshot.ogg",
+   "path": "assets/audio/ogg/06_creatures/creature_01a_t1_reef_dragon_ambush_growl_oneshot.ogg",
+   "source_wav": "creature_01a_t1_reef_dragon_ambush_growl_oneshot.wav",
+   "category_id": 6,
+   "bus": "bus_creatures",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 2.6,
+   "volume": 0.9,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_Creature_ArchAmbush"
+   ],
+   "socket_owners": {
+    "Socket_Creature_ArchAmbush": [
+     "structure_16_needle_spire_colonnade"
+    ]
+   },
+   "creature_label": "#1 Crush-Jaw Reef Dragon (Tier 1)",
+   "creature_id": "creature_01_reef_dragon",
+   "role": "Telegraph / Ambush Presence Growl"
+  },
+  {
+   "id": "creature_01b_reef_dragon_jaw_slam",
+   "file": "creature_01b_t1_reef_dragon_jaw_slam_oneshot.ogg",
+   "path": "assets/audio/ogg/06_creatures/creature_01b_t1_reef_dragon_jaw_slam_oneshot.ogg",
+   "source_wav": "creature_01b_t1_reef_dragon_jaw_slam_oneshot.wav",
+   "category_id": 6,
+   "bus": "bus_creatures",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 2.1,
+   "volume": 0.94,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "creature_label": "#1 Crush-Jaw Reef Dragon (Tier 1)",
+   "creature_id": "creature_01_reef_dragon",
+   "role": "Signature Strike — Bone-Jaw Snap Slam",
+   "key_timestamps_sec": {
+    "bite_snap_impact": 0.14
+   }
+  },
+  {
+   "id": "creature_02a_magma_kraken_steam_bellow",
+   "file": "creature_02a_t2_magma_kraken_steam_bellow_oneshot.ogg",
+   "path": "assets/audio/ogg/06_creatures/creature_02a_t2_magma_kraken_steam_bellow_oneshot.ogg",
+   "source_wav": "creature_02a_t2_magma_kraken_steam_bellow_oneshot.wav",
+   "category_id": 6,
+   "bus": "bus_creatures",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 3.0,
+   "volume": 0.92,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_Creature_KrakenPerch",
+    "Socket_Creature_FissurePerch"
+   ],
+   "socket_owners": {
+    "Socket_Creature_KrakenPerch": [
+     "structure_12_hydrothermal_helix_spiral"
+    ],
+    "Socket_Creature_FissurePerch": [
+     "structure_18_abyssal_vent_escalator"
+    ]
+   },
+   "creature_label": "#2 Pyroclast Magma-Kraken (Tier 2)",
+   "creature_id": "creature_02_magma_kraken",
+   "role": "Telegraph / Boiling Steam Bellow"
+  },
+  {
+   "id": "creature_02b_magma_kraken_tentacle_slam",
+   "file": "creature_02b_t2_magma_kraken_tentacle_slam_oneshot.ogg",
+   "path": "assets/audio/ogg/06_creatures/creature_02b_t2_magma_kraken_tentacle_slam_oneshot.ogg",
+   "source_wav": "creature_02b_t2_magma_kraken_tentacle_slam_oneshot.wav",
+   "category_id": 6,
+   "bus": "bus_creatures",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 2.5,
+   "volume": 0.95,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "creature_label": "#2 Pyroclast Magma-Kraken (Tier 2)",
+   "creature_id": "creature_02_magma_kraken",
+   "role": "Signature Strike — Tentacle Cleave, Slam & Lava Sizzle",
+   "key_timestamps_sec": {
+    "tentacle_slam_impact": 0.34
+   }
+  },
+  {
+   "id": "creature_03a_volt_stinger_bioelectric_pulse",
+   "file": "creature_03a_t3_volt_stinger_bioelectric_pulse_loop.ogg",
+   "path": "assets/audio/ogg/06_creatures/creature_03a_t3_volt_stinger_bioelectric_pulse_loop.ogg",
+   "source_wav": "creature_03a_t3_volt_stinger_bioelectric_pulse_loop.wav",
+   "category_id": 6,
+   "bus": "bus_creatures",
+   "type": "loop",
+   "loop": true,
+   "duration_sec": 4.0,
+   "volume": 0.68,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_Creature_WaterfallLair",
+    "Socket_Creature_ArchAmbush"
+   ],
+   "socket_owners": {
+    "Socket_Creature_WaterfallLair": [
+     "structure_17_cascade_tiered_subduction_trench"
+    ],
+    "Socket_Creature_ArchAmbush": [
+     "structure_16_needle_spire_colonnade"
+    ]
+   },
+   "creature_label": "#3 Volt-Stinger Goliath (Tier 3)",
+   "creature_id": "creature_03_volt_stinger",
+   "role": "Presence Loop — Translucent Bell Pulse & Bio-Static"
+  },
+  {
+   "id": "creature_03b_volt_stinger_whip_crack",
+   "file": "creature_03b_t3_volt_stinger_whip_crack_oneshot.ogg",
+   "path": "assets/audio/ogg/06_creatures/creature_03b_t3_volt_stinger_whip_crack_oneshot.ogg",
+   "source_wav": "creature_03b_t3_volt_stinger_whip_crack_oneshot.wav",
+   "category_id": 6,
+   "bus": "bus_creatures",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 2.2,
+   "volume": 0.94,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "creature_label": "#3 Volt-Stinger Goliath (Tier 3)",
+   "creature_id": "creature_03_volt_stinger",
+   "role": "Signature Strike — High-Voltage Bio-Electric Whip Crack",
+   "key_timestamps_sec": {
+    "whip_crack_discharge": 0.24
+   }
+  },
+  {
+   "id": "creature_04a_frost_squid_arctic_shriek",
+   "file": "creature_04a_t4_frost_squid_arctic_shriek_oneshot.ogg",
+   "path": "assets/audio/ogg/06_creatures/creature_04a_t4_frost_squid_arctic_shriek_oneshot.ogg",
+   "source_wav": "creature_04a_t4_frost_squid_arctic_shriek_oneshot.wav",
+   "category_id": 6,
+   "bus": "bus_creatures",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 2.8,
+   "volume": 0.92,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_TitanSquid_VaultPerch"
+   ],
+   "socket_owners": {
+    "Socket_TitanSquid_VaultPerch": [
+     "structure_13_cryogenic_frost_shelf_labyrinth"
+    ]
+   },
+   "creature_label": "#4 Frost-Bight Titan-Squid (Tier 4)",
+   "creature_id": "creature_04_frost_squid",
+   "role": "Telegraph — Piercing Arctic Sonar Shriek"
+  },
+  {
+   "id": "creature_04b_frost_squid_cryo_snap",
+   "file": "creature_04b_t4_frost_squid_cryo_snap_oneshot.ogg",
+   "path": "assets/audio/ogg/06_creatures/creature_04b_t4_frost_squid_cryo_snap_oneshot.ogg",
+   "source_wav": "creature_04b_t4_frost_squid_cryo_snap_oneshot.wav",
+   "category_id": 6,
+   "bus": "bus_creatures",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 2.3,
+   "volume": 0.94,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "creature_label": "#4 Frost-Bight Titan-Squid (Tier 4)",
+   "creature_id": "creature_04_frost_squid",
+   "role": "Signature Strike — Cryo-Freeze Jet & Ice Shatter",
+   "key_timestamps_sec": {
+    "cryo_blast_peak": 0.2
+   }
+  },
+  {
+   "id": "creature_05a_shadow_maw_chains_lure",
+   "file": "creature_05a_t5_shadow_maw_chains_lure_loop.ogg",
+   "path": "assets/audio/ogg/06_creatures/creature_05a_t5_shadow_maw_chains_lure_loop.ogg",
+   "source_wav": "creature_05a_t5_shadow_maw_chains_lure_loop.wav",
+   "category_id": 6,
+   "bus": "bus_creatures",
+   "type": "loop",
+   "loop": true,
+   "duration_sec": 4.0,
+   "volume": 0.72,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_TitanSkull_MouthPerch"
+   ],
+   "socket_owners": {
+    "Socket_TitanSkull_MouthPerch": [
+     "structure_19_ancient_leviathan_spine_vault"
+    ]
+   },
+   "creature_label": "#5 Grave-Grip Shadow Maw (Tier 5)",
+   "creature_id": "creature_05_shadow_maw",
+   "role": "Presence Loop — Rattling Anchor Chains & Ghostly Angler Lure"
+  },
+  {
+   "id": "creature_05b_shadow_maw_ambush_lunge",
+   "file": "creature_05b_t5_shadow_maw_ambush_lunge_oneshot.ogg",
+   "path": "assets/audio/ogg/06_creatures/creature_05b_t5_shadow_maw_ambush_lunge_oneshot.ogg",
+   "source_wav": "creature_05b_t5_shadow_maw_ambush_lunge_oneshot.wav",
+   "category_id": 6,
+   "bus": "bus_creatures",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 2.5,
+   "volume": 0.96,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "creature_label": "#5 Grave-Grip Shadow Maw (Tier 5)",
+   "creature_id": "creature_05_shadow_maw",
+   "role": "Signature Strike — Chain Snap & Abyssal Ambush Lunge Roar",
+   "key_timestamps_sec": {
+    "chain_snap": 0.02,
+    "lunge_roar_impact": 0.14
+   }
+  },
+  {
+   "id": "creature_06a_dread_serpent_ultrasonic_hiss",
+   "file": "creature_06a_t6_dread_serpent_ultrasonic_hiss_oneshot.ogg",
+   "path": "assets/audio/ogg/06_creatures/creature_06a_t6_dread_serpent_ultrasonic_hiss_oneshot.ogg",
+   "source_wav": "creature_06a_t6_dread_serpent_ultrasonic_hiss_oneshot.wav",
+   "category_id": 6,
+   "bus": "bus_creatures",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 2.4,
+   "volume": 0.9,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_DreadSerpent_BlindAmbush"
+   ],
+   "socket_owners": {
+    "Socket_DreadSerpent_BlindAmbush": [
+     "structure_20_midnight_void_slalom_loop"
+    ]
+   },
+   "creature_label": "#6 Cavitator Dread-Serpent (Tier 6)",
+   "creature_id": "creature_06_dread_serpent",
+   "role": "Telegraph — Ultrasonic Cavitation Hiss & Coil Slither"
+  },
+  {
+   "id": "creature_06b_dread_serpent_sonic_flyby",
+   "file": "creature_06b_t6_dread_serpent_sonic_flyby_oneshot.ogg",
+   "path": "assets/audio/ogg/06_creatures/creature_06b_t6_dread_serpent_sonic_flyby_oneshot.ogg",
+   "source_wav": "creature_06b_t6_dread_serpent_sonic_flyby_oneshot.wav",
+   "category_id": 6,
+   "bus": "bus_creatures",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 2.4,
+   "volume": 0.96,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": false,
+   "creature_label": "#6 Cavitator Dread-Serpent (Tier 6)",
+   "creature_id": "creature_06_dread_serpent",
+   "role": "Signature Strike — Hyper-Velocity Doppler Pass & Sonic Boom",
+   "key_timestamps_sec": {
+    "sonic_boom_peak": 0.42
+   }
+  },
+  {
+   "id": "creature_07a_bramble_ophidian_cobra_hiss",
+   "file": "creature_07a_t7_bramble_ophidian_cobra_hiss_oneshot.ogg",
+   "path": "assets/audio/ogg/06_creatures/creature_07a_t7_bramble_ophidian_cobra_hiss_oneshot.ogg",
+   "source_wav": "creature_07a_t7_bramble_ophidian_cobra_hiss_oneshot.wav",
+   "category_id": 6,
+   "bus": "bus_creatures",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 2.4,
+   "volume": 0.9,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_Ophidian_CanopyPerch"
+   ],
+   "socket_owners": {
+    "Socket_Ophidian_CanopyPerch": [
+     "structure_15_toxic_tanglewood_abyss"
+    ]
+   },
+   "creature_label": "#7 Spore-Mouth Bramble-Ophidian (Tier 7)",
+   "creature_id": "creature_07_bramble_ophidian",
+   "role": "Telegraph — Wet Cobra-Hood Flare Hiss & Bramble Creak"
+  },
+  {
+   "id": "creature_07b_bramble_ophidian_spore_eruption",
+   "file": "creature_07b_t7_bramble_ophidian_spore_eruption_oneshot.ogg",
+   "path": "assets/audio/ogg/06_creatures/creature_07b_t7_bramble_ophidian_spore_eruption_oneshot.ogg",
+   "source_wav": "creature_07b_t7_bramble_ophidian_spore_eruption_oneshot.wav",
+   "category_id": 6,
+   "bus": "bus_creatures",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 2.8,
+   "volume": 0.94,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "creature_label": "#7 Spore-Mouth Bramble-Ophidian (Tier 7)",
+   "creature_id": "creature_07_bramble_ophidian",
+   "role": "Signature Strike — Spore-Sac Swell & Caustic Eruption",
+   "key_timestamps_sec": {
+    "spore_eruption_pop": 0.55
+   }
+  },
+  {
+   "id": "creature_08a_titan_maw_leviathan_horn_roar",
+   "file": "creature_08a_t8_titan_maw_leviathan_horn_roar_oneshot.ogg",
+   "path": "assets/audio/ogg/06_creatures/creature_08a_t8_titan_maw_leviathan_horn_roar_oneshot.ogg",
+   "source_wav": "creature_08a_t8_titan_maw_leviathan_horn_roar_oneshot.wav",
+   "category_id": 6,
+   "bus": "bus_creatures",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 4.2,
+   "volume": 0.98,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": false,
+   "attach_to_sockets": [
+    "Socket_TitanMaw_RiftExitPerch"
+   ],
+   "socket_owners": {
+    "Socket_TitanMaw_RiftExitPerch": [
+     "structure_14_magma_rift_fault_crush"
+    ]
+   },
+   "creature_label": "#8 Core-Crush Titan-Maw (Tier 8 / World Raid Boss)",
+   "creature_id": "creature_08_titan_maw",
+   "role": "Boss Entrance & Phase Shift — Earth-Shaking Leviathan Horn-Roar"
+  },
+  {
+   "id": "creature_08b_titan_maw_vortex_inhale",
+   "file": "creature_08b_t8_titan_maw_vortex_inhale_oneshot.ogg",
+   "path": "assets/audio/ogg/06_creatures/creature_08b_t8_titan_maw_vortex_inhale_oneshot.ogg",
+   "source_wav": "creature_08b_t8_titan_maw_vortex_inhale_oneshot.wav",
+   "category_id": 6,
+   "bus": "bus_creatures",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 3.8,
+   "volume": 0.98,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_TitanMaw_RiftExitPerch"
+   ],
+   "socket_owners": {
+    "Socket_TitanMaw_RiftExitPerch": [
+     "structure_14_magma_rift_fault_crush"
+    ]
+   },
+   "creature_label": "#8 Core-Crush Titan-Maw (Tier 8 / World Raid Boss)",
+   "creature_id": "creature_08_titan_maw",
+   "role": "Signature Ultimate — Monstrous Vortex Inhale Suction & Crush Snap",
+   "key_timestamps_sec": {
+    "inhale_suction_start": 0.0,
+    "jaw_crush_implosion": 2.55
+   }
+  }
+ ],
+ "total_bytes": 719432
+}

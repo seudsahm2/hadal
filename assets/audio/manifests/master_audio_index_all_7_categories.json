@@ -1,0 +1,112 @@
+{
+ "schema_version": 3,
+ "project": "HADAL — v3 soundbank",
+ "audio_engine": "flutter_soloud",
+ "format": "OGG Vorbis q4, 44.1 kHz stereo (masters: 16-bit 44.1 kHz WAV in art_source/v3_masters)",
+ "total_audio_files": 93,
+ "bus_architecture": {
+  "bus_bgm": {
+   "default_vol": 0.68,
+   "streaming": true,
+   "duck_on_stinger": 0.22,
+   "duck_on_boss_roar": 0.42
+  },
+  "bus_ambience": {
+   "default_vol": 0.42,
+   "streaming": true
+  },
+  "bus_engines": {
+   "default_vol": 0.56,
+   "preload_ram": true,
+   "dynamic_pitch": true
+  },
+  "bus_combat_abilities_powerups": {
+   "default_vol": 0.92,
+   "preload_ram": true,
+   "max_simultaneous_voices": 16
+  },
+  "bus_creatures": {
+   "default_vol": 0.94,
+   "preload_ram": true,
+   "spatial_3d": true
+  },
+  "bus_ui_economy_mp": {
+   "default_vol": 0.85,
+   "preload_ram": true,
+   "spatial_3d": false
+  }
+ },
+ "categories": [
+  {
+   "category_id": 1,
+   "key": "01_music",
+   "name": "Adaptive Music & Stingers",
+   "bus": "bus_bgm",
+   "manifest": "assets/audio/manifests/category1_music_manifest.json",
+   "folder": "assets/audio/ogg/01_music/",
+   "file_count": 11,
+   "total_bytes": 3409072
+  },
+  {
+   "category_id": 2,
+   "key": "02_ambience",
+   "name": "Underwater Ambience & Structure Hazards",
+   "bus": "bus_ambience",
+   "manifest": "assets/audio/manifests/category2_ambience_hazards_manifest.json",
+   "folder": "assets/audio/ogg/02_ambience/",
+   "file_count": 10,
+   "total_bytes": 1108213
+  },
+  {
+   "category_id": 3,
+   "key": "03_engines",
+   "name": "Submersible Engines, Steering & Collisions",
+   "bus": "bus_engines",
+   "manifest": "assets/audio/manifests/category3_engines_steering_collisions_manifest.json",
+   "folder": "assets/audio/ogg/03_engines/",
+   "file_count": 10,
+   "total_bytes": 497164
+  },
+  {
+   "category_id": 4,
+   "key": "04_abilities",
+   "name": "Ship Special Abilities",
+   "bus": "bus_combat_abilities_powerups",
+   "manifest": "assets/audio/manifests/category4_ship_abilities_manifest.json",
+   "folder": "assets/audio/ogg/04_abilities/",
+   "file_count": 12,
+   "total_bytes": 497069
+  },
+  {
+   "category_id": 5,
+   "key": "05_powerups",
+   "name": "Track Power-Ups",
+   "bus": "bus_combat_abilities_powerups",
+   "manifest": "assets/audio/manifests/category5_powerups_manifest.json",
+   "folder": "assets/audio/ogg/05_powerups/",
+   "file_count": 17,
+   "total_bytes": 607174
+  },
+  {
+   "category_id": 6,
+   "key": "06_creatures",
+   "name": "Ocean Hazard Creatures & Bosses",
+   "bus": "bus_creatures",
+   "manifest": "assets/audio/manifests/category6_creatures_manifest.json",
+   "folder": "assets/audio/ogg/06_creatures/",
+   "file_count": 16,
+   "total_bytes": 719432
+  },
+  {
+   "category_id": 7,
+   "key": "07_ui_mp",
+   "name": "UI, Economy, Progression & Multiplayer",
+   "bus": "bus_ui_economy_mp",
+   "manifest": "assets/audio/manifests/category7_ui_economy_multiplayer_manifest.json",
+   "folder": "assets/audio/ogg/07_ui_mp/",
+   "file_count": 17,
+   "total_bytes": 423747
+  }
+ ],
+ "total_bytes": 7261871
+}

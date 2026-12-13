@@ -1,0 +1,451 @@
+{
+ "schema_version": 3,
+ "category_id": 5,
+ "category_key": "05_powerups",
+ "name": "Track Power-Ups",
+ "bus": "bus_combat_abilities_powerups",
+ "folder": "assets/audio/ogg/05_powerups/",
+ "source_manifest": "category5_powerups_manifest.json",
+ "global_mix_rules": {
+  "powerup_bus_default_volume": 0.9,
+  "spatial_3d_for_rival_powerups": true,
+  "pitch_randomization_percent": 5.0,
+  "on_sonar_disruptor_victim_hit": "Apply 650Hz low-pass filter on BGM & engine buses for 2.5s while playing pwr_07b"
+ },
+ "entry_count": 17,
+ "entries": [
+  {
+   "id": "pwr_pickup_lock_in",
+   "file": "pwr_00_pickup_lock_in_oneshot.ogg",
+   "path": "assets/audio/ogg/05_powerups/pwr_00_pickup_lock_in_oneshot.ogg",
+   "source_wav": "pwr_00_pickup_lock_in_oneshot.wav",
+   "category_id": 5,
+   "bus": "bus_combat_abilities_powerups",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 1.25,
+   "volume": 0.88,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "powerup_label": "Shared Track Power-Up Pickup",
+   "powerup_id": "*",
+   "role": "Pickup / Slot Lock",
+   "trigger_event": "OnCollectPowerUpOrb"
+  },
+  {
+   "id": "pwr_01_apex_trident_fire",
+   "file": "pwr_01a_apex_trident_fire_oneshot.ogg",
+   "path": "assets/audio/ogg/05_powerups/pwr_01a_apex_trident_fire_oneshot.ogg",
+   "source_wav": "pwr_01a_apex_trident_fire_oneshot.wav",
+   "category_id": 5,
+   "bus": "bus_combat_abilities_powerups",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 1.75,
+   "volume": 0.92,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_Torpedo_Right",
+    "Socket_Torpedo_Left"
+   ],
+   "socket_owners": {
+    "Socket_Torpedo_Right": [
+     "tier1_rov7_reef_striker",
+     "tier4_s12_barracuda",
+     "pwr_force_aegis"
+    ],
+    "Socket_Torpedo_Left": [
+     "tier1_rov7_reef_striker",
+     "tier4_s12_barracuda",
+     "pwr_force_aegis"
+    ]
+   },
+   "powerup_label": "#1 Apex Trident",
+   "powerup_id": "pwr_apex_trident",
+   "role": "Attack — Triple Energy-Spear Launch",
+   "key_timestamps_sec": {
+    "charge_start": 0.0,
+    "bolt_1": 0.18,
+    "bolt_2": 0.23,
+    "bolt_3": 0.28
+   }
+  },
+  {
+   "id": "pwr_01_apex_trident_impact",
+   "file": "pwr_01b_apex_trident_impact_oneshot.ogg",
+   "path": "assets/audio/ogg/05_powerups/pwr_01b_apex_trident_impact_oneshot.ogg",
+   "source_wav": "pwr_01b_apex_trident_impact_oneshot.wav",
+   "category_id": 5,
+   "bus": "bus_combat_abilities_powerups",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 1.9,
+   "volume": 0.94,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "powerup_label": "#1 Apex Trident",
+   "powerup_id": "pwr_apex_trident",
+   "role": "Attack — Armor-Piercing Detonation Impact",
+   "trigger_event": "OnApexTridentHitTargetOrWall"
+  },
+  {
+   "id": "pwr_02_stinger_swarm_launch",
+   "file": "pwr_02a_stinger_swarm_launch_oneshot.ogg",
+   "path": "assets/audio/ogg/05_powerups/pwr_02a_stinger_swarm_launch_oneshot.ogg",
+   "source_wav": "pwr_02a_stinger_swarm_launch_oneshot.wav",
+   "category_id": 5,
+   "bus": "bus_combat_abilities_powerups",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 2.1,
+   "volume": 0.9,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_StingerBay_Center"
+   ],
+   "socket_owners": {
+    "Socket_StingerBay_Center": [
+     "tier2_uaf9_shadow_ray"
+    ]
+   },
+   "powerup_label": "#2 Stinger Swarm",
+   "powerup_id": "pwr_stinger_swarm",
+   "animation_owners": {
+    "PowerUp_Stinger_Swarm": [
+     "tier2_uaf9_shadow_ray"
+    ]
+   },
+   "role": "Attack — Hive-Pod Release & 6 Homing Micro-Missiles",
+   "sync_animation": "PowerUp_Stinger_Swarm"
+  },
+  {
+   "id": "pwr_02_stinger_swarm_cluster_hit",
+   "file": "pwr_02b_stinger_swarm_cluster_hit_oneshot.ogg",
+   "path": "assets/audio/ogg/05_powerups/pwr_02b_stinger_swarm_cluster_hit_oneshot.ogg",
+   "source_wav": "pwr_02b_stinger_swarm_cluster_hit_oneshot.wav",
+   "category_id": 5,
+   "bus": "bus_combat_abilities_powerups",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 1.6,
+   "volume": 0.92,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "powerup_label": "#2 Stinger Swarm",
+   "powerup_id": "pwr_stinger_swarm",
+   "role": "Attack — Multi-Missile Cluster Detonations",
+   "trigger_event": "OnStingerSwarmHitTarget"
+  },
+  {
+   "id": "pwr_03_helix_nova_launch",
+   "file": "pwr_03a_helix_nova_launch_oneshot.ogg",
+   "path": "assets/audio/ogg/05_powerups/pwr_03a_helix_nova_launch_oneshot.ogg",
+   "source_wav": "pwr_03a_helix_nova_launch_oneshot.wav",
+   "category_id": 5,
+   "bus": "bus_combat_abilities_powerups",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 1.7,
+   "volume": 0.9,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_HelixNova_Origin"
+   ],
+   "socket_owners": {
+    "Socket_HelixNova_Origin": [
+     "tier3_vx1_abyssal_viper"
+    ]
+   },
+   "powerup_label": "#3 Helix Nova",
+   "powerup_id": "pwr_helix_nova",
+   "animation_owners": {
+    "PowerUp_Helix_Nova": [
+     "tier3_vx1_abyssal_viper"
+    ]
+   },
+   "role": "Attack — Twin Spiraling Plasma Launch",
+   "sync_animation": "PowerUp_Helix_Nova"
+  },
+  {
+   "id": "pwr_03_helix_nova_detonation",
+   "file": "pwr_03b_helix_nova_detonation_oneshot.ogg",
+   "path": "assets/audio/ogg/05_powerups/pwr_03b_helix_nova_detonation_oneshot.ogg",
+   "source_wav": "pwr_03b_helix_nova_detonation_oneshot.wav",
+   "category_id": 5,
+   "bus": "bus_combat_abilities_powerups",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 2.6,
+   "volume": 0.96,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "powerup_label": "#3 Helix Nova",
+   "powerup_id": "pwr_helix_nova",
+   "role": "Attack — Radial Shockwave Nova Blast",
+   "key_timestamps_sec": {
+    "core_pinch": 0.0,
+    "radial_blast": 0.14
+   },
+   "trigger_event": "OnHelixNovaDetonate"
+  },
+  {
+   "id": "pwr_04_force_aegis_activate",
+   "file": "pwr_04a_force_aegis_activate_oneshot.ogg",
+   "path": "assets/audio/ogg/05_powerups/pwr_04a_force_aegis_activate_oneshot.ogg",
+   "source_wav": "pwr_04a_force_aegis_activate_oneshot.wav",
+   "category_id": 5,
+   "bus": "bus_combat_abilities_powerups",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 1.75,
+   "volume": 0.88,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_ForceAegis_Origin"
+   ],
+   "socket_owners": {
+    "Socket_ForceAegis_Origin": [
+     "tier4_s12_barracuda",
+     "pwr_force_aegis"
+    ]
+   },
+   "powerup_label": "#4 Force Aegis",
+   "powerup_id": "pwr_force_aegis",
+   "animation_owners": {
+    "PowerUp_Force_Aegis": [
+     "tier4_s12_barracuda"
+    ]
+   },
+   "role": "Defense — Hexagonal Shield Materialize",
+   "sync_animation": "PowerUp_Force_Aegis"
+  },
+  {
+   "id": "pwr_04_force_aegis_deflect",
+   "file": "pwr_04b_force_aegis_deflect_oneshot.ogg",
+   "path": "assets/audio/ogg/05_powerups/pwr_04b_force_aegis_deflect_oneshot.ogg",
+   "source_wav": "pwr_04b_force_aegis_deflect_oneshot.wav",
+   "category_id": 5,
+   "bus": "bus_combat_abilities_powerups",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 1.35,
+   "volume": 0.92,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "powerup_label": "#4 Force Aegis",
+   "powerup_id": "pwr_force_aegis",
+   "role": "Defense — Resonant Plasma Deflect Ping",
+   "trigger_event": "OnForceAegisBlockIncomingAttack"
+  },
+  {
+   "id": "pwr_04_force_aegis_active",
+   "file": "pwr_04c_force_aegis_active_loop.ogg",
+   "path": "assets/audio/ogg/05_powerups/pwr_04c_force_aegis_active_loop.ogg",
+   "source_wav": "pwr_04c_force_aegis_active_loop.wav",
+   "category_id": 5,
+   "bus": "bus_combat_abilities_powerups",
+   "type": "loop",
+   "loop": true,
+   "duration_sec": 4.0,
+   "volume": 0.52,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_ForceAegis_Origin"
+   ],
+   "socket_owners": {
+    "Socket_ForceAegis_Origin": [
+     "tier4_s12_barracuda",
+     "pwr_force_aegis"
+    ]
+   },
+   "powerup_label": "#4 Force Aegis",
+   "powerup_id": "pwr_force_aegis",
+   "role": "Defense — Active Protective Field Loop"
+  },
+  {
+   "id": "pwr_05_anchor_vortex_deploy",
+   "file": "pwr_05a_anchor_vortex_deploy_oneshot.ogg",
+   "path": "assets/audio/ogg/05_powerups/pwr_05a_anchor_vortex_deploy_oneshot.ogg",
+   "source_wav": "pwr_05a_anchor_vortex_deploy_oneshot.wav",
+   "category_id": 5,
+   "bus": "bus_combat_abilities_powerups",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 2.3,
+   "volume": 0.92,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "powerup_label": "#5 Anchor Vortex",
+   "powerup_id": "pwr_anchor_vortex",
+   "animation_owners": {
+    "PowerUp_Anchor_Vortex": [
+     "tier5_kr5_crimson_mako"
+    ]
+   },
+   "role": "Trap/Disruption — Chained Iron Anchor Drop & Ignite",
+   "key_timestamps_sec": {
+    "chain_rattle": 0.0,
+    "anchor_slam": 0.28
+   },
+   "sync_animation": "PowerUp_Anchor_Vortex"
+  },
+  {
+   "id": "pwr_05_anchor_vortex_gravity_drag",
+   "file": "pwr_05b_anchor_vortex_gravity_drag_loop.ogg",
+   "path": "assets/audio/ogg/05_powerups/pwr_05b_anchor_vortex_gravity_drag_loop.ogg",
+   "source_wav": "pwr_05b_anchor_vortex_gravity_drag_loop.wav",
+   "category_id": 5,
+   "bus": "bus_combat_abilities_powerups",
+   "type": "loop",
+   "loop": true,
+   "duration_sec": 4.0,
+   "volume": 0.72,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "powerup_label": "#5 Anchor Vortex",
+   "powerup_id": "pwr_anchor_vortex",
+   "role": "Trap/Disruption — Pulsing Gravity-Well Drag Loop",
+   "trigger_event": "Attach to deployed Anchor Vortex hazard world position until expiration"
+  },
+  {
+   "id": "pwr_06_slipwarp_surge_activate",
+   "file": "pwr_06_slipwarp_surge_activate_oneshot.ogg",
+   "path": "assets/audio/ogg/05_powerups/pwr_06_slipwarp_surge_activate_oneshot.ogg",
+   "source_wav": "pwr_06_slipwarp_surge_activate_oneshot.wav",
+   "category_id": 5,
+   "bus": "bus_combat_abilities_powerups",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 2.6,
+   "volume": 0.94,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "powerup_label": "#6 Slipwarp Surge",
+   "powerup_id": "pwr_slipwarp_surge",
+   "animation_owners": {
+    "PowerUp_Slipwarp_Surge": [
+     "tier6_x13_cavitation_dart"
+    ]
+   },
+   "role": "Speed — Spatial-Tear Snap & Hyper-Speed Rush",
+   "key_timestamps_sec": {
+    "vacuum_inhale": 0.0,
+    "spatial_tear_snap": 0.08
+   },
+   "sync_animation": "PowerUp_Slipwarp_Surge"
+  },
+  {
+   "id": "pwr_07_sonar_disruptor_fire",
+   "file": "pwr_07a_sonar_disruptor_fire_oneshot.ogg",
+   "path": "assets/audio/ogg/05_powerups/pwr_07a_sonar_disruptor_fire_oneshot.ogg",
+   "source_wav": "pwr_07a_sonar_disruptor_fire_oneshot.wav",
+   "category_id": 5,
+   "bus": "bus_combat_abilities_powerups",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 2.0,
+   "volume": 0.9,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "attach_to_sockets": [
+    "Socket_Disruptor_Bow"
+   ],
+   "socket_owners": {
+    "Socket_Disruptor_Bow": [
+     "tier7_tr7_manta_sovereign"
+    ]
+   },
+   "powerup_label": "#7 Sonar Disruptor",
+   "powerup_id": "pwr_sonar_disruptor",
+   "animation_owners": {
+    "PowerUp_Sonar_Disruptor": [
+     "tier7_tr7_manta_sovereign"
+    ]
+   },
+   "role": "Disruption — Scrambled Acoustic Jammer Screech",
+   "sync_animation": "PowerUp_Sonar_Disruptor"
+  },
+  {
+   "id": "pwr_07_sonar_disruptor_victim_hit",
+   "file": "pwr_07b_sonar_disruptor_victim_hit_oneshot.ogg",
+   "path": "assets/audio/ogg/05_powerups/pwr_07b_sonar_disruptor_victim_hit_oneshot.ogg",
+   "source_wav": "pwr_07b_sonar_disruptor_victim_hit_oneshot.wav",
+   "category_id": 5,
+   "bus": "bus_combat_abilities_powerups",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 2.2,
+   "volume": 0.92,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "powerup_label": "#7 Sonar Disruptor",
+   "powerup_id": "pwr_sonar_disruptor",
+   "role": "Disruption — Victim HUD Static Scramble & Disorientation",
+   "trigger_event": "OnPlayerHitBySonarDisruptor"
+  },
+  {
+   "id": "pwr_08_pulsenet_hook_fire",
+   "file": "pwr_08a_pulsenet_hook_fire_oneshot.ogg",
+   "path": "assets/audio/ogg/05_powerups/pwr_08a_pulsenet_hook_fire_oneshot.ogg",
+   "source_wav": "pwr_08a_pulsenet_hook_fire_oneshot.wav",
+   "category_id": 5,
+   "bus": "bus_combat_abilities_powerups",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 1.5,
+   "volume": 0.9,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "powerup_label": "#8 Pulse-Net Hook",
+   "powerup_id": "pwr_pulsenet_hook",
+   "animation_owners": {
+    "PowerUp_PulseNet_Hook": [
+     "tier8_ox1_trench_leviathan"
+    ]
+   },
+   "role": "Control — Electric Grappling-Net Snap & Spread",
+   "sync_animation": "PowerUp_PulseNet_Hook"
+  },
+  {
+   "id": "pwr_08_pulsenet_hook_tether_stun",
+   "file": "pwr_08b_pulsenet_hook_tether_stun_oneshot.ogg",
+   "path": "assets/audio/ogg/05_powerups/pwr_08b_pulsenet_hook_tether_stun_oneshot.ogg",
+   "source_wav": "pwr_08b_pulsenet_hook_tether_stun_oneshot.wav",
+   "category_id": 5,
+   "bus": "bus_combat_abilities_powerups",
+   "type": "oneshot",
+   "loop": false,
+   "duration_sec": 2.1,
+   "volume": 0.94,
+   "streaming": false,
+   "preload": true,
+   "spatial_3d": true,
+   "powerup_label": "#8 Pulse-Net Hook",
+   "powerup_id": "pwr_pulsenet_hook",
+   "role": "Control — Electric Tether Yank, Stun Zap & Engine Stall",
+   "trigger_event": "OnPulseNetHookSnareTarget"
+  }
+ ],
+ "total_bytes": 607174
+}
