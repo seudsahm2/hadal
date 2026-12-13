@@ -1,0 +1,53 @@
+{
+  "schema_version": 3,
+  "game_title": "HADAL: The Living Trench",
+  "story_engine_rules": {
+    "blocking_text_popups_allowed": false,
+    "cockpit_radio_blip_max_duration_sec": 2.8,
+    "cockpit_radio_captions_optional": true,
+    "default_bgm_duck_on_boss_beat": 0.42,
+    "default_bgm_duck_on_radio_blip": 0.72
+  },
+  "seasons": [
+    {
+      "season_id": "season_01_the_lantern",
+      "title": "Season 1: The Lantern",
+      "status": "active",
+      "manifest_path": "assets/story/season_01_the_lantern.json",
+      "sector_count": 8,
+      "mission_count": 24,
+      "structure_range": [
+        1,
+        20
+      ],
+      "ship_tiers": [
+        1,
+        8
+      ],
+      "creature_roster": [
+        1,
+        8
+      ]
+    },
+    {
+      "season_id": "season_02_the_rising",
+      "title": "Season 2: The Rising",
+      "status": "planned_drop_in",
+      "manifest_path": "assets/story/season_02_the_rising.json",
+      "sector_count": 4,
+      "mission_count": 12,
+      "structure_range": [
+        21,
+        30
+      ],
+      "notes": "Drop-in expansion using Batch-3 Structures #21-#30 (Tidal Siphon Archway through Abyssal Lantern-Arch Trench) and Co-Op Dual-Tether Raids. Zero Dart engine rewrite required."
+    },
+    {
+      "season_id": "season_03_second_ocean",
+      "title": "Season 3: The Second Ocean",
+      "status": "future_stub",
+      "manifest_path": "assets/story/season_03_second_ocean.json",
+      "notes": "Beyond the 11,000m planetary crust hatch."
+    }
+  ]
+}

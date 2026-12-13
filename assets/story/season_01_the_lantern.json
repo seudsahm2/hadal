@@ -1,0 +1,1040 @@
+{
+  "schema_version": 3,
+  "season_id": "season_01_the_lantern",
+  "title": "Season 1: The Lantern",
+  "mission_formats": {
+    "combat_descent": "4-pod combat race to the sector portal; 1st place unlocks next beat.",
+    "echo_chase": "Draft inside a named Ghost Echo's wake for target_draft_sec to decode a live Signal reveal.",
+    "guardian_gauntlet": "Survive the Sector Guardian's strikes and land weak-point hits to stagger it and breach the exit.",
+    "shift_escape": "Structure starts in Overdrive/CollapseSurge + bgm_06; outrun active collapse hazards to extraction.",
+    "return_extraction": "Grab the Meridian Return Relic on the high-risk route split and carry it across the finish portal."
+  },
+  "sectors": [
+    {
+      "sector_id": "s1_sector_01_sunlit_vortex",
+      "sector_number": 1,
+      "tier": 1,
+      "name": "Sunlit Vortex Shelf",
+      "depth_range_m": [
+        1200,
+        2600
+      ],
+      "unlock_stars_required": 0,
+      "recommended_ship": {
+        "id": "tier1_rov7_reef_striker",
+        "engine_audio_id": "eng_mechanical_hydro_turbine",
+        "ability_audio_ids": [
+          "ability_t1_rov7_magwinch_launch_clamp",
+          "ability_t1_rov7_magwinch_slingshot_release"
+        ]
+      },
+      "structures": [
+        {
+          "id": "structure_01_vortex_caldera",
+          "name": "The Vortex Caldera"
+        },
+        {
+          "id": "structure_11_abyssal_charybdis_eye",
+          "name": "The Abyssal Charybdis Eye"
+        }
+      ],
+      "guardian": {
+        "id": "creature_01_reef_dragon",
+        "name": "Crush-Jaw Reef Dragon",
+        "perch_socket": "Socket_Creature_AmbushStalactite",
+        "audio_telegraph_id": "creature_01a_reef_dragon_ambush_growl",
+        "audio_strike_id": "creature_01b_reef_dragon_jaw_slam"
+      },
+      "audio_profile": {
+        "bgm_id": "bgm_reef_rapids",
+        "base_ambience_id": "amb_deep_sea_pressure_bed",
+        "structure_ambience_id": "amb_vortex_charybdis_suction"
+      },
+      "missions": [
+        {
+          "mission_id": "s1_01_m1_first_dive",
+          "title": "03:17 License Run",
+          "format": "combat_descent",
+          "course_structures": [
+            "structure_01_vortex_caldera"
+          ],
+          "objective": "Finish top 2 in your first sanctioned Wake descent.",
+          "story_beats": [
+            {
+              "trigger": "on_race_start",
+              "action": "spawn_ghost_echo",
+              "params": {
+                "callsign": "JOREN",
+                "hull_tint": "meridian_gold",
+                "lane_offset_m": 4.0
+              },
+              "radio_blip_optional": "NAMI: Wait—that hull has Meridian ferry markings!"
+            },
+            {
+              "trigger": "on_enter_socket:Socket_Whirlpool_PullCenter",
+              "action": "play_sfx_3d",
+              "params": {
+                "audio_id": "amb_vortex_charybdis_suction",
+                "boost_volume": 0.92
+              },
+              "radio_blip_optional": "SOLL: Ignore the Echo, rookie. Stay on the outer rim."
+            }
+          ],
+          "rewards": {
+            "lumen": 120,
+            "unlocks": [
+              "pilot_nami_kade"
+            ]
+          }
+        },
+        {
+          "mission_id": "s1_01_m2_joren_wake",
+          "title": "Signal in the Undertow",
+          "format": "echo_chase",
+          "course_structures": [
+            "structure_01_vortex_caldera",
+            "structure_11_abyssal_charybdis_eye"
+          ],
+          "objective": "Draft inside Joren's gold wake for 10s total to lock onto his live transmission.",
+          "params": {
+            "target_echo_callsign": "JOREN",
+            "target_draft_sec": 10.0
+          },
+          "story_beats": [
+            {
+              "trigger": "on_draft_progress:0.50",
+              "action": "modulate_audio",
+              "params": {
+                "audio_id": "amb_biolum_glow_draft_hum",
+                "pitch": 1.12
+              },
+              "radio_blip_optional": "JOREN [SIGNAL]: Kestrel's a good name, Nami."
+            },
+            {
+              "trigger": "on_draft_progress:1.00",
+              "action": "flash_signal_decode",
+              "params": {
+                "audio_id": "pwr_pickup_lock_in",
+                "unlock_fragment": "frag_01_joren_ferry"
+              },
+              "radio_blip_optional": "NAMI: Impossible... I named the pod yesterday."
+            }
+          ],
+          "rewards": {
+            "lumen": 160
+          }
+        },
+        {
+          "mission_id": "s1_01_m3_dragon_arch",
+          "title": "Jaws of Charybdis",
+          "format": "guardian_gauntlet",
+          "course_structures": [
+            "structure_11_abyssal_charybdis_eye"
+          ],
+          "objective": "Stagger Crush-Jaw Reef Dragon with Mag-Winch or Power-Ups and breach the Sector 2 gate.",
+          "params": {
+            "boss_weakpoint_hits_required": 3
+          },
+          "story_beats": [
+            {
+              "trigger": "on_enter_socket:Socket_Charybdis_PullCenter",
+              "action": "trigger_boss_telegraph",
+              "params": {
+                "creature_id": "creature_01_reef_dragon",
+                "audio_id": "creature_01a_reef_dragon_ambush_growl",
+                "duck_bgm": 0.45
+              }
+            },
+            {
+              "trigger": "on_boss_staggered",
+              "action": "play_sfx_2d",
+              "params": {
+                "audio_id": "mp_boss_weakpoint_crit"
+              },
+              "radio_blip_optional": "OZIAS: Clean shot! The Sector 2 volcanic chute is open."
+            }
+          ],
+          "rewards": {
+            "lumen": 250,
+            "pearls": 15,
+            "unlocks": [
+              "tier2_uaf9_shadow_ray",
+              "pilot_ozias_brandt"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "sector_id": "s1_sector_02_volcanic_helix",
+      "sector_number": 2,
+      "tier": 2,
+      "name": "Volcanic Helix",
+      "depth_range_m": [
+        2600,
+        4100
+      ],
+      "unlock_stars_required": 5,
+      "recommended_ship": {
+        "id": "tier2_uaf9_shadow_ray",
+        "engine_audio_id": "eng_mhd_stealth_ion_hum",
+        "ability_audio_ids": [
+          "ability_t2_uaf9_mhd_ghost_cloak_engage",
+          "ability_t2_uaf9_mhd_ghost_stealth_active"
+        ]
+      },
+      "structures": [
+        {
+          "id": "structure_02_magma_helix_corkscrew",
+          "name": "Magma Helix Corkscrew"
+        },
+        {
+          "id": "structure_12_hydrothermal_helix_spiral",
+          "name": "The Hydrothermal Helix Spiral"
+        }
+      ],
+      "guardian": {
+        "id": "creature_02_magma_kraken",
+        "name": "Pyroclast Magma-Kraken",
+        "perch_socket": "Socket_Creature_KrakenPerch",
+        "audio_telegraph_id": "creature_02a_magma_kraken_steam_bellow",
+        "audio_strike_id": "creature_02b_magma_kraken_tentacle_slam"
+      },
+      "audio_profile": {
+        "bgm_id": "bgm_volcanic_hydrothermal",
+        "base_ambience_id": "amb_deep_sea_pressure_bed",
+        "structure_ambience_id": "amb_magma_hydrothermal_vent"
+      },
+      "missions": [
+        {
+          "mission_id": "s1_02_m1_stealth_blockade",
+          "title": "Ghost Past the Wardens",
+          "format": "combat_descent",
+          "course_structures": [
+            "structure_02_magma_helix_corkscrew"
+          ],
+          "objective": "Use MHD Acoustic Ghost to evade Tidewarden homing locks and win the spiral.",
+          "story_beats": [
+            {
+              "trigger": "on_rival_lock_warning",
+              "action": "highlight_ability_hud",
+              "params": {
+                "ability_id": "Special_MHD_Acoustic_Ghost"
+              },
+              "radio_blip_optional": "OZIAS: Cloak now—break their torpedo lock!"
+            }
+          ],
+          "rewards": {
+            "lumen": 180
+          }
+        },
+        {
+          "mission_id": "s1_02_m2_return_heist",
+          "title": "What Comes Back",
+          "format": "return_extraction",
+          "course_structures": [
+            "structure_12_hydrothermal_helix_spiral"
+          ],
+          "objective": "Snatch Ida's glowing Meridian Return Pod inside the Helix and carry it to the exit.",
+          "params": {
+            "relic_socket": "Socket_CentralColumn_Core"
+          },
+          "story_beats": [
+            {
+              "trigger": "on_relic_pickup",
+              "action": "switch_structure_anim",
+              "params": {
+                "clip": "Env_HydrothermalHelix_EruptionOverdrive",
+                "sfx": "env_hazard_magma_geyser_burst"
+              },
+              "radio_blip_optional": "OZIAS: I've got the pod—vents are blowing, punch it!"
+            }
+          ],
+          "rewards": {
+            "lumen": 220
+          }
+        },
+        {
+          "mission_id": "s1_02_m3_kraken_crucible",
+          "title": "Crucible of the Kraken",
+          "format": "guardian_gauntlet",
+          "course_structures": [
+            "structure_02_magma_helix_corkscrew",
+            "structure_12_hydrothermal_helix_spiral"
+          ],
+          "objective": "Evade Pyroclast Magma-Kraken's tentacle slams and crack its mantle armor.",
+          "params": {
+            "boss_weakpoint_hits_required": 4
+          },
+          "story_beats": [
+            {
+              "trigger": "on_enter_socket:Socket_LavaGeyser_1_Base",
+              "action": "trigger_boss_strike",
+              "params": {
+                "creature_id": "creature_02_magma_kraken",
+                "audio_id": "creature_02b_magma_kraken_tentacle_slam",
+                "duck_bgm": 0.42
+              }
+            }
+          ],
+          "rewards": {
+            "lumen": 320,
+            "pearls": 20,
+            "unlocks": [
+              "tier3_vx1_abyssal_viper"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "sector_id": "s1_sector_03_spire_cascade",
+      "sector_number": 3,
+      "tier": 3,
+      "name": "Spire Colonnade & Cascade Trench",
+      "depth_range_m": [
+        4100,
+        5600
+      ],
+      "unlock_stars_required": 11,
+      "recommended_ship": {
+        "id": "tier3_vx1_abyssal_viper",
+        "engine_audio_id": "eng_mechanical_hydro_turbine",
+        "ability_audio_ids": [
+          "ability_t3_vx1_flak_curtain_shot",
+          "ability_t3_vx1_flak_curtain_barrage"
+        ]
+      },
+      "structures": [
+        {
+          "id": "structure_16_needle_spire_colonnade",
+          "name": "The Needle-Spire Colonnade"
+        },
+        {
+          "id": "structure_17_cascade_tiered_subduction_trench",
+          "name": "The Cascade Tiered Subduction Trench"
+        }
+      ],
+      "guardian": {
+        "id": "creature_03_volt_stinger",
+        "name": "Volt-Stinger Goliath",
+        "perch_socket": "Socket_Creature_WaterfallLair",
+        "audio_telegraph_id": "creature_03a_volt_stinger_bioelectric_pulse",
+        "audio_strike_id": "creature_03b_volt_stinger_whip_crack"
+      },
+      "audio_profile": {
+        "bgm_id": "bgm_reef_rapids",
+        "base_ambience_id": "amb_deep_sea_pressure_bed",
+        "structure_ambience_id": "amb_brine_waterfall_cascade"
+      },
+      "missions": [
+        {
+          "mission_id": "s1_03_m1_colonnade_skim",
+          "title": "Razor Reef Slalom",
+          "format": "combat_descent",
+          "course_structures": [
+            "structure_16_needle_spire_colonnade"
+          ],
+          "objective": "Chain all 6 pedestal slalom gates and stack 4 proximity skims to beat the Tidewarden pack.",
+          "story_beats": [
+            {
+              "trigger": "on_enter_socket:Socket_SlalomGate_01",
+              "action": "play_sfx_2d",
+              "params": {
+                "audio_id": "race_boost_gate_combo"
+              },
+              "radio_blip_optional": "VARGA: The 19 Hz pulse is lighting the gates—ride the resonance!"
+            }
+          ],
+          "rewards": {
+            "lumen": 240
+          }
+        },
+        {
+          "mission_id": "s1_03_m2_deluge_drop",
+          "title": "Subduction Deluge",
+          "format": "shift_escape",
+          "course_structures": [
+            "structure_17_cascade_tiered_subduction_trench"
+          ],
+          "objective": "Hit both armored waterfall jump ramps and outrun the Cascade Deluge.",
+          "story_beats": [
+            {
+              "trigger": "on_enter_socket:Socket_Waterfall1_DropLip",
+              "action": "switch_structure_anim",
+              "params": {
+                "clip": "Env_CascadeTrench_DelugeOverdrive",
+                "sfx": "env_hazard_waterfall_plunge_splash"
+              }
+            },
+            {
+              "trigger": "on_enter_socket:Socket_ArmoredBridge2_Launch",
+              "action": "play_sfx_2d",
+              "params": {
+                "audio_id": "move_turbo_boost_ignite"
+              },
+              "radio_blip_optional": "NAMI: Nose level on impact—don't bury the bow!"
+            }
+          ],
+          "rewards": {
+            "lumen": 280
+          }
+        },
+        {
+          "mission_id": "s1_03_m3_volt_lair",
+          "title": "High-Voltage Cascade",
+          "format": "guardian_gauntlet",
+          "course_structures": [
+            "structure_16_needle_spire_colonnade",
+            "structure_17_cascade_tiered_subduction_trench"
+          ],
+          "objective": "Shred Volt-Stinger Goliath's bio-electric mines with Flak Curtain and clear the waterfall lair.",
+          "params": {
+            "boss_weakpoint_hits_required": 4
+          },
+          "story_beats": [
+            {
+              "trigger": "on_enter_socket:Socket_Creature_WaterfallLair",
+              "action": "trigger_boss_strike",
+              "params": {
+                "creature_id": "creature_03_volt_stinger",
+                "audio_id": "creature_03b_volt_stinger_whip_crack",
+                "duck_bgm": 0.42
+              }
+            }
+          ],
+          "rewards": {
+            "lumen": 380,
+            "pearls": 25,
+            "unlocks": [
+              "tier4_s12_barracuda",
+              "pilot_ilse_varga"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "sector_id": "s1_sector_04_cryogenic_shelf",
+      "sector_number": 4,
+      "tier": 4,
+      "name": "Cryogenic Frost-Shelf",
+      "depth_range_m": [
+        5600,
+        7000
+      ],
+      "unlock_stars_required": 18,
+      "recommended_ship": {
+        "id": "tier4_s12_barracuda",
+        "engine_audio_id": "eng_heavy_dreadnought_reactor",
+        "ability_audio_ids": [
+          "ability_t4_s12_active_sonar_concussion"
+        ]
+      },
+      "structures": [
+        {
+          "id": "structure_03_shattering_glacial_maze",
+          "name": "Shattering Glacial Maze"
+        },
+        {
+          "id": "structure_13_cryogenic_frost_shelf_labyrinth",
+          "name": "The Cryogenic Frost-Shelf Labyrinth"
+        }
+      ],
+      "guardian": {
+        "id": "creature_04_frost_squid",
+        "name": "Frost-Bight Titan-Squid",
+        "perch_socket": "Socket_TitanSquid_VaultPerch",
+        "audio_telegraph_id": "creature_04a_frost_squid_arctic_shriek",
+        "audio_strike_id": "creature_04b_frost_squid_cryo_snap"
+      },
+      "audio_profile": {
+        "bgm_id": "bgm_cryogenic_glacial",
+        "base_ambience_id": "amb_deep_sea_pressure_bed",
+        "structure_ambience_id": "amb_deep_sea_pressure_bed"
+      },
+      "missions": [
+        {
+          "mission_id": "s1_04_m1_rogue_echo",
+          "title": "Echoes Don't Know",
+          "format": "echo_chase",
+          "course_structures": [
+            "structure_13_cryogenic_frost_shelf_labyrinth"
+          ],
+          "objective": "Track the rogue Echo of Pilot Hale across the blind ice forks for 12s.",
+          "params": {
+            "target_echo_callsign": "HALE_ECHO",
+            "target_draft_sec": 12.0
+          },
+          "story_beats": [
+            {
+              "trigger": "on_enter_socket:Socket_BlindFork_Decision",
+              "action": "switch_structure_anim",
+              "params": {
+                "clip": "Env_FrostShelfLabyrinth_CollapseSurge",
+                "sfx": "env_hazard_glacial_ice_shelf_collapse"
+              },
+              "radio_blip_optional": "VARGA: Hale died on Day 98—he just cut left to trap us!"
+            }
+          ],
+          "rewards": {
+            "lumen": 300
+          }
+        },
+        {
+          "mission_id": "s1_04_m2_ice_collapse",
+          "title": "Shatter Point",
+          "format": "shift_escape",
+          "course_structures": [
+            "structure_03_shattering_glacial_maze",
+            "structure_13_cryogenic_frost_shelf_labyrinth"
+          ],
+          "objective": "Blast blocked ice barriers with Active Sonar Concussion before the vault collapses.",
+          "story_beats": [
+            {
+              "trigger": "on_enter_socket:Socket_CollapsingShelf_CenterFork1_Hitbox",
+              "action": "play_sfx_3d",
+              "params": {
+                "audio_id": "env_hazard_glacial_ice_shelf_collapse"
+              },
+              "radio_blip_optional": "VARGA: The trench isn't recording us. It's practising."
+            }
+          ],
+          "rewards": {
+            "lumen": 350
+          }
+        },
+        {
+          "mission_id": "s1_04_m3_titan_squid",
+          "title": "Zero-Kelvin Vault",
+          "format": "guardian_gauntlet",
+          "course_structures": [
+            "structure_13_cryogenic_frost_shelf_labyrinth"
+          ],
+          "objective": "Shatter Frost-Bight Titan-Squid's cryo armor with Sonar Concussion and escape the shelf.",
+          "params": {
+            "boss_weakpoint_hits_required": 5
+          },
+          "story_beats": [
+            {
+              "trigger": "on_enter_socket:Socket_TitanSquid_VaultPerch",
+              "action": "trigger_boss_strike",
+              "params": {
+                "creature_id": "creature_04_frost_squid",
+                "audio_id": "creature_04a_frost_squid_arctic_shriek",
+                "duck_bgm": 0.42
+              }
+            }
+          ],
+          "rewards": {
+            "lumen": 440,
+            "pearls": 30,
+            "unlocks": [
+              "tier5_kr5_crimson_mako"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "sector_id": "s1_sector_05_titan_graveyard",
+      "sector_number": 5,
+      "tier": 5,
+      "name": "Ancient Leviathan Graveyard",
+      "depth_range_m": [
+        7000,
+        8200
+      ],
+      "unlock_stars_required": 26,
+      "recommended_ship": {
+        "id": "tier5_kr5_crimson_mako",
+        "engine_audio_id": "eng_mechanical_hydro_turbine",
+        "ability_audio_ids": [
+          "ability_t5_kr5_quad_shkval_salvo"
+        ]
+      },
+      "structures": [
+        {
+          "id": "structure_09_fossil_megaribs_tunnel",
+          "name": "Fossil Mega-Ribs Tunnel"
+        },
+        {
+          "id": "structure_19_ancient_leviathan_spine_vault",
+          "name": "The Ancient Leviathan Spine Vault"
+        }
+      ],
+      "guardian": {
+        "id": "creature_05_shadow_maw",
+        "name": "Grave-Grip Shadow Maw",
+        "perch_socket": "Socket_TitanSkull_MouthPerch",
+        "audio_telegraph_id": "creature_05a_shadow_maw_chains_lure",
+        "audio_strike_id": "creature_05b_shadow_maw_ambush_lunge"
+      },
+      "audio_profile": {
+        "bgm_id": "bgm_toxic_graveyard",
+        "base_ambience_id": "amb_deep_sea_pressure_bed",
+        "structure_ambience_id": "amb_deep_sea_pressure_bed"
+      },
+      "missions": [
+        {
+          "mission_id": "s1_05_m1_spine_bridge",
+          "title": "Cathedral of Bone",
+          "format": "combat_descent",
+          "course_structures": [
+            "structure_19_ancient_leviathan_spine_vault"
+          ],
+          "objective": "Soar over the spinal bridge, dodge hanging bone spurs, and win the rib vault.",
+          "story_beats": [
+            {
+              "trigger": "on_enter_socket:Socket_ForegroundSpine_Bridge",
+              "action": "play_sfx_3d",
+              "params": {
+                "audio_id": "creature_05a_shadow_maw_chains_lure"
+              },
+              "radio_blip_optional": "OZIAS: Something huge tried to eat the Lantern centuries ago."
+            }
+          ],
+          "rewards": {
+            "lumen": 360
+          }
+        },
+        {
+          "mission_id": "s1_05_m2_tithe_ledger",
+          "title": "The Tidewarden Tithe",
+          "format": "return_extraction",
+          "course_structures": [
+            "structure_09_fossil_megaribs_tunnel",
+            "structure_19_ancient_leviathan_spine_vault"
+          ],
+          "objective": "Intercept Commodore Soll's encrypted blackbox relic inside the coiling spinal arch.",
+          "params": {
+            "relic_socket": "Socket_CoilingArch2_Center"
+          },
+          "story_beats": [
+            {
+              "trigger": "on_relic_pickup",
+              "action": "switch_structure_anim",
+              "params": {
+                "clip": "Env_LeviathanSpineVault_AbyssalTremor"
+              },
+              "radio_blip_optional": "SOLL: Drop that telemetry core, pilot. You don't understand the deal."
+            }
+          ],
+          "rewards": {
+            "lumen": 410
+          }
+        },
+        {
+          "mission_id": "s1_05_m3_skull_ambush",
+          "title": "Chains in the Skull",
+          "format": "guardian_gauntlet",
+          "course_structures": [
+            "structure_19_ancient_leviathan_spine_vault"
+          ],
+          "objective": "Sever Grave-Grip Shadow Maw's anchor chains with Quad Shkval Salvo.",
+          "params": {
+            "boss_weakpoint_hits_required": 5
+          },
+          "story_beats": [
+            {
+              "trigger": "on_enter_socket:Socket_TitanSkull_MouthPerch",
+              "action": "trigger_boss_strike",
+              "params": {
+                "creature_id": "creature_05_shadow_maw",
+                "audio_id": "creature_05b_shadow_maw_ambush_lunge",
+                "duck_bgm": 0.42
+              }
+            }
+          ],
+          "rewards": {
+            "lumen": 520,
+            "pearls": 35,
+            "unlocks": [
+              "tier6_x13_cavitation_dart"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "sector_id": "s1_sector_06_midnight_void",
+      "sector_number": 6,
+      "tier": 6,
+      "name": "Midnight Void Slalom",
+      "depth_range_m": [
+        8200,
+        9300
+      ],
+      "unlock_stars_required": 35,
+      "recommended_ship": {
+        "id": "tier6_x13_cavitation_dart",
+        "engine_audio_id": "eng_mhd_stealth_ion_hum",
+        "ability_audio_ids": [
+          "ability_t6_x13_zerodrag_warp_ignite",
+          "ability_t6_x13_zerodrag_warp_envelope"
+        ]
+      },
+      "structures": [
+        {
+          "id": "structure_10_pitchblack_void_loop",
+          "name": "Pitch-Black Void Loop"
+        },
+        {
+          "id": "structure_20_midnight_void_slalom_loop",
+          "name": "The Midnight Void Slalom Loop"
+        }
+      ],
+      "guardian": {
+        "id": "creature_06_dread_serpent",
+        "name": "Cavitator Dread-Serpent",
+        "perch_socket": "Socket_DreadSerpent_BlindAmbush",
+        "audio_telegraph_id": "creature_06a_dread_serpent_ultrasonic_hiss",
+        "audio_strike_id": "creature_06b_dread_serpent_sonic_flyby"
+      },
+      "audio_profile": {
+        "bgm_id": "bgm_midnight_void_final_lap_boss",
+        "base_ambience_id": "amb_deep_sea_pressure_bed",
+        "structure_ambience_id": "amb_biolum_glow_draft_hum"
+      },
+      "missions": [
+        {
+          "mission_id": "s1_06_m1_wick_beacon",
+          "title": "Follow the Return",
+          "format": "echo_chase",
+          "course_structures": [
+            "structure_20_midnight_void_slalom_loop"
+          ],
+          "objective": "Radar cut by Soll! Track Wick's golden wake across the zero-visibility S-loop for 12s.",
+          "params": {
+            "target_echo_callsign": "WICK",
+            "target_draft_sec": 12.0
+          },
+          "story_beats": [
+            {
+              "trigger": "on_enter_socket:Socket_ZeroVis_DarknessVolume",
+              "action": "set_lighting_profile",
+              "params": {
+                "profile": "midnight_void_zero_vis",
+                "bgm_lpf_hz": 1200
+              },
+              "radio_blip_optional": "WICK: Kill your sonar. Follow the blue current and my tail."
+            }
+          ],
+          "rewards": {
+            "lumen": 420,
+            "unlocks": [
+              "pilot_wick"
+            ]
+          }
+        },
+        {
+          "mission_id": "s1_06_m2_hyper_drift",
+          "title": "Blind Drift Protocol",
+          "format": "combat_descent",
+          "course_structures": [
+            "structure_10_pitchblack_void_loop",
+            "structure_20_midnight_void_slalom_loop"
+          ],
+          "objective": "Chain all 4 blind-drift boost gates using Zero-Drag Warp Envelope.",
+          "story_beats": [
+            {
+              "trigger": "on_enter_socket:Socket_SLoop_Apex2_Right",
+              "action": "switch_structure_anim",
+              "params": {
+                "clip": "Env_MidnightVoid_HyperDriftSurge"
+              }
+            }
+          ],
+          "rewards": {
+            "lumen": 480
+          }
+        },
+        {
+          "mission_id": "s1_06_m3_sonic_serpent",
+          "title": "Mach in the Dark",
+          "format": "guardian_gauntlet",
+          "course_structures": [
+            "structure_20_midnight_void_slalom_loop"
+          ],
+          "objective": "Survive Cavitator Dread-Serpent's sonic-boom flybys and break out of the Void.",
+          "params": {
+            "boss_weakpoint_hits_required": 5
+          },
+          "story_beats": [
+            {
+              "trigger": "on_enter_socket:Socket_DreadSerpent_BlindAmbush",
+              "action": "trigger_boss_strike",
+              "params": {
+                "creature_id": "creature_06_dread_serpent",
+                "audio_id": "creature_06b_dread_serpent_sonic_flyby",
+                "duck_bgm": 0.42
+              }
+            }
+          ],
+          "rewards": {
+            "lumen": 600,
+            "pearls": 40,
+            "unlocks": [
+              "tier7_tr7_manta_sovereign"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "sector_id": "s1_sector_07_toxic_tanglewood",
+      "sector_number": 7,
+      "tier": 7,
+      "name": "Toxic Tanglewood Abyss",
+      "depth_range_m": [
+        9300,
+        10200
+      ],
+      "unlock_stars_required": 45,
+      "recommended_ship": {
+        "id": "tier7_tr7_manta_sovereign",
+        "engine_audio_id": "eng_mhd_stealth_ion_hum",
+        "ability_audio_ids": [
+          "ability_t7_tr7_saltwater_emp_maelstrom"
+        ]
+      },
+      "structures": [
+        {
+          "id": "structure_05_bramble_overgrowth_maze",
+          "name": "Bramble Overgrowth Maze"
+        },
+        {
+          "id": "structure_15_toxic_tanglewood_abyss",
+          "name": "The Toxic Tanglewood Abyss"
+        }
+      ],
+      "guardian": {
+        "id": "creature_07_bramble_ophidian",
+        "name": "Spore-Mouth Bramble-Ophidian",
+        "perch_socket": "Socket_Ophidian_CanopyPerch",
+        "audio_telegraph_id": "creature_07a_bramble_ophidian_cobra_hiss",
+        "audio_strike_id": "creature_07b_bramble_ophidian_spore_eruption"
+      },
+      "audio_profile": {
+        "bgm_id": "bgm_toxic_graveyard",
+        "base_ambience_id": "amb_deep_sea_pressure_bed",
+        "structure_ambience_id": "amb_deep_sea_pressure_bed"
+      },
+      "missions": [
+        {
+          "mission_id": "s1_07_m1_root_labyrinth",
+          "title": "Nerve Roots of the Lantern",
+          "format": "combat_descent",
+          "course_structures": [
+            "structure_15_toxic_tanglewood_abyss"
+          ],
+          "objective": "Weave past all 10 pulsing spore-pods and purge clouds with Saltwater EMP.",
+          "story_beats": [
+            {
+              "trigger": "on_enter_socket:Socket_Track_MidWeave",
+              "action": "play_sfx_3d",
+              "params": {
+                "audio_id": "env_hazard_toxic_spore_pod_swell_pop"
+              },
+              "radio_blip_optional": "VARGA: These aren't plants—they're neural roots wired to the Lantern!"
+            }
+          ],
+          "rewards": {
+            "lumen": 500
+          }
+        },
+        {
+          "mission_id": "s1_07_m2_toxic_surge",
+          "title": "Bloom Containment Breach",
+          "format": "shift_escape",
+          "course_structures": [
+            "structure_05_bramble_overgrowth_maze",
+            "structure_15_toxic_tanglewood_abyss"
+          ],
+          "objective": "Survive the Toxic Bloom Surge and reach the continental fault seal.",
+          "story_beats": [
+            {
+              "trigger": "on_race_start",
+              "action": "switch_structure_anim",
+              "params": {
+                "clip": "Env_TanglewoodAbyss_ToxicBloomSurge"
+              }
+            }
+          ],
+          "rewards": {
+            "lumen": 560
+          }
+        },
+        {
+          "mission_id": "s1_07_m3_ophidian_canopy",
+          "title": "Venom Canopy",
+          "format": "guardian_gauntlet",
+          "course_structures": [
+            "structure_15_toxic_tanglewood_abyss"
+          ],
+          "objective": "Discharge Saltwater EMP to disperse Bramble-Ophidian's spore hood and force open Sector 8.",
+          "params": {
+            "boss_weakpoint_hits_required": 6
+          },
+          "story_beats": [
+            {
+              "trigger": "on_enter_socket:Socket_Ophidian_CanopyPerch",
+              "action": "trigger_boss_strike",
+              "params": {
+                "creature_id": "creature_07_bramble_ophidian",
+                "audio_id": "creature_07b_bramble_ophidian_spore_eruption",
+                "duck_bgm": 0.42
+              }
+            }
+          ],
+          "rewards": {
+            "lumen": 700,
+            "pearls": 50,
+            "unlocks": [
+              "tier8_ox1_trench_leviathan"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "sector_id": "s1_sector_08_magma_rift_lantern",
+      "sector_number": 8,
+      "tier": 8,
+      "name": "Magma-Rift Core & The Lantern",
+      "depth_range_m": [
+        10200,
+        11000
+      ],
+      "unlock_stars_required": 56,
+      "recommended_ship": {
+        "id": "tier8_ox1_trench_leviathan",
+        "engine_audio_id": "eng_heavy_dreadnought_reactor",
+        "ability_audio_ids": [
+          "ability_t8_ox1_abyssal_vortex_charge"
+        ]
+      },
+      "structures": [
+        {
+          "id": "structure_18_abyssal_vent_escalator",
+          "name": "The Abyssal Vent Escalator"
+        },
+        {
+          "id": "structure_14_magma_rift_fault_crush",
+          "name": "The Magma-Rift Fault Crush"
+        }
+      ],
+      "guardian": {
+        "id": "creature_08_titan_maw",
+        "name": "Core-Crush Titan-Maw",
+        "perch_socket": "Socket_TitanMaw_RiftExitPerch",
+        "audio_telegraph_id": "creature_08a_titan_maw_leviathan_horn_roar",
+        "audio_strike_id": "creature_08b_titan_maw_vortex_inhale"
+      },
+      "audio_profile": {
+        "bgm_id": "bgm_volcanic_hydrothermal",
+        "final_lap_bgm_id": "bgm_midnight_void_final_lap_boss",
+        "base_ambience_id": "amb_deep_sea_pressure_bed",
+        "structure_ambience_id": "amb_magma_hydrothermal_vent"
+      },
+      "missions": [
+        {
+          "mission_id": "s1_08_m1_vent_ascent",
+          "title": "Thermal Rift Escalation",
+          "format": "combat_descent",
+          "course_structures": [
+            "structure_18_abyssal_vent_escalator"
+          ],
+          "objective": "Chain all 7 inclined thermal draft rings while dodging lateral fire jets.",
+          "story_beats": [
+            {
+              "trigger": "on_enter_socket:Socket_SteepClimb_MidPoint",
+              "action": "switch_structure_anim",
+              "params": {
+                "clip": "Env_AbyssalVentEscalator_OverdriveClimb",
+                "sfx": "env_hazard_magma_geyser_burst"
+              }
+            }
+          ],
+          "rewards": {
+            "lumen": 620
+          }
+        },
+        {
+          "mission_id": "s1_08_m2_fault_crush",
+          "title": "Threading the Fault",
+          "format": "shift_escape",
+          "course_structures": [
+            "structure_14_magma_rift_fault_crush"
+          ],
+          "objective": "Thread all 4 slamming C-shaped basalt plate jaws at Cataclysm Overdrive speed.",
+          "story_beats": [
+            {
+              "trigger": "on_enter_socket:Socket_JawGate1_EntryCrush_ThreadCenter",
+              "action": "switch_structure_anim",
+              "params": {
+                "clip": "Env_MagmaRift_CataclysmOverdrive",
+                "sfx": "env_hazard_tectonic_jaw_grind_slam"
+              }
+            }
+          ],
+          "rewards": {
+            "lumen": 720
+          }
+        },
+        {
+          "mission_id": "s1_08_m3_lantern_finale",
+          "title": "LURE — Breach the Lantern",
+          "format": "guardian_gauntlet",
+          "course_structures": [
+            "structure_18_abyssal_vent_escalator",
+            "structure_14_magma_rift_fault_crush"
+          ],
+          "objective": "Break Core-Crush Titan-Maw's vortex inhale with Abyssal Vortex Charge and touch the Lantern.",
+          "params": {
+            "boss_weakpoint_hits_required": 8,
+            "triggers_season_2_tease": true
+          },
+          "story_beats": [
+            {
+              "trigger": "on_enter_socket:Socket_JawGate2_ShearLeft_ThreadCenter",
+              "action": "crossfade_bgm",
+              "params": {
+                "bgm_id": "bgm_midnight_void_final_lap_boss",
+                "crossfade_ms": 900,
+                "sfx": "creature_08a_titan_maw_leviathan_horn_roar",
+                "duck_bgm": 0.38
+              }
+            },
+            {
+              "trigger": "on_enter_socket:Socket_TitanMaw_RiftExitPerch",
+              "action": "trigger_boss_strike",
+              "params": {
+                "creature_id": "creature_08_titan_maw",
+                "audio_id": "creature_08b_titan_maw_vortex_inhale"
+              },
+              "radio_blip_optional": "VARGA: Nami—anglerfish! The light is a lure. It's coming up!"
+            },
+            {
+              "trigger": "on_touch_lantern_finish",
+              "action": "trigger_season_finale_visual",
+              "params": {
+                "reveal": "intact_glowing_meridian_rising",
+                "stinger_id": "stinger_victory_first_place",
+                "unlock_next_season_hook": "season_02_the_rising"
+              }
+            }
+          ],
+          "rewards": {
+            "lumen": 1500,
+            "pearls": 100,
+            "unlocks": [
+              "title_lantern_breaker",
+              "world_raid_titan_maw"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
