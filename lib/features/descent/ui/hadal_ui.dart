@@ -1,47 +1,119 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hadal/core/audio/hadal_audio_engine.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// HADAL "Abyss Arcade" design system: chunky pressable buttons, outlined
-/// display type, ribbon panels and resource chips (playtest #1 UI redesign).
+/// HADAL "Abyssal Premium" design system (playtest #5 UI redesign).
+///
+/// Console-racing presentation: heavy italic display type, slanted panels and
+/// buttons with cut corners, layered deep-ocean surfaces with luminous edges,
+/// light sweeps, and a living ocean backdrop. Same widget names as before so
+/// every screen adopts the new look.
 abstract final class HUi {
   // Surfaces
-  static const Color ocean = Color(0xFF0B4F7A);
-  static const Color oceanDeep = Color(0xFF062A45);
-  static const Color night = Color(0xFF041726);
-  static const Color rim = Color(0xFF6FE3FF);
-  static const Color ink = Color(0xFF041A2C);
+  static const Color ocean = Color(0xFF0E3A5C);
+  static const Color oceanDeep = Color(0xFF071E33);
+  static const Color night = Color(0xFF030B16);
+  static const Color rim = Color(0xFF5FE6FF);
+  static const Color ink = Color(0xFF020812);
+  static const Color glass = Color(0xE60A1B2E);
+  static const Color glassHi = Color(0xF0112B46);
 
   // Accents
-  static const Color gold = Color(0xFFFFD25A);
-  static const Color goldDeep = Color(0xFFF59E0B);
-  static const Color goldLip = Color(0xFFA85A06);
-  static const Color teal = Color(0xFF34E1C8);
-  static const Color tealDeep = Color(0xFF0F9C88);
-  static const Color tealLip = Color(0xFF0A5D52);
-  static const Color coral = Color(0xFFFF7A6B);
-  static const Color coralDeep = Color(0xFFE0453A);
-  static const Color coralLip = Color(0xFF8E241C);
-  static const Color steel = Color(0xFF3C6A92);
-  static const Color steelDeep = Color(0xFF214A6E);
-  static const Color steelLip = Color(0xFF102C45);
-  static const Color white = Color(0xFFF7FBFF);
-  static const Color mist = Color(0xFFB7D6EA);
+  static const Color gold = Color(0xFFFFC94A);
+  static const Color goldDeep = Color(0xFFFF8A1F);
+  static const Color goldLip = Color(0xFF7A3A00);
+  static const Color teal = Color(0xFF29E3D0);
+  static const Color tealDeep = Color(0xFF0A8FB8);
+  static const Color tealLip = Color(0xFF033B52);
+  static const Color coral = Color(0xFFFF5A6E);
+  static const Color coralDeep = Color(0xFFD11A4A);
+  static const Color coralLip = Color(0xFF5A0820);
+  static const Color steel = Color(0xFF2A4F78);
+  static const Color steelDeep = Color(0xFF142C48);
+  static const Color steelLip = Color(0xFF07152A);
+  static const Color violet = Color(0xFFA77BFF);
+  static const Color white = Color(0xFFF4FAFF);
+  static const Color mist = Color(0xFF9DBBD3);
   static const Color lumen = Color(0xFF3CF5B6);
 
+  /// Heavy italic racing display face.
   static TextStyle display(double size, {Color color = white}) =>
-      GoogleFonts.lilitaOne(fontSize: size, color: color, height: 1.0, letterSpacing: 0.5);
+      GoogleFonts.exo2(
+        fontSize: size,
+        color: color,
+        height: 1.0,
+        fontWeight: FontWeight.w900,
+        fontStyle: FontStyle.italic,
+        letterSpacing: size * 0.02,
+      );
 
-  static TextStyle body(double size, {Color color = white, FontWeight weight = FontWeight.w700}) =>
-      GoogleFonts.nunito(fontSize: size, color: color, fontWeight: weight, height: 1.3);
+  static TextStyle body(
+    double size, {
+    Color color = white,
+    FontWeight weight = FontWeight.w700,
+  }) => GoogleFonts.exo2(
+    fontSize: size,
+    color: color,
+    fontWeight: weight.value >= 700 ? FontWeight.w700 : FontWeight.w600,
+    height: 1.3,
+    letterSpacing: 0.2,
+  );
 
   static void tap() {
     HadalAudioEngine.instance.playSfx(HadalSfx.uiTap, minGapMs: 60);
   }
+
+  /// Slant used by buttons and panels (horizontal offset per unit height).
+  static const double slant = 0.18;
 }
 
-/// Bold outlined game type (fill + dark stroke + soft drop shadow).
+// ------------------------------------------------------------------- shapes
+
+/// Parallelogram leaning right, with the top-right and bottom-left corners
+/// cut: the house shape of every control.
+Path slantPath(Size s, {double slant = HUi.slant, double cut = 10}) {
+  final w = s.width, h = s.height;
+  final dx = h * slant;
+  final c = math.min(cut, h * 0.4);
+  return Path()
+    ..moveTo(dx, 0)
+    ..lineTo(w - c, 0)
+    ..lineTo(w - dx * c / h, c)
+    ..lineTo(w - dx, h)
+    ..lineTo(c, h)
+    ..lineTo(dx * c / h, h - c)
+    ..close();
+}
+
+/// Panel outline: rectangle with two diagonal cut corners (top-left and
+/// bottom-right), the signature "blade" panel.
+Path bladePath(Size s, {double cut = 22}) {
+  return Path()
+    ..moveTo(cut, 0)
+    ..lineTo(s.width, 0)
+    ..lineTo(s.width, s.height - cut)
+    ..lineTo(s.width - cut, s.height)
+    ..lineTo(0, s.height)
+    ..lineTo(0, cut)
+    ..close();
+}
+
+class _PathClipper extends CustomClipper<Path> {
+  const _PathClipper(this.build);
+  final Path Function(Size) build;
+  @override
+  Path getClip(Size size) => build(size);
+  @override
+  bool shouldReclip(_PathClipper old) => true;
+}
+
+// --------------------------------------------------------------- typography
+
+/// Display type: heavy italic caps with a crisp shadow and an optional
+/// gradient sheen. (Replaces the old cartoon outline.)
 class HText extends StatelessWidget {
   const HText(
     this.text, {
@@ -66,42 +138,89 @@ class HText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sw = strokeWidth ?? (size / 7).clamp(2.0, 7.0);
     final base = HUi.display(size);
-    return Stack(
-      children: [
-        Text(
-          text,
-          textAlign: align,
-          maxLines: maxLines,
-          style: base.copyWith(
-            foreground: Paint()
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = sw
-              ..strokeJoin = StrokeJoin.round
-              ..color = stroke,
-            shadows: [Shadow(color: Colors.black.withValues(alpha: 0.45), offset: Offset(0, sw * 0.7), blurRadius: 2)],
-          ),
-        ),
-        Text(
-          text,
-          textAlign: align,
-          maxLines: maxLines,
-          style: gradient == null
-              ? base.copyWith(color: color)
-              : base.copyWith(
-                  foreground: Paint()
-                    ..shader = gradient!.createShader(Rect.fromLTWH(0, 0, size * text.length * 0.6, size)),
-                ),
-        ),
-      ],
+    final shadows = [
+      Shadow(
+        color: const Color(0xCC000814),
+        offset: Offset(0, size * 0.06),
+        blurRadius: size * 0.12,
+      ),
+      if (color != HUi.white && color != HUi.mist)
+        Shadow(color: color.withValues(alpha: 0.45), blurRadius: size * 0.5),
+    ];
+    final g =
+        gradient ??
+        LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color.lerp(color, Colors.white, 0.45)!,
+            color,
+            Color.lerp(color, const Color(0xFF000000), 0.12)!,
+          ],
+          stops: const [0.0, 0.55, 1.0],
+        );
+    return ShaderMask(
+      blendMode: BlendMode.srcIn,
+      shaderCallback: (r) => g.createShader(r),
+      child: Text(
+        text.toUpperCase(),
+        textAlign: align,
+        maxLines: maxLines,
+        overflow: maxLines == null ? null : TextOverflow.ellipsis,
+        style: base.copyWith(shadows: shadows),
+      ),
     );
   }
 }
 
+/// Small spaced-out label (section captions, stat names).
+class HLabel extends StatelessWidget {
+  const HLabel(this.text, {super.key, this.size = 12, this.color = HUi.mist});
+  final String text;
+  final double size;
+  final Color color;
+  @override
+  Widget build(BuildContext context) => Text(
+    text.toUpperCase(),
+    style: GoogleFonts.exo2(
+      fontSize: size,
+      color: color,
+      fontWeight: FontWeight.w700,
+      letterSpacing: size * 0.22,
+    ),
+  );
+}
+
+// ------------------------------------------------------------------ buttons
+
 enum ChunkyTone { gold, teal, coral, steel }
 
-/// Physical-feeling button: raised face over a darker lip; sinks when pressed.
+(Color, Color, Color) _toneColors(ChunkyTone t) => switch (t) {
+  ChunkyTone.gold => (
+    const Color(0xFFFFD86B),
+    const Color(0xFFFF8A1F),
+    const Color(0xFFFFF1C2),
+  ),
+  ChunkyTone.teal => (
+    const Color(0xFF3FF0DC),
+    const Color(0xFF0A86C9),
+    const Color(0xFFC8FFF8),
+  ),
+  ChunkyTone.coral => (
+    const Color(0xFFFF6E7E),
+    const Color(0xFFC0123F),
+    const Color(0xFFFFD0D6),
+  ),
+  ChunkyTone.steel => (
+    const Color(0xFF24476C),
+    const Color(0xFF0D2440),
+    const Color(0xFF7FD8FF),
+  ),
+};
+
+/// Premium slanted button: luminous gradient body, bright edge, a light sweep
+/// that glides across it, and a satisfying press (scale + flash).
 class ChunkyButton extends StatefulWidget {
   const ChunkyButton({
     super.key,
@@ -130,24 +249,37 @@ class ChunkyButton extends StatefulWidget {
   State<ChunkyButton> createState() => _ChunkyButtonState();
 }
 
-class _ChunkyButtonState extends State<ChunkyButton> {
+class _ChunkyButtonState extends State<ChunkyButton>
+    with SingleTickerProviderStateMixin {
   bool _down = false;
+  late final AnimationController _sweep = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 3200),
+  );
 
-  (Color, Color, Color) get _colors => switch (widget.tone) {
-    ChunkyTone.gold => (HUi.gold, HUi.goldDeep, HUi.goldLip),
-    ChunkyTone.teal => (HUi.teal, HUi.tealDeep, HUi.tealLip),
-    ChunkyTone.coral => (HUi.coral, HUi.coralDeep, HUi.coralLip),
-    ChunkyTone.steel => (HUi.steel, HUi.steelDeep, HUi.steelLip),
-  };
+  @override
+  void initState() {
+    super.initState();
+    if (widget.tone != ChunkyTone.steel && widget.enabled) _sweep.repeat();
+  }
+
+  @override
+  void dispose() {
+    _sweep.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final (top, bottom, lip) = _colors;
-    const lipH = 7.0;
-    final press = _down ? lipH - 2 : 0.0;
-    final fs = widget.fontSize ?? widget.height * 0.40;
+    final (a, b, edge) = _toneColors(widget.tone);
+    final dark = widget.tone == ChunkyTone.steel;
+    final fs = widget.fontSize ?? widget.height * 0.36;
+    final textColor = widget.tone == ChunkyTone.gold
+        ? const Color(0xFF2A1400)
+        : HUi.white;
+    Path shape(Size s) => slantPath(s, cut: widget.height * 0.22);
     return Opacity(
-      opacity: widget.enabled ? 1 : 0.5,
+      opacity: widget.enabled ? 1 : 0.45,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapDown: widget.enabled ? (_) => setState(() => _down = true) : null,
@@ -160,95 +292,151 @@ class _ChunkyButtonState extends State<ChunkyButton> {
                 widget.onTap();
               }
             : null,
-        child: SizedBox(
-          height: widget.height + lipH,
-          child: Stack(
-            children: [
-              // Lip (the button's "thickness").
-              Positioned(
-                left: 0,
-                right: 0,
-                top: lipH,
-                bottom: 0,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: lip,
-                    borderRadius: BorderRadius.circular(widget.height * 0.32),
-                    boxShadow: const [BoxShadow(color: Color(0x88000000), blurRadius: 10, offset: Offset(0, 4))],
-                  ),
-                ),
+        child: AnimatedScale(
+          scale: _down ? 0.95 : 1,
+          duration: const Duration(milliseconds: 90),
+          child: SizedBox(
+            height: widget.height,
+            child: CustomPaint(
+              painter: _GlowPainter(
+                shape,
+                dark
+                    ? HUi.rim.withValues(alpha: 0.25)
+                    : a.withValues(alpha: 0.55),
               ),
-              AnimatedPositioned(
-                duration: const Duration(milliseconds: 60),
-                left: 0,
-                right: 0,
-                top: press,
-                height: widget.height,
-                child: Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(widget.height * 0.32),
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Color.lerp(top, Colors.white, 0.18)!, top, bottom],
-                      stops: const [0.0, 0.45, 1.0],
+              child: ClipPath(
+                clipper: _PathClipper(shape),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: _down
+                              ? [Color.lerp(a, Colors.white, 0.25)!, a]
+                              : [a, b],
+                        ),
+                      ),
                     ),
-                    border: Border.all(color: Color.lerp(top, Colors.white, 0.55)!, width: 2),
-                  ),
-                  child: Stack(
-                    children: [
-                      // Glossy top highlight.
-                      Positioned(
-                        left: 10,
-                        right: 10,
-                        top: 4,
-                        height: widget.height * 0.36,
+                    // Glass highlight on the upper half.
+                    const Align(
+                      alignment: Alignment.topCenter,
+                      child: FractionallySizedBox(
+                        heightFactor: 0.48,
+                        widthFactor: 1,
                         child: DecoratedBox(
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(widget.height * 0.25),
                             gradient: LinearGradient(
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
-                              colors: [Colors.white.withValues(alpha: 0.38), Colors.white.withValues(alpha: 0.0)],
+                              colors: [Color(0x55FFFFFF), Color(0x00FFFFFF)],
                             ),
                           ),
                         ),
                       ),
-                      Center(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (widget.leading != null) ...[widget.leading!, const SizedBox(width: 10)],
-                              if (widget.icon != null) ...[
-                                Icon(widget.icon, color: HUi.white, size: fs * 1.1, shadows: const [Shadow(color: HUi.ink, blurRadius: 3, offset: Offset(0, 2))]),
-                                const SizedBox(width: 10),
+                    ),
+                    // Light sweep.
+                    AnimatedBuilder(
+                      animation: _sweep,
+                      builder: (_, _) {
+                        final t = _sweep.value;
+                        if (t > 0.35) return const SizedBox.shrink();
+                        final x = -1.4 + t / 0.35 * 2.8;
+                        return DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment(x - 0.35, -1),
+                              end: Alignment(x + 0.35, 1),
+                              colors: const [
+                                Color(0x00FFFFFF),
+                                Color(0x70FFFFFF),
+                                Color(0x00FFFFFF),
                               ],
-                              Flexible(
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    FittedBox(fit: BoxFit.scaleDown, child: HText(widget.label, size: fs, stroke: lip)),
-                                    if (widget.sublabel != null)
-                                      Text(
-                                        widget.sublabel!,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    CustomPaint(
+                      painter: _EdgePainter(
+                        shape,
+                        edge.withValues(alpha: dark ? 0.55 : 0.9),
+                      ),
+                    ),
+                    Center(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: widget.height * 0.45,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (widget.leading != null) ...[
+                              widget.leading!,
+                              const SizedBox(width: 10),
+                            ],
+                            if (widget.icon != null) ...[
+                              Icon(
+                                widget.icon,
+                                color: textColor,
+                                size: fs * 1.15,
+                              ),
+                              const SizedBox(width: 10),
+                            ],
+                            Flexible(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      widget.label.toUpperCase(),
+                                      style: HUi.display(fs, color: textColor)
+                                          .copyWith(
+                                            letterSpacing: fs * 0.06,
+                                            shadows: textColor == HUi.white
+                                                ? const [
+                                                    Shadow(
+                                                      color: Color(0x99000000),
+                                                      offset: Offset(0, 2),
+                                                      blurRadius: 4,
+                                                    ),
+                                                  ]
+                                                : null,
+                                          ),
+                                    ),
+                                  ),
+                                  if (widget.sublabel != null)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 2),
+                                      child: Text(
+                                        widget.sublabel!.toUpperCase(),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: HUi.body(fs * 0.38, color: Colors.white.withValues(alpha: 0.92), weight: FontWeight.w800),
+                                        style: GoogleFonts.exo2(
+                                          fontSize: math.max(9.0, fs * 0.34),
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: 1.2,
+                                          color: textColor.withValues(
+                                            alpha: 0.78,
+                                          ),
+                                        ),
                                       ),
-                                  ],
-                                ),
+                                    ),
+                                ],
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -256,7 +444,59 @@ class _ChunkyButtonState extends State<ChunkyButton> {
   }
 }
 
-/// Big round mode button with art and an outlined label underneath.
+class _EdgePainter extends CustomPainter {
+  _EdgePainter(this.shape, this.color);
+  final Path Function(Size) shape;
+  final Color color;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = shape(size);
+    canvas.drawPath(
+      p,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            color,
+            color.withValues(alpha: color.a * 0.15),
+          ],
+        ).createShader(Offset.zero & size),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_EdgePainter old) => old.color != color;
+}
+
+class _GlowPainter extends CustomPainter {
+  _GlowPainter(this.shape, this.color);
+  final Path Function(Size) shape;
+  final Color color;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = shape(size);
+    canvas.drawPath(
+      p.shift(const Offset(0, 5)),
+      Paint()
+        ..color = const Color(0xAA000000)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
+    );
+    canvas.drawPath(
+      p,
+      Paint()
+        ..color = color
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_GlowPainter old) => old.color != color;
+}
+
+/// Mode tile: a glowing hexagon with art inside and a caption.
 class RoundModeButton extends StatefulWidget {
   const RoundModeButton({
     super.key,
@@ -275,6 +515,18 @@ class RoundModeButton extends StatefulWidget {
 
   @override
   State<RoundModeButton> createState() => _RoundModeButtonState();
+}
+
+Path _hexPath(Size s) {
+  final w = s.width, h = s.height;
+  return Path()
+    ..moveTo(w * 0.25, 0)
+    ..lineTo(w * 0.75, 0)
+    ..lineTo(w, h * 0.5)
+    ..lineTo(w * 0.75, h)
+    ..lineTo(w * 0.25, h)
+    ..lineTo(0, h * 0.5)
+    ..close();
 }
 
 class _RoundModeButtonState extends State<RoundModeButton> {
@@ -301,42 +553,54 @@ class _RoundModeButtonState extends State<RoundModeButton> {
             Stack(
               clipBehavior: Clip.none,
               children: [
-                Container(
-                  width: s,
+                SizedBox(
+                  width: s * 1.12,
                   height: s,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: const RadialGradient(
-                      center: Alignment(-0.3, -0.4),
-                      colors: [Color(0xFF2A8BC4), HUi.ocean, HUi.oceanDeep],
-                      stops: [0.0, 0.55, 1.0],
+                  child: CustomPaint(
+                    painter: _GlowPainter(
+                      _hexPath,
+                      HUi.rim.withValues(alpha: _down ? 0.6 : 0.28),
                     ),
-                    border: Border.all(color: HUi.rim, width: 3),
-                    boxShadow: const [
-                      BoxShadow(color: Color(0x99000000), blurRadius: 12, offset: Offset(0, 6)),
-                      BoxShadow(color: Color(0x446FE3FF), blurRadius: 18),
-                    ],
+                    child: ClipPath(
+                      clipper: const _PathClipper(_hexPath),
+                      child: DecoratedBox(
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              Color(0xFF16406A),
+                              Color(0xFF081C33),
+                              Color(0xFF040E1C),
+                            ],
+                          ),
+                        ),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            CustomPaint(
+                              painter: _EdgePainter(_hexPath, HUi.rim),
+                            ),
+                            Padding(
+                              padding: EdgeInsets.all(s * 0.2),
+                              child: widget.child,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
-                  child: ClipOval(child: Padding(padding: EdgeInsets.all(s * 0.14), child: widget.child)),
                 ),
                 if (widget.badge != null)
                   Positioned(
-                    right: -4,
+                    right: -6,
                     top: -4,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: HUi.coralDeep,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: Colors.white, width: 2),
-                      ),
-                      child: HText(widget.badge!, size: 13, stroke: HUi.coralLip),
-                    ),
+                    child: _Tag(widget.badge!, HUi.coralDeep),
                   ),
               ],
             ),
             const SizedBox(height: 6),
-            HText(widget.label, size: 17),
+            HLabel(widget.label, size: 12, color: HUi.white),
           ],
         ),
       ),
@@ -344,9 +608,33 @@ class _RoundModeButtonState extends State<RoundModeButton> {
   }
 }
 
-/// Resource pill (icon overlapping the left edge, bold value).
+class _Tag extends StatelessWidget {
+  const _Tag(this.text, this.color);
+  final String text;
+  final Color color;
+  @override
+  Widget build(BuildContext context) => ClipPath(
+    clipper: _PathClipper((s) => slantPath(s, cut: 4)),
+    child: Container(
+      padding: const EdgeInsets.fromLTRB(9, 3, 9, 3),
+      color: color,
+      child: Text(
+        text.toUpperCase(),
+        style: HUi.display(11).copyWith(letterSpacing: 1),
+      ),
+    ),
+  );
+}
+
+/// Resource readout: slanted dark capsule, glowing icon, bold value.
 class ResourceChip extends StatelessWidget {
-  const ResourceChip({super.key, required this.icon, required this.value, this.onTap, this.progress});
+  const ResourceChip({
+    super.key,
+    required this.icon,
+    required this.value,
+    this.onTap,
+    this.progress,
+  });
 
   final Widget icon;
   final String value;
@@ -358,58 +646,60 @@ class ResourceChip extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: SizedBox(
-        height: 42,
-        child: Stack(
-          clipBehavior: Clip.none,
-          alignment: Alignment.centerLeft,
-          children: [
-            Container(
-              margin: const EdgeInsets.only(left: 18),
-              padding: const EdgeInsets.fromLTRB(26, 0, 14, 0),
-              height: 34,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(17),
-                gradient: const LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color(0xFF0D3F63), Color(0xFF07243B)],
-                ),
-                border: Border.all(color: HUi.rim.withValues(alpha: 0.8), width: 2),
-                boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 6, offset: Offset(0, 3))],
+        height: 38,
+        child: ClipPath(
+          clipper: _PathClipper((s) => slantPath(s, cut: 8)),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(14, 0, 16, 0),
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                colors: [Color(0xEE0E2A45), Color(0xEE07172A)],
               ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  HText(value, size: 17, strokeWidth: 3),
-                  if (progress != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: SizedBox(
-                        width: 64,
-                        height: 4,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(2),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(width: 26, height: 26, child: icon),
+                const SizedBox(width: 8),
+                Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(value, style: HUi.display(17)),
+                    if (progress != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: SizedBox(
+                          width: 60,
+                          height: 3,
                           child: LinearProgressIndicator(
                             value: progress,
-                            backgroundColor: const Color(0x44FFFFFF),
+                            backgroundColor: const Color(0x33FFFFFF),
                             valueColor: const AlwaysStoppedAnimation(HUi.gold),
                           ),
                         ),
                       ),
-                    ),
+                  ],
+                ),
+                if (onTap != null) ...[
+                  const SizedBox(width: 8),
+                  const Icon(
+                    Icons.add_circle_rounded,
+                    color: HUi.lumen,
+                    size: 18,
+                  ),
                 ],
-              ),
+              ],
             ),
-            SizedBox(width: 40, height: 40, child: icon),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// Panel with a raised ribbon header plate (e.g. "VICTORY!").
+/// Blade panel: deep layered glass with cut corners, a luminous gradient
+/// edge, and a left-aligned title with an accent bar.
 class RibbonPanel extends StatelessWidget {
   const RibbonPanel({
     super.key,
@@ -428,92 +718,170 @@ class RibbonPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (top, bottom, lip) = switch (tone) {
-      ChunkyTone.gold => (HUi.gold, HUi.goldDeep, HUi.goldLip),
-      ChunkyTone.teal => (HUi.teal, HUi.tealDeep, HUi.tealLip),
-      ChunkyTone.coral => (HUi.coral, HUi.coralDeep, HUi.coralLip),
-      ChunkyTone.steel => (HUi.steel, HUi.steelDeep, HUi.steelLip),
-    };
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Container(
-          margin: EdgeInsets.only(top: titleSize * 0.9),
-          padding: padding,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(24),
-            gradient: const LinearGradient(
+    final (a, b, _) = _toneColors(tone);
+    final accent = tone == ChunkyTone.steel ? HUi.rim : a;
+    final ts = titleSize * 0.82;
+    return CustomPaint(
+      painter: _GlowPainter(bladePath, accent.withValues(alpha: 0.16)),
+      child: ClipPath(
+        clipper: const _PathClipper(bladePath),
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0xF2105A87), Color(0xF20A3557), Color(0xF2072640)],
+              colors: [Color(0xF2102A44), Color(0xF20A1A2E), Color(0xF5050E1A)],
             ),
-            border: Border.all(color: HUi.rim, width: 3),
-            boxShadow: const [
-              BoxShadow(color: Color(0xAA000000), blurRadius: 22, offset: Offset(0, 10)),
-              BoxShadow(color: Color(0x336FE3FF), blurRadius: 24),
+          ),
+          child: Stack(
+            children: [
+              // Soft accent light pooling from the top-left.
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: const Alignment(-0.9, -1.1),
+                      radius: 1.1,
+                      colors: [
+                        accent.withValues(alpha: 0.16),
+                        accent.withValues(alpha: 0),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Positioned.fill(
+                child: CustomPaint(painter: _BladeEdge(accent, b)),
+              ),
+              Padding(
+                padding: EdgeInsets.only(top: ts + 22),
+                child: Padding(
+                  padding: padding.copyWith(top: math.max(6, padding.top - 26)),
+                  child: child,
+                ),
+              ),
+              Positioned(
+                left: 26,
+                top: 14,
+                right: 16,
+                child: Row(
+                  children: [
+                    Container(
+                      width: 5,
+                      height: ts * 0.95,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [a, b],
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: a.withValues(alpha: 0.7),
+                            blurRadius: 8,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Flexible(
+                      child: HText(
+                        title,
+                        size: ts,
+                        align: TextAlign.left,
+                        maxLines: 1,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
-          child: child,
         ),
-        Positioned(
-          left: 0,
-          right: 0,
-          top: 0,
-          child: Center(
-            child: Container(
-              padding: EdgeInsets.symmetric(horizontal: titleSize * 0.9, vertical: titleSize * 0.28),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color.lerp(top, Colors.white, 0.2)!, top, bottom],
-                ),
-                border: Border.all(color: Color.lerp(top, Colors.white, 0.6)!, width: 2.5),
-                boxShadow: [
-                  BoxShadow(color: lip, offset: const Offset(0, 5)),
-                  const BoxShadow(color: Color(0x88000000), blurRadius: 10, offset: Offset(0, 8)),
-                ],
-              ),
-              child: HText(title, size: titleSize, stroke: lip),
-            ),
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
 
-/// Simple framed stat bar (pilot handling, armor, etc.).
+class _BladeEdge extends CustomPainter {
+  _BladeEdge(this.a, this.b);
+  final Color a;
+  final Color b;
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawPath(
+      bladePath(size),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            a.withValues(alpha: 0.95),
+            b.withValues(alpha: 0.15),
+            a.withValues(alpha: 0.55),
+          ],
+          stops: const [0.0, 0.55, 1.0],
+        ).createShader(Offset.zero & size),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BladeEdge old) => old.a != a;
+}
+
+/// Segmented stat bar.
 class StatBar extends StatelessWidget {
-  const StatBar({super.key, required this.label, required this.value, this.color = HUi.gold});
+  const StatBar({
+    super.key,
+    required this.label,
+    required this.value,
+    this.color = HUi.gold,
+  });
   final String label;
   final double value;
   final Color color;
 
   @override
   Widget build(BuildContext context) {
+    final v = value.clamp(0.0, 1.0);
     return Row(
       children: [
-        SizedBox(width: 86, child: Text(label, style: HUi.body(13, color: HUi.mist, weight: FontWeight.w800))),
+        SizedBox(width: 96, child: HLabel(label, size: 11)),
         Expanded(
-          child: Container(
-            height: 14,
-            decoration: BoxDecoration(
-              color: const Color(0xFF041A2C),
-              borderRadius: BorderRadius.circular(7),
-              border: Border.all(color: const Color(0x556FE3FF)),
-            ),
-            child: FractionallySizedBox(
-              alignment: Alignment.centerLeft,
-              widthFactor: value.clamp(0.05, 1.0),
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(7),
-                  gradient: LinearGradient(colors: [color, Color.lerp(color, Colors.white, 0.35)!]),
-                ),
-              ),
-            ),
+          child: LayoutBuilder(
+            builder: (_, c) {
+              const n = 12;
+              final w = (c.maxWidth - (n - 1) * 3) / n;
+              return Row(
+                children: [
+                  for (var i = 0; i < n; i++) ...[
+                    if (i > 0) const SizedBox(width: 3),
+                    Transform(
+                      transform: Matrix4.skewX(-0.3),
+                      child: Container(
+                        width: w,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          color: (i + 0.5) / n <= v
+                              ? Color.lerp(color, Colors.white, i / n * 0.35)
+                              : const Color(0x22FFFFFF),
+                          boxShadow: (i + 0.5) / n <= v
+                              ? [
+                                  BoxShadow(
+                                    color: color.withValues(alpha: 0.5),
+                                    blurRadius: 6,
+                                  ),
+                                ]
+                              : null,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              );
+            },
           ),
         ),
       ],
@@ -521,35 +889,122 @@ class StatBar extends StatelessWidget {
   }
 }
 
-/// Deep-ocean screen background (painted backdrop + gradient wash).
-class OceanBackdrop extends StatelessWidget {
-  const OceanBackdrop({super.key, required this.child, this.image = 'assets/images/bg_trench_backdrop.png'});
+/// Living deep-ocean backdrop for every menu: painted trench, drifting
+/// caustic light, god rays, rising particles and a cinematic grade.
+class OceanBackdrop extends StatefulWidget {
+  const OceanBackdrop({
+    super.key,
+    required this.child,
+    this.image = 'assets/images/bg_trench_backdrop.png',
+  });
   final Widget child;
   final String image;
+
+  @override
+  State<OceanBackdrop> createState() => _OceanBackdropState();
+}
+
+class _OceanBackdropState extends State<OceanBackdrop>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _t = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 40),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _t.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return Stack(
       fit: StackFit.expand,
       children: [
-        Image.asset(image, fit: BoxFit.cover, cacheWidth: 900),
+        const ColoredBox(color: HUi.night),
+        Opacity(
+          opacity: 0.85,
+          child: Image.asset(widget.image, fit: BoxFit.cover, cacheWidth: 900),
+        ),
+        RepaintBoundary(
+          child: AnimatedBuilder(
+            animation: _t,
+            builder: (_, _) => CustomPaint(painter: _OceanFx(_t.value * 40)),
+          ),
+        ),
         const DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0xCC03121F), Color(0x6603121F), Color(0xE603121F)],
-              stops: [0.0, 0.45, 1.0],
+              colors: [Color(0x9903101E), Color(0x2203101E), Color(0xDD020812)],
+              stops: [0.0, 0.42, 1.0],
             ),
           ),
         ),
-        child,
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              radius: 1.05,
+              colors: [Color(0x00000000), Color(0xAA000308)],
+              stops: [0.55, 1.0],
+            ),
+          ),
+        ),
+        widget.child,
       ],
     );
   }
 }
 
-/// Place medal (1st gold, 2nd silver, 3rd bronze, 4th steel).
+class _OceanFx extends CustomPainter {
+  _OceanFx(this.t);
+  final double t;
+
+  static double _h(int i, int s) {
+    var x = (i * 374761393 + s * 668265263) & 0x7fffffff;
+    x = ((x ^ (x >> 13)) * 1274126177) & 0x7fffffff;
+    return (x & 0xffff) / 65535.0;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    // God rays.
+    final ray = Paint()..blendMode = BlendMode.plus;
+    for (var i = 0; i < 6; i++) {
+      final x = w * (0.08 + i * 0.17) + math.sin(t * 0.25 + i * 1.9) * w * 0.04;
+      final a = 0.05 + 0.03 * math.sin(t * 0.5 + i);
+      ray.shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color.fromRGBO(140, 235, 255, a), const Color(0x0000FFFF)],
+      ).createShader(Rect.fromLTWH(0, 0, w, h * 0.8));
+      final p = Path()
+        ..moveTo(x, 0)
+        ..lineTo(x + w * 0.07, 0)
+        ..lineTo(x + w * 0.16, h * 0.85)
+        ..lineTo(x + w * 0.04, h * 0.85)
+        ..close();
+      canvas.drawPath(p, ray);
+    }
+    // Rising particles.
+    final dot = Paint();
+    for (var i = 0; i < 46; i++) {
+      final depth = 0.3 + _h(i, 3) * 0.7;
+      final x = (_h(i, 1) * w + math.sin(t * 0.6 + i) * 14) % w;
+      final y = h - ((_h(i, 2) * h + t * 14 * depth) % (h + 20));
+      dot.color = Color.fromRGBO(190, 245, 255, 0.10 + 0.25 * depth);
+      canvas.drawCircle(Offset(x, y), 0.8 + 2.2 * depth, dot);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_OceanFx old) => old.t != t;
+}
+
+/// Place badge: slanted plate in medal colours.
 class PlaceMedal extends StatelessWidget {
   const PlaceMedal(this.place, {super.key, this.size = 44});
   final int place;
@@ -558,21 +1013,284 @@ class PlaceMedal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (a, b) = switch (place) {
-      1 => (const Color(0xFFFFE27A), const Color(0xFFE0A100)),
-      2 => (const Color(0xFFEFF4FA), const Color(0xFF8FA3B8)),
-      3 => (const Color(0xFFF5B98A), const Color(0xFFB0602A)),
-      _ => (const Color(0xFF7D9BB8), const Color(0xFF3A5772)),
+      1 => (const Color(0xFFFFE27A), const Color(0xFFE09000)),
+      2 => (const Color(0xFFF2F7FC), const Color(0xFF8CA2B8)),
+      3 => (const Color(0xFFFFC08F), const Color(0xFFB0602A)),
+      _ => (const Color(0xFF5D7D9C), const Color(0xFF2A4560)),
     };
-    return Container(
-      width: size,
+    final dark = place <= 3;
+    return SizedBox(
+      width: size * 1.15,
       height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: RadialGradient(center: const Alignment(-0.3, -0.4), colors: [a, b]),
-        border: Border.all(color: Colors.white, width: 2.5),
-        boxShadow: const [BoxShadow(color: Color(0x88000000), blurRadius: 6, offset: Offset(0, 3))],
+      child: CustomPaint(
+        painter: _GlowPainter(
+          _hexPath,
+          a.withValues(alpha: place == 1 ? 0.6 : 0.25),
+        ),
+        child: ClipPath(
+          clipper: const _PathClipper(_hexPath),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [a, b],
+              ),
+            ),
+            child: Center(
+              child: Text(
+                '$place',
+                style: HUi.display(
+                  size * 0.52,
+                  color: dark ? const Color(0xFF201200) : HUi.white,
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
-      child: Center(child: HText('$place', size: size * 0.5, stroke: const Color(0xFF3A2A06))),
+    );
+  }
+}
+
+// ------------------------------------------------------------ surfaces
+
+/// Blade-shaped card: layered deep glass, luminous gradient edge, optional
+/// accent wash and "selected" glow. The building block for tiles and rows.
+class HSurface extends StatelessWidget {
+  const HSurface({
+    super.key,
+    required this.child,
+    this.accent = HUi.rim,
+    this.colors,
+    this.cut = 14,
+    this.padding = EdgeInsets.zero,
+    this.selected = false,
+    this.dim = false,
+    this.onTap,
+  });
+
+  final Widget child;
+  final Color accent;
+  final List<Color>? colors;
+  final double cut;
+  final EdgeInsets padding;
+  final bool selected;
+  final bool dim;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    Path shape(Size s) => bladePath(s, cut: cut);
+    final fill =
+        colors ??
+        (dim
+            ? const [Color(0xCC0A1626), Color(0xCC050C17)]
+            : const [Color(0xF0143352), Color(0xF00A1C31), Color(0xF5060F1C)]);
+    final body = CustomPaint(
+      painter: _GlowPainter(
+        shape,
+        accent.withValues(alpha: selected ? 0.55 : (dim ? 0.0 : 0.14)),
+      ),
+      child: ClipPath(
+        clipper: _PathClipper(shape),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: fill.length == 1 ? [fill[0], fill[0]] : fill,
+            ),
+          ),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: const Alignment(-1, -1.2),
+                      radius: 1.3,
+                      colors: [
+                        accent.withValues(alpha: dim ? 0.04 : 0.16),
+                        accent.withValues(alpha: 0),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: _BladeEdge2(
+                    shape,
+                    accent.withValues(
+                      alpha: dim ? 0.3 : (selected ? 1.0 : 0.75),
+                    ),
+                  ),
+                ),
+              ),
+              Padding(padding: padding, child: child),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (onTap == null) return body;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        HUi.tap();
+        onTap!();
+      },
+      child: body,
+    );
+  }
+}
+
+class _BladeEdge2 extends CustomPainter {
+  _BladeEdge2(this.shape, this.c);
+  final Path Function(Size) shape;
+  final Color c;
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawPath(
+      shape(size),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.2
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            c,
+            c.withValues(alpha: c.a * 0.12),
+            c.withValues(alpha: c.a * 0.6),
+          ],
+          stops: const [0.0, 0.6, 1.0],
+        ).createShader(Offset.zero & size),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BladeEdge2 old) => old.c != c;
+}
+
+/// Small slanted icon button (back, close, info).
+class HIconButton extends StatefulWidget {
+  const HIconButton({
+    super.key,
+    required this.icon,
+    required this.onTap,
+    this.size = 48,
+    this.accent = HUi.rim,
+    this.danger = false,
+  });
+  final IconData icon;
+  final VoidCallback onTap;
+  final double size;
+  final Color accent;
+  final bool danger;
+
+  @override
+  State<HIconButton> createState() => _HIconButtonState();
+}
+
+class _HIconButtonState extends State<HIconButton> {
+  bool _down = false;
+  @override
+  Widget build(BuildContext context) {
+    final a = widget.danger ? HUi.coral : widget.accent;
+    Path shape(Size s) => slantPath(s, cut: s.height * 0.26);
+    return GestureDetector(
+      onTapDown: (_) => setState(() => _down = true),
+      onTapCancel: () => setState(() => _down = false),
+      onTapUp: (_) {
+        setState(() => _down = false);
+        HapticFeedback.lightImpact();
+        HUi.tap();
+        widget.onTap();
+      },
+      child: AnimatedScale(
+        scale: _down ? 0.9 : 1,
+        duration: const Duration(milliseconds: 80),
+        child: SizedBox(
+          width: widget.size * 1.2,
+          height: widget.size,
+          child: CustomPaint(
+            painter: _GlowPainter(shape, a.withValues(alpha: 0.3)),
+            child: ClipPath(
+              clipper: _PathClipper(shape),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: widget.danger
+                        ? const [Color(0xFFE0284E), Color(0xFF6A0A22)]
+                        : const [Color(0xFF1C4670), Color(0xFF0A1D33)],
+                  ),
+                ),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    CustomPaint(painter: _EdgePainter(shape, a)),
+                    Icon(
+                      widget.icon,
+                      color: HUi.white,
+                      size: widget.size * 0.55,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Slanted tag / pill (class labels, counters, prices).
+class HPill extends StatelessWidget {
+  const HPill({
+    super.key,
+    required this.child,
+    this.color = HUi.rim,
+    this.filled = false,
+    this.padding = const EdgeInsets.fromLTRB(12, 5, 14, 5),
+  });
+  final Widget child;
+  final Color color;
+  final bool filled;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    Path shape(Size s) => slantPath(s, cut: math.min(8.0, s.height * 0.3));
+    return CustomPaint(
+      painter: filled
+          ? _GlowPainter(shape, color.withValues(alpha: 0.35))
+          : null,
+      child: ClipPath(
+        clipper: _PathClipper(shape),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: filled
+                  ? [
+                      Color.lerp(color, Colors.white, 0.2)!,
+                      color,
+                      Color.lerp(color, Colors.black, 0.3)!,
+                    ]
+                  : const [Color(0xE60E2440), Color(0xE6061322)],
+            ),
+          ),
+          child: CustomPaint(
+            painter: filled ? null : _EdgePainter(shape, color),
+            child: Padding(padding: padding, child: child),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -51,7 +51,7 @@ void main() {
   );
 
   testWidgets('v2 UI snapshots', (tester) async {
-    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.physicalSize = const Size(2340, 1080);
     tester.view.devicePixelRatio = 2.75;
     addTearDown(tester.view.reset);
     final key = GlobalKey();
@@ -79,7 +79,7 @@ void main() {
       ('09_series', SeriesScreen(series: Career.series.first)),
       ('10_briefing', dialog(EventBriefingSheet(event: Career.series.first.events[1]))),
       ('11_garage', const GarageScreen()),
-      ('12_arsenal', const ArsenalScreen()),
+      ('12_arsenal', const PowerUpGuideScreen()),
       ('13_achievements', dialog(const AchievementsPanel())),
       ('14_store', dialog(const StorePanel(initialTab: 1))),
       ('15_gift', dialog(const GiftPanel())),

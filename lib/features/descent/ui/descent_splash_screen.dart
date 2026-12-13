@@ -26,7 +26,9 @@ class _DescentSplashScreenState extends State<DescentSplashScreen> {
   void initState() {
     super.initState();
     _timer = Timer(const Duration(milliseconds: 2400), () {
-      if (mounted) Navigator.of(context).pushReplacementNamed(AppRoutes.descentHome);
+      if (mounted) {
+        Navigator.of(context).pushReplacementNamed(AppRoutes.descentHome);
+      }
     });
   }
 
@@ -43,52 +45,69 @@ class _DescentSplashScreenState extends State<DescentSplashScreen> {
       body: OceanBackdrop(
         child: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
-            child: Column(
+            padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 20),
+            child: Row(
               children: [
-                const Spacer(flex: 3),
-                TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 0.6, end: 1),
-                  duration: const Duration(milliseconds: 900),
-                  curve: Curves.elasticOut,
-                  builder: (_, k, child) => Transform.scale(scale: k, child: child),
-                  child: Container(
-                    width: 176,
-                    height: 176,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(40),
-                      border: Border.all(color: HUi.gold, width: 4),
-                      boxShadow: const [
-                        BoxShadow(color: Color(0xAAF59E0B), blurRadius: 40),
-                        BoxShadow(color: Color(0xAA000000), blurRadius: 16, offset: Offset(0, 8)),
-                      ],
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(36),
-                      child: Image.asset('assets/images/hadal_logo.jpg', fit: BoxFit.cover, cacheWidth: 480),
+                Expanded(
+                  child: Center(
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0.6, end: 1),
+                      duration: const Duration(milliseconds: 900),
+                      curve: Curves.elasticOut,
+                      builder: (_, k, child) =>
+                          Transform.scale(scale: k, child: child),
+                      child: Container(
+                        width: 220,
+                        height: 220,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(color: HUi.gold, width: 4),
+                          boxShadow: const [
+                            BoxShadow(color: Color(0xAAF59E0B), blurRadius: 40),
+                            BoxShadow(
+                              color: Color(0xAA000000),
+                              blurRadius: 16,
+                              offset: Offset(0, 8),
+                            ),
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: Image.asset(
+                            'assets/images/hadal_logo.jpg',
+                            fit: BoxFit.cover,
+                            cacheWidth: 480,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
-                const SizedBox(height: 26),
-                const HText(
-                  'HADAL',
-                  size: 72,
-                  stroke: Color(0xFF3B1F00),
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0xFFFFF3C4), HUi.gold, HUi.goldDeep],
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const HText(
+                        'HADAL',
+                        size: 84,
+                        stroke: Color(0xFF3B1F00),
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Color(0xFFFFF3C4), HUi.gold, HUi.goldDeep],
+                        ),
+                      ),
+                      const HText('THE LANTERN', size: 24, color: HUi.teal),
+                      const SizedBox(height: 28),
+                      const _LoadingBar(),
+                      const SizedBox(height: 12),
+                      Text(
+                        _tip,
+                        textAlign: TextAlign.center,
+                        style: HUi.body(15, color: HUi.mist),
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 6),
-                const HText('THE LANTERN', size: 22, color: HUi.teal),
-                const Spacer(flex: 4),
-                const _LoadingBar(),
-                const SizedBox(height: 14),
-                Text(
-                  _tip,
-                  textAlign: TextAlign.center,
-                  style: HUi.body(15, color: HUi.mist),
                 ),
               ],
             ),
@@ -115,7 +134,7 @@ class _LoadingBar extends StatelessWidget {
             padding: const EdgeInsets.all(3),
             decoration: BoxDecoration(
               color: HUi.ink,
-              borderRadius: BorderRadius.circular(13),
+              borderRadius: BorderRadius.circular(4),
               border: Border.all(color: HUi.rim, width: 2.5),
             ),
             child: Align(
@@ -124,7 +143,7 @@ class _LoadingBar extends StatelessWidget {
                 widthFactor: k.clamp(0.04, 1.0),
                 child: Container(
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(4),
                     gradient: const LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,

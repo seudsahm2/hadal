@@ -5,7 +5,10 @@ import 'package:flame/game.dart' hide Matrix4;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hadal/features/descent/career/career_data.dart';
+import 'package:hadal/features/descent/sim/ocean_course.dart';
 import 'package:hadal/features/descent/sim/pilot_spec.dart';
+import 'package:hadal/features/descent/sim/ship_spec.dart';
+import 'package:hadal/features/descent/sim/descent_tuning.dart';
 import 'package:hadal/features/descent/progress/descent_progress.dart';
 import 'package:hadal/features/descent/render/descent_game.dart';
 import 'package:hadal/features/descent/render/descent_hud_model.dart';
@@ -15,6 +18,8 @@ import 'package:hadal/features/descent/ui/descent_ui_kit.dart';
 import 'package:hadal/features/descent/ui/hadal_ui.dart';
 import 'package:hadal/features/descent/ui/race_factory.dart';
 import 'package:hadal/features/descent/ui/story_screens.dart';
+import 'package:hadal/core/dev/dev_mode.dart';
+import 'package:hadal/features/descent/ui/underwater_lens.dart';
 import 'package:hadal/features/monetization/ads/ad_service.dart';
 import 'package:hadal/features/profile/presentation/player_profile_controller.dart';
 import 'package:material_ui/material_ui.dart';
@@ -40,9 +45,20 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> {
 
   int? _steerPointer;
   double _anchorX = 0;
+  double _anchorY = 0;
   final ValueNotifier<Offset?> _touch = ValueNotifier(null);
   final ValueNotifier<double> _steerValue = ValueNotifier(0);
-  static const double _steerRadius = 46;
+  static final ValueNotifier<double> _climbVis = ValueNotifier(0);
+  static const double _steerRadius = 86;
+
+  /// Soft response: a small dead zone, then a curve that keeps small thumb
+  /// moves gentle and saves full authority for a full push.
+  static double _shape(double v) {
+    final a = v.abs();
+    if (a < 0.08) return 0;
+    final t = ((a - 0.08) / 0.92).clamp(0.0, 1.0);
+    return v.sign * (0.35 * t + 0.65 * t * t);
+  }
 
   @override
   void initState() {
@@ -86,6 +102,7 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> {
     if (_steerPointer != null) return;
     _steerPointer = e.pointer;
     _anchorX = e.localPosition.dx;
+    _anchorY = e.localPosition.dy;
     _touch.value = e.localPosition;
     _steerValue.value = 0;
   }
@@ -102,9 +119,21 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> {
       dx = -_steerRadius;
     }
     final v = dx / _steerRadius;
+    // Vertical: drag up to climb, down to dive (same floating stick).
+    final y = e.localPosition.dy;
+    var dy = y - _anchorY;
+    if (dy > _steerRadius) {
+      _anchorY = y - _steerRadius;
+      dy = _steerRadius;
+    } else if (dy < -_steerRadius) {
+      _anchorY = y + _steerRadius;
+      dy = -_steerRadius;
+    }
     _steerValue.value = v;
-    _touch.value = Offset(_anchorX, e.localPosition.dy);
-    _game.setSteer(v);
+    _touch.value = Offset(_anchorX, _anchorY);
+    _game.setSteer(_shape(v));
+    _game.setClimb(_shape(-dy / _steerRadius) * 0.85);
+    _climbVis.value = dy / _steerRadius;
   }
 
   void _up(PointerEvent e) {
@@ -113,6 +142,8 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> {
     _touch.value = null;
     _steerValue.value = 0;
     _game.setSteer(0);
+    _game.setClimb(0);
+    _climbVis.value = 0;
   }
 
   // ---------------------------------------------------------------- actions
@@ -139,7 +170,8 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> {
   Future<void> _raceAgain() async {
     await _maybeInterstitial();
     final p = ref.read(descentProgressProvider);
-    if (_config.isDaily && p.dailyAttempts >= DescentProgress.freeDailyAttempts) {
+    if (_config.isDaily &&
+        p.dailyAttempts >= DescentProgress.freeDailyAttempts) {
       if (mounted) Navigator.of(context).pop();
       return;
     }
@@ -166,7 +198,9 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> {
     if (e == null) return;
     final next = Career.next(e);
     final p = ref.read(descentProgressProvider);
-    if (next == null || !p.seriesUnlocked(Career.series[next.series - 1]) || !p.eventUnlocked(next)) {
+    if (next == null ||
+        !p.seriesUnlocked(Career.series[next.series - 1]) ||
+        !p.eventUnlocked(next)) {
       if (mounted) Navigator.of(context).pop();
       return;
     }
@@ -184,7 +218,9 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> {
   Future<void> _doubleLumen() async {
     final r = _reward;
     if (r == null || _doubled) return;
-    final ok = await HadalAdService.instance.showRewardedAd(RewardedPlacement.doubleLumen);
+    final ok = await HadalAdService.instance.showRewardedAd(
+      RewardedPlacement.doubleLumen,
+    );
     if (!ok || !mounted) return;
     ref.read(descentProgressProvider.notifier).doubleLumen(r.lumenGain);
     setState(() => _doubled = true);
@@ -194,7 +230,8 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> {
     Navigator.of(context).push(
       PageRouteBuilder<void>(
         pageBuilder: (_, _, _) => ChapterReader(chapter: c),
-        transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
+        transitionsBuilder: (_, a, _, child) =>
+            FadeTransition(opacity: a, child: child),
       ),
     );
   }
@@ -215,7 +252,16 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> {
         backgroundColor: Colors.black,
         body: Stack(
           children: [
-            Positioned.fill(child: GameWidget(game: _game)),
+            Positioned.fill(child: UnderwaterLens(game: _game, child: GameWidget(game: _game))),
+            // DEV: frame timing (UI thread + raster thread graphs).
+            if (DevMode.instance.perfOverlay)
+              Positioned(
+                left: 180,
+                right: 180,
+                top: 64,
+                height: 110,
+                child: IgnorePointer(child: PerformanceOverlay.allEnabled()),
+              ),
             Positioned.fill(
               child: Listener(
                 behavior: HitTestBehavior.translucent,
@@ -230,21 +276,50 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> {
               child: Stack(
                 children: [
                   _TopHud(hud: hud, onPause: _togglePause),
-                  Positioned(right: 4, top: 150, bottom: 260, child: _DepthRail(hud: hud)),
-                  Positioned(right: 14, bottom: 22, child: _BoostButton(hud: hud, onPress: _game.pressBoost)),
-                  Positioned(right: 24, bottom: 152, child: _WeaponButton(hud: hud, onPress: _game.pressItem)),
+                  Positioned(
+                    right: 12,
+                    bottom: 10,
+                    child: _BoostButton(hud: hud, onPress: _game.pressBoost),
+                  ),
+                  Positioned(
+                    right: 132,
+                    bottom: 14,
+                    child: _WeaponButton(hud: hud, onPress: _game.pressItem),
+                  ),
+                  Positioned(
+                    left: 24,
+                    bottom: 132,
+                    child: _RollButton(
+                      onRoll: _game.pressRoll,
+                      onKnife: _game.setKnife,
+                    ),
+                  ),
                   Positioned(
                     left: 14,
                     bottom: 22,
                     child: _SpecialButton(
                       hud: hud,
                       pilot: _config.setups.firstWhere((x) => x.isHuman).pilot,
+                      special: () {
+                        final me = _config.setups.firstWhere((x) => x.isHuman);
+                        return (me.loadout?.ship ?? ShipSpec.of(me.pilot.homeShip)).special;
+                      }(),
                       onPress: _game.pressSpecial,
                     ),
                   ),
-                  Positioned(left: 0, right: 0, top: 96, child: _ModeLine(hud: hud)),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: 68,
+                    child: _ModeLine(hud: hud),
+                  ),
                   _ToastLayer(hud: hud),
-                  _CountdownLayer(hud: hud, showHints: races < 4 && _event == null, event: _event),
+                  _CountdownLayer(
+                    hud: hud,
+                    showHints: races < 4 && _event == null,
+                    event: _event,
+                    ocean: _config.ocean,
+                  ),
                 ],
               ),
             ),
@@ -266,7 +341,20 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> {
                 );
               },
             ),
-            if (_paused) _PauseOverlay(onResume: _togglePause, onQuit: () => Navigator.of(context).pop()),
+            if (_paused)
+              _PauseOverlay(
+                onResume: _togglePause,
+                onRestart: () {
+                  _togglePause();
+                  setState(() {
+                    _reward = null;
+                    _doubled = false;
+                  });
+                  _game.restart(_config);
+                },
+                onQuit: () => Navigator.of(context).pop(),
+                title: _event?.title ?? _config.label,
+              ),
           ],
         ),
       ),
@@ -289,18 +377,29 @@ class _TopHud extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ValueListenableBuilder<int>(
-            valueListenable: hud.place,
-            builder: (_, place, _) => Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                PlaceMedal(place, size: 58),
-                Padding(
-                  padding: const EdgeInsets.only(left: 4, bottom: 4),
-                  child: HText(ordinal(place).substring(1).toLowerCase(), size: 20, color: place == 1 ? HUi.gold : HUi.white),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ValueListenableBuilder<int>(
+                valueListenable: hud.place,
+                builder: (_, place, _) => Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    PlaceMedal(place, size: 58),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 4, bottom: 4),
+                      child: HText(
+                        ordinal(place).substring(1).toLowerCase(),
+                        size: 20,
+                        color: place == 1 ? HUi.gold : HUi.white,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 4),
+              _HullBar(hud: hud),
+            ],
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -316,29 +415,65 @@ class _TopHud extends StatelessWidget {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Container(
-                        height: 18,
-                        padding: const EdgeInsets.all(2.5),
-                        decoration: BoxDecoration(
-                          color: const Color(0xCC041A2C),
-                          borderRadius: BorderRadius.circular(9),
-                          border: Border.all(color: HUi.rim, width: 2),
-                        ),
-                        child: Align(
+                      SizedBox(
+                        height: 26,
+                        child: Stack(
+                          clipBehavior: Clip.none,
                           alignment: Alignment.centerLeft,
-                          child: FractionallySizedBox(
-                            widthFactor: k.clamp(0.03, 1.0),
-                            child: Container(
+                          children: [
+                            Container(
+                              height: 16,
+                              padding: const EdgeInsets.all(2.5),
                               decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(7),
-                                gradient: const LinearGradient(colors: [HUi.teal, HUi.gold]),
+                                color: const Color(0xCC041A2C),
+                                borderRadius: BorderRadius.circular(4),
+                                border: Border.all(color: HUi.rim, width: 2),
+                              ),
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: FractionallySizedBox(
+                                  widthFactor: k.clamp(0.03, 1.0),
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(6),
+                                      gradient: const LinearGradient(
+                                        colors: [HUi.teal, HUi.gold],
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
+                            Positioned.fill(
+                              child: ValueListenableBuilder<List<RailDot>>(
+                                valueListenable: hud.rail,
+                                builder: (_, dots, _) =>
+                                    CustomPaint(painter: _BarDotsPainter(dots)),
+                              ),
+                            ),
+                            const Positioned(
+                              right: -12,
+                              child: Icon(
+                                Icons.wb_sunny_rounded,
+                                color: HUi.gold,
+                                size: 26,
+                                shadows: [
+                                  Shadow(
+                                    color: Color(0xAAF59E0B),
+                                    blurRadius: 10,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       const SizedBox(height: 3),
-                      HText(left > 0 ? '$left M TO THE LANTERN' : 'THE LANTERN!', size: 14, color: HUi.gold),
+                      HText(
+                        left > 0 ? '$left M TO THE LANTERN' : 'THE LANTERN!',
+                        size: 14,
+                        color: HUi.gold,
+                      ),
                     ],
                   );
                 },
@@ -365,9 +500,15 @@ class _TopHud extends StatelessWidget {
                       colors: [HUi.steel, HUi.steelDeep],
                     ),
                     border: Border.all(color: HUi.rim, width: 2.5),
-                    boxShadow: const [BoxShadow(color: HUi.steelLip, offset: Offset(0, 4))],
+                    boxShadow: const [
+                      BoxShadow(color: HUi.steelLip, offset: Offset(0, 4)),
+                    ],
                   ),
-                  child: const Icon(Icons.pause_rounded, color: Colors.white, size: 28),
+                  child: const Icon(
+                    Icons.pause_rounded,
+                    color: Colors.white,
+                    size: 28,
+                  ),
                 ),
               ),
               const SizedBox(height: 8),
@@ -381,64 +522,6 @@ class _TopHud extends StatelessWidget {
       ),
     );
   }
-}
-
-class _DepthRail extends StatelessWidget {
-  const _DepthRail({required this.hud});
-  final DescentHudModel hud;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 22,
-      child: ValueListenableBuilder<List<RailDot>>(
-        valueListenable: hud.rail,
-        builder: (_, dots, _) => CustomPaint(painter: _RailPainter(dots)),
-      ),
-    );
-  }
-}
-
-class _RailPainter extends CustomPainter {
-  _RailPainter(this.dots);
-  final List<RailDot> dots;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final cx = size.width / 2;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(Rect.fromLTWH(cx - 4, 0, 8, size.height), const Radius.circular(4)),
-      Paint()..color = const Color(0x99041A2C),
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(Rect.fromLTWH(cx - 4, 0, 8, size.height), const Radius.circular(4)),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5
-        ..color = const Color(0xAA6FE3FF),
-    );
-    canvas.drawCircle(
-      Offset(cx, size.height + 10),
-      10,
-      Paint()
-        ..color = HUi.gold
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
-    );
-    canvas.drawCircle(Offset(cx, size.height + 10), 5, Paint()..color = const Color(0xFFFFF4D6));
-    for (final d in dots.where((d) => !d.isHuman)) {
-      final o = Offset(cx, d.progress * size.height);
-      canvas.drawCircle(o, 6, Paint()..color = const Color(0xFF041A2C));
-      canvas.drawCircle(o, 4.5, Paint()..color = d.color);
-    }
-    for (final d in dots.where((d) => d.isHuman)) {
-      final o = Offset(cx, d.progress * size.height);
-      canvas.drawCircle(o, 9.5, Paint()..color = Colors.white);
-      canvas.drawCircle(o, 7, Paint()..color = HUi.gold);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_RailPainter old) => old.dots != dots;
 }
 
 class _BoostButton extends StatefulWidget {
@@ -488,17 +571,42 @@ class _BoostButtonState extends State<_BoostButton> {
                             ? const [Color(0xFFFFF0B8), HUi.gold, HUi.goldDeep]
                             : const [HUi.steel, HUi.steelDeep, HUi.steelDeep],
                       ),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.8), width: 2.5),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.8),
+                        width: 2.5,
+                      ),
                       boxShadow: [
-                        BoxShadow(color: ready ? HUi.goldLip : HUi.steelLip, offset: Offset(0, _down ? 1 : 5)),
-                        if (ready) const BoxShadow(color: Color(0x88FFD25A), blurRadius: 18),
+                        BoxShadow(
+                          color: ready ? HUi.goldLip : HUi.steelLip,
+                          offset: Offset(0, _down ? 1 : 5),
+                        ),
+                        if (ready)
+                          const BoxShadow(
+                            color: Color(0x88FFD25A),
+                            blurRadius: 18,
+                          ),
                       ],
                     ),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(Icons.keyboard_double_arrow_down_rounded, color: Colors.white, size: 30, shadows: [Shadow(color: ready ? HUi.goldLip : HUi.steelLip, blurRadius: 2, offset: const Offset(0, 2))]),
-                        HText('BOOST ${meter.floor()}', size: 14, stroke: ready ? HUi.goldLip : HUi.steelLip),
+                        Icon(
+                          Icons.keyboard_double_arrow_down_rounded,
+                          color: Colors.white,
+                          size: 30,
+                          shadows: [
+                            Shadow(
+                              color: ready ? HUi.goldLip : HUi.steelLip,
+                              blurRadius: 2,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        HText(
+                          'BOOST ${meter.floor()}',
+                          size: 14,
+                          stroke: ready ? HUi.goldLip : HUi.steelLip,
+                        ),
                       ],
                     ),
                   ),
@@ -564,7 +672,8 @@ class _BoostRingPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_BoostRingPainter old) => old.meter != meter || old.boosting != boosting;
+  bool shouldRepaint(_BoostRingPainter old) =>
+      old.meter != meter || old.boosting != boosting;
 }
 
 class _WeaponButton extends StatelessWidget {
@@ -574,7 +683,7 @@ class _WeaponButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<WeaponType?>(
+    return ValueListenableBuilder<PowerUp?>(
       valueListenable: hud.item,
       builder: (_, w, _) => Listener(
         onPointerDown: (_) {
@@ -588,8 +697,8 @@ class _WeaponButton extends StatelessWidget {
           children: [
             AnimatedContainer(
               duration: const Duration(milliseconds: 160),
-              width: 82,
-              height: 82,
+              width: 90,
+              height: 90,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
@@ -598,19 +707,46 @@ class _WeaponButton extends StatelessWidget {
                       ? const [Color(0xFF2A8BC4), HUi.ocean, HUi.oceanDeep]
                       : const [Color(0xAA1C3A55), Color(0xAA0B2238)],
                 ),
-                border: Border.all(color: w != null ? HUi.gold : const Color(0x886FE3FF), width: w != null ? 3.5 : 2),
+                border: Border.all(
+                  color: w != null ? ItemIcon.colorOf(w) : const Color(0x886FE3FF),
+                  width: w != null ? 3.5 : 2,
+                ),
                 boxShadow: w != null
-                    ? const [BoxShadow(color: Color(0x99FFD25A), blurRadius: 20), BoxShadow(color: HUi.goldLip, offset: Offset(0, 4))]
+                    ? [
+                        BoxShadow(color: ItemIcon.colorOf(w).withValues(alpha: 0.6), blurRadius: 20),
+                        BoxShadow(color: ItemIcon.colorOf(w).withValues(alpha: 0.5), offset: const Offset(0, 4)),
+                      ]
                     : null,
               ),
               child: Center(
                 child: w == null
-                    ? const Icon(Icons.gps_not_fixed_rounded, color: Color(0x886FE3FF), size: 30)
-                    : Padding(padding: const EdgeInsets.all(10), child: ItemIcon(w, size: 58)),
+                    ? const Icon(
+                        Icons.gps_not_fixed_rounded,
+                        color: Color(0x886FE3FF),
+                        size: 30,
+                      )
+                    // The pod pops in (no popup over the course): the slot
+                    // itself shows exactly what you picked, large.
+                    : OverflowBox(
+                        maxWidth: 112,
+                        maxHeight: 112,
+                        child: TweenAnimationBuilder<double>(
+                          key: ValueKey(w),
+                          tween: Tween(begin: 1.7, end: 1),
+                          duration: const Duration(milliseconds: 420),
+                          curve: Curves.elasticOut,
+                          builder: (_, k, child) => Transform.scale(scale: k, child: child),
+                          child: ItemIcon(w, size: 108, spin: true),
+                        ),
+                      ),
               ),
             ),
             const SizedBox(height: 2),
-            HText(w == null ? 'GET A WEAPON' : 'FIRE!', size: w == null ? 11 : 16, color: w == null ? HUi.mist : HUi.gold),
+            HText(
+              w == null ? 'GRAB A POD' : 'FIRE!',
+              size: w == null ? 11 : 16,
+              color: w == null ? HUi.mist : ItemIcon.colorOf(w),
+            ),
           ],
         ),
       ),
@@ -630,9 +766,15 @@ class _SteerIndicator extends StatelessWidget {
         valueListenable: touch,
         builder: (_, t, _) {
           if (t == null) return const SizedBox.shrink();
-          return ValueListenableBuilder<double>(
-            valueListenable: value,
-            builder: (_, v, _) => CustomPaint(size: Size.infinite, painter: _SteerPainter(t, v)),
+          return ListenableBuilder(
+            listenable: Listenable.merge([
+              value,
+              _DescentRaceScreenState._climbVis,
+            ]),
+            builder: (_, _) => CustomPaint(
+              size: Size.infinite,
+              painter: _SteerPainter(t, value.value),
+            ),
           );
         },
       ),
@@ -647,30 +789,36 @@ class _SteerPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final track = RRect.fromRectAndRadius(Rect.fromCenter(center: anchor, width: 112, height: 16), const Radius.circular(8));
-    canvas.drawRRect(track, Paint()..color = const Color(0x55041A2C));
-    canvas.drawRRect(
-      track,
+    const r = _DescentRaceScreenState._steerRadius;
+    canvas.drawCircle(anchor, r, Paint()..color = const Color(0x33041A2C));
+    canvas.drawCircle(
+      anchor,
+      r,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2
-        ..color = const Color(0x886FE3FF),
+        ..color = const Color(0x776FE3FF),
     );
-    final knob = anchor.translate(value * 46, 0);
-    canvas.drawCircle(knob, 17, Paint()..color = const Color(0x66000000));
-    canvas.drawCircle(knob, 15, Paint()..color = const Color(0xCCFFD25A));
+    canvas.drawCircle(anchor, 6, Paint()..color = const Color(0x556FE3FF));
+    final knob = anchor.translate(
+      value * r,
+      _DescentRaceScreenState._climbVis.value * r,
+    );
+    canvas.drawCircle(knob, 24, Paint()..color = const Color(0x55000000));
+    canvas.drawCircle(knob, 21, Paint()..color = const Color(0xCCFFD25A));
     canvas.drawCircle(
       knob,
-      15,
+      21,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2
-        ..color = Colors.white,
+        ..color = const Color(0xFFFFFFFF),
     );
   }
 
   @override
-  bool shouldRepaint(_SteerPainter old) => old.anchor != anchor || old.value != value;
+  bool shouldRepaint(_SteerPainter old) =>
+      old.anchor != anchor || old.value != value;
 }
 
 class _ToastLayer extends StatefulWidget {
@@ -701,7 +849,12 @@ class _ToastLayerState extends State<_ToastLayer> {
   void _onToast() {
     final t = widget.hud.toast.value;
     if (t == null) return;
-    if (_current != null && _current!.big && !t.big && _timer?.isActive == true) return;
+    if (_current != null &&
+        _current!.big &&
+        !t.big &&
+        _timer?.isActive == true) {
+      return;
+    }
     setState(() => _current = t);
     _timer?.cancel();
     _timer = Timer(Duration(milliseconds: t.big ? 1600 : 1000), () {
@@ -714,14 +867,17 @@ class _ToastLayerState extends State<_ToastLayer> {
     final t = _current;
     final lines = t?.text.split('\n') ?? const <String>[];
     return Positioned(
-      left: 16,
-      right: 40,
-      top: 104,
+      left: 140,
+      right: 140,
+      top: 96,
       child: IgnorePointer(
         child: AnimatedSwitcher(
           duration: const Duration(milliseconds: 180),
           transitionBuilder: (child, a) => ScaleTransition(
-            scale: Tween(begin: 0.6, end: 1.0).animate(CurvedAnimation(parent: a, curve: Curves.easeOutBack)),
+            scale: Tween(
+              begin: 0.6,
+              end: 1.0,
+            ).animate(CurvedAnimation(parent: a, curve: Curves.easeOutBack)),
             child: FadeTransition(opacity: a, child: child),
           ),
           child: t == null
@@ -734,10 +890,13 @@ class _ToastLayerState extends State<_ToastLayer> {
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 4,
+                          ),
                           decoration: BoxDecoration(
                             color: const Color(0xCC041A2C),
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(4),
                           ),
                           child: Text(lines[1], style: HUi.body(14)),
                         ),
@@ -751,10 +910,18 @@ class _ToastLayerState extends State<_ToastLayer> {
 }
 
 class _CountdownLayer extends StatelessWidget {
-  const _CountdownLayer({required this.hud, required this.showHints, this.event});
+  const _CountdownLayer({
+    required this.hud,
+    required this.showHints,
+    this.event,
+    this.ocean = OceanId.sunlitShelf,
+  });
   final DescentHudModel hud;
   final bool showHints;
   final CareerEvent? event;
+
+  /// The ocean world being raced (title card during the countdown).
+  final OceanId ocean;
 
   @override
   Widget build(BuildContext context) {
@@ -763,17 +930,31 @@ class _CountdownLayer extends StatelessWidget {
         valueListenable: hud.phase,
         builder: (_, phase, _) {
           if (phase != RacePhase.countdown) return const SizedBox.shrink();
-          return Align(
-            alignment: const Alignment(0, -0.35),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ValueListenableBuilder<int>(
+          final laps = OceanCourse.of(ocean).laps;
+          return Stack(
+            children: [
+              // Ocean world title card.
+              Align(
+                alignment: const Alignment(0, -0.62),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    HText(ocean.label, size: 26, color: HUi.gold),
+                    const SizedBox(height: 2),
+                    Text(laps > 1 ? '$laps LAPS' : 'ONE LAP TO THE LANTERN', style: HUi.body(13, weight: FontWeight.w800)),
+                  ],
+                ),
+              ),
+              Align(
+                alignment: const Alignment(-0.25, -0.2),
+                child: ValueListenableBuilder<int>(
                   valueListenable: hud.countdown,
                   builder: (_, n, _) => AnimatedSwitcher(
                     duration: const Duration(milliseconds: 220),
                     transitionBuilder: (c, a) => ScaleTransition(
-                      scale: Tween(begin: 2.0, end: 1.0).animate(CurvedAnimation(parent: a, curve: Curves.easeOutBack)),
+                      scale: Tween(begin: 2.0, end: 1.0).animate(
+                        CurvedAnimation(parent: a, curve: Curves.easeOutBack),
+                      ),
                       child: FadeTransition(opacity: a, child: c),
                     ),
                     child: HText(
@@ -789,56 +970,97 @@ class _CountdownLayer extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (event != null) ...[
-                  const SizedBox(height: 10),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 26),
-                    child: RibbonPanel(
-                      title: event!.mode.label,
-                      titleSize: 20,
-                      tone: event!.isBoss ? ChunkyTone.coral : ChunkyTone.teal,
-                      padding: const EdgeInsets.fromLTRB(14, 26, 14, 14),
-                      child: Column(
-                        children: [
-                          Text(event!.mode.howTo, textAlign: TextAlign.center, style: HUi.body(15)),
-                          const SizedBox(height: 8),
-                          for (var i = 0; i < 3; i++)
-                            if (event!.goalLabels()[i] != '—')
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  for (var k = 0; k <= i; k++) const Icon(Icons.star_rounded, color: HUi.gold, size: 18),
-                                  const SizedBox(width: 6),
-                                  Text(event!.goalLabels()[i], style: HUi.body(14, weight: FontWeight.w800)),
-                                ],
-                              ),
-                        ],
-                      ),
-                    ),
+              ),
+              Align(
+                alignment: const Alignment(0.94, 0.25),
+                child: SizedBox(
+                  width: 360,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (event != null) ...[
+                        Padding(
+                          padding: EdgeInsets.zero,
+                          child: RibbonPanel(
+                            title: event!.mode.label,
+                            titleSize: 20,
+                            tone: event!.isBoss
+                                ? ChunkyTone.coral
+                                : ChunkyTone.teal,
+                            padding: const EdgeInsets.fromLTRB(14, 26, 14, 14),
+                            child: Column(
+                              children: [
+                                Text(
+                                  event!.mode.howTo,
+                                  textAlign: TextAlign.center,
+                                  style: HUi.body(15),
+                                ),
+                                const SizedBox(height: 8),
+                                for (var i = 0; i < 3; i++)
+                                  if (event!.goalLabels()[i] != '—')
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        for (var k = 0; k <= i; k++)
+                                          const Icon(
+                                            Icons.star_rounded,
+                                            color: HUi.gold,
+                                            size: 18,
+                                          ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          event!.goalLabels()[i],
+                                          style: HUi.body(
+                                            14,
+                                            weight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (showHints) ...[
+                        Padding(
+                          padding: EdgeInsets.zero,
+                          child: RibbonPanel(
+                            title: 'HOW TO WIN',
+                            titleSize: 20,
+                            padding: const EdgeInsets.fromLTRB(14, 26, 14, 14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: const [
+                                _Hint(
+                                  icon: Icons.flag_rounded,
+                                  text: 'Be FIRST to reach the Lantern',
+                                ),
+                                _Hint(
+                                  icon: Icons.swipe_rounded,
+                                  text:
+                                      'Drag anywhere: left/right to steer, up/down to fly',
+                                ),
+                                _Hint(
+                                  icon: Icons.bolt_rounded,
+                                  text: 'Tap BOOST right before "DIVE!"',
+                                ),
+                                _Hint(
+                                  icon: Icons.auto_awesome_rounded,
+                                  text:
+                                      'Fly under rock arches for boost. Hold ROLL to knife-edge slits',
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
-                ],
-                if (showHints) ...[
-                  const SizedBox(height: 10),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 28),
-                    child: RibbonPanel(
-                      title: 'HOW TO WIN',
-                      titleSize: 20,
-                      padding: const EdgeInsets.fromLTRB(14, 26, 14, 14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: const [
-                          _Hint(icon: Icons.flag_rounded, text: 'Be FIRST to touch the Lantern at the bottom'),
-                          _Hint(icon: Icons.swipe_rounded, text: 'Touch & drag anywhere to steer'),
-                          _Hint(icon: Icons.bolt_rounded, text: 'Tap BOOST right before "DIVE!"'),
-                          _Hint(icon: Icons.auto_awesome_rounded, text: 'Ride behind rivals & skim crystals for boost'),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
+                ),
+              ),
+            ],
           );
         },
       ),
@@ -867,28 +1089,84 @@ class _Hint extends StatelessWidget {
 }
 
 class _PauseOverlay extends StatelessWidget {
-  const _PauseOverlay({required this.onResume, required this.onQuit});
+  const _PauseOverlay({
+    required this.onResume,
+    required this.onRestart,
+    required this.onQuit,
+    required this.title,
+  });
   final VoidCallback onResume;
+  final VoidCallback onRestart;
   final VoidCallback onQuit;
+  final String title;
 
   @override
   Widget build(BuildContext context) {
     return Positioned.fill(
-      child: ColoredBox(
-        color: const Color(0xCC02060A),
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(28),
-            child: RibbonPanel(
-              title: 'PAUSED',
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const SizedBox(height: 6),
-                  ChunkyButton(label: 'RESUME', icon: Icons.play_arrow_rounded, onTap: onResume),
-                  const SizedBox(height: 12),
-                  ChunkyButton(label: 'QUIT RACE', tone: ChunkyTone.coral, icon: Icons.logout_rounded, height: 56, onTap: onQuit),
-                ],
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+        builder: (_, k, child) => Opacity(
+          opacity: k,
+          child: Transform.translate(
+            offset: Offset(0, 24 * (1 - k)),
+            child: child,
+          ),
+        ),
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            gradient: RadialGradient(
+              radius: 1.0,
+              colors: [Color(0xB3020A14), Color(0xF2010408)],
+            ),
+          ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: HSurface(
+                  cut: 24,
+                  padding: const EdgeInsets.fromLTRB(26, 22, 26, 24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const HLabel('RACE PAUSED', size: 12, color: HUi.rim),
+                      const SizedBox(height: 4),
+                      HText(
+                        title,
+                        size: 26,
+                        align: TextAlign.left,
+                        maxLines: 1,
+                      ),
+                      const SizedBox(height: 18),
+                      ChunkyButton(
+                        label: 'RESUME',
+                        icon: Icons.play_arrow_rounded,
+                        height: 60,
+                        onTap: onResume,
+                      ),
+                      const SizedBox(height: 12),
+                      ChunkyButton(
+                        label: 'RESTART RACE',
+                        tone: ChunkyTone.teal,
+                        icon: Icons.replay_rounded,
+                        height: 52,
+                        onTap: onRestart,
+                      ),
+                      const SizedBox(height: 12),
+                      ChunkyButton(
+                        label: 'QUIT TO MENU',
+                        tone: ChunkyTone.steel,
+                        icon: Icons.logout_rounded,
+                        height: 52,
+                        onTap: onQuit,
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -934,18 +1212,24 @@ class _ResultsOverlay extends StatelessWidget {
     final stars = r?.stars ?? 0;
     final (title, tone) = e != null
         ? (stars >= 3
-            ? ('PERFECT!', ChunkyTone.gold)
-            : stars > 0
-            ? ('${e.mode == RaceMode.race ? ordinal(outcome.place) : 'NICE'}!', ChunkyTone.teal)
-            : ('TRY AGAIN', ChunkyTone.coral))
+              ? ('PERFECT!', ChunkyTone.gold)
+              : stars > 0
+              ? (
+                  '${e.mode == RaceMode.race ? ordinal(outcome.place) : 'NICE'}!',
+                  ChunkyTone.teal,
+                )
+              : ('TRY AGAIN', ChunkyTone.coral))
         : switch (outcome.place) {
             1 => ('VICTORY!', ChunkyTone.gold),
             2 => ('2ND PLACE', ChunkyTone.teal),
             3 => ('3RD PLACE', ChunkyTone.steel),
             _ => ('TRY AGAIN', ChunkyTone.coral),
           };
-    final soloMode = e != null &&
-        (e.mode == RaceMode.timeTrial || e.mode == RaceMode.targetRange || e.mode == RaceMode.echoTrail);
+    final soloMode =
+        e != null &&
+        (e.mode == RaceMode.timeTrial ||
+            e.mode == RaceMode.targetRange ||
+            e.mode == RaceMode.echoTrail);
     return Positioned.fill(
       child: TweenAnimationBuilder<double>(
         tween: Tween(begin: 0, end: 1),
@@ -958,118 +1242,199 @@ class _ResultsOverlay extends StatelessWidget {
         child: Container(
           color: const Color(0xD902070D),
           child: SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                RibbonPanel(
-                  title: title,
-                  tone: tone,
-                  titleSize: 34,
-                  padding: const EdgeInsets.fromLTRB(14, 40, 14, 16),
-                  child: Column(
+                Expanded(
+                  flex: 11,
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 8, 16),
                     children: [
-                      if (e != null) ...[
-                        Text(e.title.toUpperCase(), style: HUi.body(14, color: HUi.mist, weight: FontWeight.w900)),
-                        const SizedBox(height: 6),
-                        _StarRow(stars: stars),
-                        const SizedBox(height: 6),
-                        if (e.mode == RaceMode.echoTrail) HText('${outcome.orbs} ORBS', size: 26, color: HUi.lumen),
-                        if (e.mode == RaceMode.targetRange) HText('SCORE ${outcome.score}', size: 26, color: HUi.gold),
-                        if (e.mode == RaceMode.timeTrial) HText(formatRaceTime(outcome.time), size: 30, color: HUi.gold),
-                        const SizedBox(height: 4),
-                        for (var i = 0; i < 3; i++)
-                          if (e.goalLabels()[i] != '—')
-                            Text(
-                              '${'★' * (i + 1)}  ${e.goalLabels()[i]}',
-                              style: HUi.body(13, color: stars > i ? HUi.gold : HUi.mist, weight: FontWeight.w800),
+                      RibbonPanel(
+                        title: title,
+                        tone: tone,
+                        titleSize: 34,
+                        padding: const EdgeInsets.fromLTRB(14, 40, 14, 16),
+                        child: Column(
+                          children: [
+                            if (e != null) ...[
+                              Text(
+                                e.title.toUpperCase(),
+                                style: HUi.body(
+                                  14,
+                                  color: HUi.mist,
+                                  weight: FontWeight.w900,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              _StarRow(stars: stars),
+                              const SizedBox(height: 6),
+                              if (e.mode == RaceMode.echoTrail)
+                                HText(
+                                  '${outcome.orbs} ORBS',
+                                  size: 26,
+                                  color: HUi.lumen,
+                                ),
+                              if (e.mode == RaceMode.targetRange)
+                                HText(
+                                  'SCORE ${outcome.score}',
+                                  size: 26,
+                                  color: HUi.gold,
+                                ),
+                              if (e.mode == RaceMode.timeTrial)
+                                HText(
+                                  formatRaceTime(outcome.time),
+                                  size: 30,
+                                  color: HUi.gold,
+                                ),
+                              const SizedBox(height: 4),
+                              for (var i = 0; i < 3; i++)
+                                if (e.goalLabels()[i] != '—')
+                                  Text(
+                                    '${'★' * (i + 1)}  ${e.goalLabels()[i]}',
+                                    style: HUi.body(
+                                      13,
+                                      color: stars > i ? HUi.gold : HUi.mist,
+                                      weight: FontWeight.w800,
+                                    ),
+                                  ),
+                            ] else
+                              Text(
+                                won
+                                    ? 'You touched the Lantern first. Something is rising…'
+                                    : 'Only the first touch gets a Return.',
+                                textAlign: TextAlign.center,
+                                style: HUi.body(15, color: HUi.mist),
+                              ),
+                            const SizedBox(height: 12),
+                            if (!soloMode)
+                              for (var i = 0; i < outcome.standings.length; i++)
+                                _StandingRow(
+                                  place: i + 1,
+                                  entry: outcome.standings[i],
+                                  gap: outcome.standings[i].time - winnerTime,
+                                ),
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                _Stat('GRAZES', '${outcome.grazes}', HUi.lumen),
+                                _Stat(
+                                  'HITS LANDED',
+                                  '${outcome.hitsLanded}',
+                                  HUi.gold,
+                                ),
+                                _Stat(
+                                  'HITS TAKEN',
+                                  '${outcome.hitsTaken}',
+                                  HUi.coral,
+                                ),
+                              ],
                             ),
-                      ] else
-                        Text(
-                          won ? 'You touched the Lantern first. Something is rising…' : 'Only the first touch gets a Return.',
-                          textAlign: TextAlign.center,
-                          style: HUi.body(15, color: HUi.mist),
+                          ],
                         ),
-                      const SizedBox(height: 12),
-                      if (!soloMode)
-                        for (var i = 0; i < outcome.standings.length; i++)
-                          _StandingRow(place: i + 1, entry: outcome.standings[i], gap: outcome.standings[i].time - winnerTime),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          _Stat('GRAZES', '${outcome.grazes}', HUi.lumen),
-                          _Stat('HITS LANDED', '${outcome.hitsLanded}', HUi.gold),
-                          _Stat('HITS TAKEN', '${outcome.hitsTaken}', HUi.coral),
-                        ],
                       ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  flex: 9,
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(8, 10, 16, 16),
+                    children: [
                       if (r != null) ...[
-                        const SizedBox(height: 14),
-                        _RewardStrip(reward: r, doubled: doubled, onDouble: onDouble),
+                        const SizedBox(height: 6),
+                        _RewardStrip(
+                          reward: r,
+                          doubled: doubled,
+                          onDouble: onDouble,
+                        ),
                         const SizedBox(height: 12),
                         _RankRow(reward: r, config: config, outcome: outcome),
+                        const SizedBox(height: 14),
+                      ],
+                      if (r?.unlockedShip != null) ...[
+                        _UnlockCard(
+                          title: 'NEW SHIP!',
+                          name: r!.unlockedShip!.name,
+                          image: 'assets/images/${r.unlockedShip!.sprite}',
+                          tint: r.unlockedShip!.tintArgb,
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      if (r?.unlockedPilot != null) ...[
+                        _UnlockCard(
+                          title: 'NEW PILOT!',
+                          name: r!.unlockedPilot!.name,
+                          image: 'assets/images/${r.unlockedPilot!.sprite}',
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      if (r?.unlockedSeries != null) ...[
+                        _UnlockCard(
+                          title: 'SERIES UNLOCKED!',
+                          name: r!.unlockedSeries!.name,
+                          image: r.unlockedSeries!.cover,
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      if (e == null)
+                        if (r?.newFragment != null)
+                          _FragmentCard(index: r!.newFragment!)
+                        else
+                          const _NextFragmentTeaser(),
+                      if (r?.newChapter != null) ...[
+                        const SizedBox(height: 12),
+                        ChunkyButton(
+                          label: 'NEW CHAPTER ${r!.newChapter!.number}',
+                          sublabel: r.newChapter!.title,
+                          tone: ChunkyTone.teal,
+                          icon: Icons.auto_stories_rounded,
+                          onTap: () => onChapter(r.newChapter!),
+                        ),
+                      ],
+                      const SizedBox(height: 18),
+                      Row(
+                        children: [
+                          Expanded(
+                            flex: 5,
+                            child: ChunkyButton(
+                              label: 'HOME',
+                              tone: ChunkyTone.steel,
+                              icon: Icons.home_rounded,
+                              height: 66,
+                              onTap: onHome,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            flex: 7,
+                            child: ChunkyButton(
+                              label: e != null
+                                  ? 'RETRY'
+                                  : (config.isDaily ? 'RETRY' : 'RACE AGAIN'),
+                              tone: e != null
+                                  ? ChunkyTone.teal
+                                  : ChunkyTone.gold,
+                              icon: Icons.replay_rounded,
+                              height: 66,
+                              onTap: onAgain,
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (e != null && stars > 0 && Career.next(e) != null) ...[
+                        const SizedBox(height: 12),
+                        ChunkyButton(
+                          label: 'CONTINUE',
+                          sublabel: 'Next: ${Career.next(e)!.title}',
+                          icon: Icons.skip_next_rounded,
+                          height: 72,
+                          onTap: onContinue,
+                        ),
                       ],
                     ],
                   ),
                 ),
-                const SizedBox(height: 14),
-                if (r?.unlockedShip != null) ...[
-                  _UnlockCard(
-                    title: 'NEW SHIP!',
-                    name: r!.unlockedShip!.name,
-                    image: 'assets/images/${r.unlockedShip!.sprite}',
-                    tint: r.unlockedShip!.tintArgb,
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                if (r?.unlockedPilot != null) ...[
-                  _UnlockCard(title: 'NEW PILOT!', name: r!.unlockedPilot!.name, image: 'assets/images/${r.unlockedPilot!.sprite}'),
-                  const SizedBox(height: 12),
-                ],
-                if (r?.unlockedSeries != null) ...[
-                  _UnlockCard(title: 'SERIES UNLOCKED!', name: r!.unlockedSeries!.name, image: r.unlockedSeries!.cover),
-                  const SizedBox(height: 12),
-                ],
-                if (e == null)
-                  if (r?.newFragment != null) _FragmentCard(index: r!.newFragment!) else const _NextFragmentTeaser(),
-                if (r?.newChapter != null) ...[
-                  const SizedBox(height: 12),
-                  ChunkyButton(
-                    label: 'NEW CHAPTER ${r!.newChapter!.number}',
-                    sublabel: r.newChapter!.title,
-                    tone: ChunkyTone.teal,
-                    icon: Icons.auto_stories_rounded,
-                    onTap: () => onChapter(r.newChapter!),
-                  ),
-                ],
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Expanded(
-                      flex: 5,
-                      child: ChunkyButton(label: 'HOME', tone: ChunkyTone.steel, icon: Icons.home_rounded, height: 66, onTap: onHome),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      flex: 7,
-                      child: ChunkyButton(
-                        label: e != null ? 'RETRY' : (config.isDaily ? 'RETRY' : 'RACE AGAIN'),
-                        tone: e != null ? ChunkyTone.teal : ChunkyTone.gold,
-                        icon: Icons.replay_rounded,
-                        height: 66,
-                        onTap: onAgain,
-                      ),
-                    ),
-                  ],
-                ),
-                if (e != null && stars > 0 && Career.next(e) != null) ...[
-                  const SizedBox(height: 12),
-                  ChunkyButton(
-                    label: 'CONTINUE',
-                    sublabel: 'Next: ${Career.next(e)!.title}',
-                    icon: Icons.skip_next_rounded,
-                    height: 72,
-                    onTap: onContinue,
-                  ),
-                ],
               ],
             ),
           ),
@@ -1080,7 +1445,11 @@ class _ResultsOverlay extends StatelessWidget {
 }
 
 class _StandingRow extends StatelessWidget {
-  const _StandingRow({required this.place, required this.entry, required this.gap});
+  const _StandingRow({
+    required this.place,
+    required this.entry,
+    required this.gap,
+  });
   final int place;
   final StandingEntry entry;
   final double gap;
@@ -1088,34 +1457,58 @@ class _StandingRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final me = entry.isHuman;
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 4),
-      padding: const EdgeInsets.fromLTRB(8, 6, 12, 6),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        color: me ? const Color(0x55FFD25A) : const Color(0x66041A2C),
-        border: Border.all(color: me ? HUi.gold : const Color(0x336FE3FF), width: me ? 2.5 : 1),
-      ),
-      child: Row(
-        children: [
-          PlaceMedal(place, size: 38),
-          const SizedBox(width: 8),
-          Opacity(
-            opacity: entry.eliminated ? 0.35 : 1,
-            child: Image.asset('assets/images/${entry.ship.sprite}', height: 40, cacheHeight: 120),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                HText(entry.callsign, size: 17, color: me ? HUi.gold : HUi.white, align: TextAlign.left),
-                Text(entry.eliminated ? 'ELIMINATED' : '${entry.ship.name} · ${entry.pilot.name}', style: HUi.body(12, color: entry.eliminated ? HUi.coral : HUi.mist)),
-              ],
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: HSurface(
+        cut: 16,
+        accent: me ? HUi.gold : const Color(0x336FE3FF),
+        padding: const EdgeInsets.fromLTRB(8, 6, 12, 6),
+        child: Row(
+          children: [
+            PlaceMedal(place, size: 38),
+            const SizedBox(width: 8),
+            Opacity(
+              opacity: entry.eliminated ? 0.35 : 1,
+              child: Image.asset(
+                'assets/images/${entry.ship.sprite}',
+                height: 40,
+                cacheHeight: 120,
+              ),
             ),
-          ),
-          HText(entry.eliminated ? 'OUT' : (place == 1 ? formatRaceTime(entry.time) : '+${gap.toStringAsFixed(2)}'), size: 17, color: me ? HUi.gold : HUi.white),
-        ],
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  HText(
+                    entry.callsign,
+                    size: 17,
+                    color: me ? HUi.gold : HUi.white,
+                    align: TextAlign.left,
+                  ),
+                  Text(
+                    entry.eliminated
+                        ? 'ELIMINATED'
+                        : '${entry.ship.name} · ${entry.pilot.name}',
+                    style: HUi.body(
+                      12,
+                      color: entry.eliminated ? HUi.coral : HUi.mist,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            HText(
+              entry.eliminated
+                  ? 'OUT'
+                  : (place == 1
+                        ? formatRaceTime(entry.time)
+                        : '+${gap.toStringAsFixed(2)}'),
+              size: 17,
+              color: me ? HUi.gold : HUi.white,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1133,7 +1526,10 @@ class _Stat extends StatelessWidget {
       child: Column(
         children: [
           HText(value, size: 28, color: color),
-          Text(label, style: HUi.body(11, color: HUi.mist, weight: FontWeight.w800)),
+          Text(
+            label,
+            style: HUi.body(11, color: HUi.mist, weight: FontWeight.w800),
+          ),
         ],
       ),
     );
@@ -1142,7 +1538,11 @@ class _Stat extends StatelessWidget {
 
 /// Green reward strip with the ×2 video button (the "you got" moment).
 class _RewardStrip extends StatelessWidget {
-  const _RewardStrip({required this.reward, required this.doubled, required this.onDouble});
+  const _RewardStrip({
+    required this.reward,
+    required this.doubled,
+    required this.onDouble,
+  });
   final RaceReward reward;
   final bool doubled;
   final VoidCallback onDouble;
@@ -1150,61 +1550,63 @@ class _RewardStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final amount = doubled ? reward.lumenGain * 2 : reward.lumenGain;
-    return Container(
+    return SizedBox(
       height: 68,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        gradient: const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFF5BE38E), Color(0xFF1FA85A)],
+      child: HSurface(
+        cut: 18,
+        accent: HUi.lumen,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        child: Row(
+          children: [
+            Image.asset(
+              'assets/images/lumen_crystal.png',
+              height: 46,
+              cacheHeight: 140,
+            ),
+            const SizedBox(width: 8),
+            HText('+$amount', size: 34, stroke: const Color(0xFF0B4424)),
+            const SizedBox(width: 6),
+            HText('LUMEN', size: 16, stroke: const Color(0xFF0B4424)),
+            const Spacer(),
+            if (!doubled)
+              GestureDetector(
+                onTap: () {
+                  HUi.tap();
+                  onDouble();
+                },
+                child: HPill(
+                  color: HUi.goldDeep,
+                  filled: true,
+                  padding: const EdgeInsets.fromLTRB(12, 6, 14, 6),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.smart_display_rounded,
+                        color: Colors.white,
+                        size: 26,
+                      ),
+                      SizedBox(width: 4),
+                      HText('×2', size: 22, stroke: HUi.goldLip),
+                    ],
+                  ),
+                ),
+              )
+            else
+              const HText('DOUBLED!', size: 18, stroke: Color(0xFF0B4424)),
+          ],
         ),
-        border: Border.all(color: const Color(0xFFB9FFD0), width: 2.5),
-        boxShadow: const [BoxShadow(color: Color(0xFF0E5E31), offset: Offset(0, 5))],
-      ),
-      child: Row(
-        children: [
-          Image.asset('assets/images/lumen_crystal.png', height: 46, cacheHeight: 140),
-          const SizedBox(width: 8),
-          HText('+$amount', size: 34, stroke: const Color(0xFF0B4424)),
-          const SizedBox(width: 6),
-          HText('LUMEN', size: 16, stroke: const Color(0xFF0B4424)),
-          const Spacer(),
-          if (!doubled)
-            GestureDetector(
-              onTap: () {
-                HUi.tap();
-                onDouble();
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                  gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [HUi.gold, HUi.goldDeep]),
-                  border: Border.all(color: Colors.white, width: 2),
-                  boxShadow: const [BoxShadow(color: HUi.goldLip, offset: Offset(0, 4))],
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.smart_display_rounded, color: Colors.white, size: 26),
-                    SizedBox(width: 4),
-                    HText('×2', size: 22, stroke: HUi.goldLip),
-                  ],
-                ),
-              ),
-            )
-          else
-            const HText('DOUBLED!', size: 18, stroke: Color(0xFF0B4424)),
-        ],
       ),
     );
   }
 }
 
 class _RankRow extends StatelessWidget {
-  const _RankRow({required this.reward, required this.config, required this.outcome});
+  const _RankRow({
+    required this.reward,
+    required this.config,
+    required this.outcome,
+  });
   final RaceReward reward;
   final RaceConfig config;
   final RaceOutcome outcome;
@@ -1213,7 +1615,9 @@ class _RankRow extends StatelessWidget {
   Widget build(BuildContext context) {
     if (config.isDaily) {
       return HText(
-        reward.dailyImproved ? 'NEW DAILY BEST · ${formatRaceTime(outcome.time)}' : 'DAILY SHIFT · ${formatRaceTime(outcome.time)}',
+        reward.dailyImproved
+            ? 'NEW DAILY BEST · ${formatRaceTime(outcome.time)}'
+            : 'DAILY SHIFT · ${formatRaceTime(outcome.time)}',
         size: 18,
         color: reward.dailyImproved ? HUi.gold : HUi.white,
       );
@@ -1229,7 +1633,11 @@ class _RankRow extends StatelessWidget {
             const SizedBox(width: 6),
             HText(rank.name, size: 18, align: TextAlign.left),
             const Spacer(),
-            HText(d > 0 ? '+$d' : '$d', size: 22, color: d > 0 ? HUi.lumen : (d < 0 ? HUi.coral : HUi.mist)),
+            HText(
+              d > 0 ? '+$d' : '$d',
+              size: 22,
+              color: d > 0 ? HUi.lumen : (d < 0 ? HUi.coral : HUi.mist),
+            ),
           ],
         ),
         if (next != null) ...[
@@ -1245,15 +1653,27 @@ class _RankRow extends StatelessWidget {
             child: Align(
               alignment: Alignment.centerLeft,
               child: FractionallySizedBox(
-                widthFactor: ((reward.newRank - rank.min) / (next.min - rank.min)).clamp(0.03, 1.0),
+                widthFactor:
+                    ((reward.newRank - rank.min) / (next.min - rank.min)).clamp(
+                      0.03,
+                      1.0,
+                    ),
                 child: Container(
-                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(5), gradient: const LinearGradient(colors: [HUi.goldDeep, HUi.gold])),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(5),
+                    gradient: const LinearGradient(
+                      colors: [HUi.goldDeep, HUi.gold],
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
           const SizedBox(height: 4),
-          Text('${next.min - reward.newRank} more to ${next.name}', style: HUi.body(12, color: HUi.mist)),
+          Text(
+            '${next.min - reward.newRank} more to ${next.name}',
+            style: HUi.body(12, color: HUi.mist),
+          ),
         ],
       ],
     );
@@ -1275,11 +1695,17 @@ class _FragmentCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('${f.stamp}  ${f.source}', style: HUi.body(12, color: HUi.gold, weight: FontWeight.w900)),
+          Text(
+            '${f.stamp}  ${f.source}',
+            style: HUi.body(12, color: HUi.gold, weight: FontWeight.w900),
+          ),
           const SizedBox(height: 6),
           _Typewriter(f.text),
           const SizedBox(height: 6),
-          Text('${index + 1} of ${DescentStory.fragments.length}', style: HUi.body(11, color: HUi.mist)),
+          Text(
+            '${index + 1} of ${DescentStory.fragments.length}',
+            style: HUi.body(11, color: HUi.mist),
+          ),
         ],
       ),
     );
@@ -1294,13 +1720,10 @@ class _NextFragmentTeaser extends ConsumerWidget {
     final n = ref.watch(descentProgressProvider.select((p) => p.fragments));
     if (n >= DescentStory.fragments.length) return const SizedBox.shrink();
     final f = DescentStory.fragments[n];
-    return Container(
+    return HSurface(
+      cut: 18,
+      accent: Color(0x886FE3FF),
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        color: const Color(0xCC062A45),
-        border: Border.all(color: const Color(0x886FE3FF), width: 2),
-      ),
       child: Row(
         children: [
           const Icon(Icons.lock_rounded, color: HUi.gold, size: 30),
@@ -1309,9 +1732,17 @@ class _NextFragmentTeaser extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const HText('WIN TO DECODE THE NEXT SIGNAL', size: 15, color: HUi.gold, align: TextAlign.left),
+                const HText(
+                  'WIN TO DECODE THE NEXT SIGNAL',
+                  size: 15,
+                  color: HUi.gold,
+                  align: TextAlign.left,
+                ),
                 const SizedBox(height: 4),
-                Text('${f.stamp}  ${f.source}', style: HUi.body(13, color: HUi.mist)),
+                Text(
+                  '${f.stamp}  ${f.source}',
+                  style: HUi.body(13, color: HUi.mist),
+                ),
               ],
             ),
           ),
@@ -1335,7 +1766,6 @@ class _Typewriter extends StatelessWidget {
   }
 }
 
-
 class _StarRow extends StatelessWidget {
   const _StarRow({required this.stars});
   final int stars;
@@ -1350,7 +1780,8 @@ class _StarRow extends StatelessWidget {
             tween: Tween(begin: 0, end: 1),
             duration: Duration(milliseconds: 500 + i * 250),
             curve: Curves.elasticOut,
-            builder: (_, k, child) => Transform.scale(scale: i < stars ? k : 1, child: child),
+            builder: (_, k, child) =>
+                Transform.scale(scale: i < stars ? k : 1, child: child),
             child: Padding(
               padding: EdgeInsets.only(bottom: i == 1 ? 14 : 0),
               child: Icon(
@@ -1358,8 +1789,12 @@ class _StarRow extends StatelessWidget {
                 size: i == 1 ? 74 : 60,
                 color: i < stars ? HUi.gold : const Color(0xFF1C3A55),
                 shadows: [
-                  Shadow(color: i < stars ? HUi.goldLip : const Color(0xFF041A2C), offset: const Offset(0, 4)),
-                  if (i < stars) const Shadow(color: Color(0x99FFD25A), blurRadius: 18),
+                  Shadow(
+                    color: i < stars ? HUi.goldLip : const Color(0xFF041A2C),
+                    offset: const Offset(0, 4),
+                  ),
+                  if (i < stars)
+                    const Shadow(color: Color(0x99FFD25A), blurRadius: 18),
                 ],
               ),
             ),
@@ -1370,7 +1805,12 @@ class _StarRow extends StatelessWidget {
 }
 
 class _UnlockCard extends StatelessWidget {
-  const _UnlockCard({required this.title, required this.name, required this.image, this.tint = 0});
+  const _UnlockCard({
+    required this.title,
+    required this.name,
+    required this.image,
+    this.tint = 0,
+  });
   final String title;
   final String name;
   final String image;
@@ -1397,18 +1837,31 @@ class _UnlockCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 14),
-          Expanded(child: HText(name, size: 26, color: HUi.gold, align: TextAlign.left)),
+          Expanded(
+            child: HText(
+              name,
+              size: 26,
+              color: HUi.gold,
+              align: TextAlign.left,
+            ),
+          ),
         ],
       ),
     );
   }
 }
 
-/// Pilot SPECIAL button: fills as the special charges, glows when ready.
+/// Ship SPECIAL button: fills as the special charges, glows when ready.
 class _SpecialButton extends StatelessWidget {
-  const _SpecialButton({required this.hud, required this.pilot, required this.onPress});
+  const _SpecialButton({
+    required this.hud,
+    required this.pilot,
+    required this.special,
+    required this.onPress,
+  });
   final DescentHudModel hud;
   final PilotSpec pilot;
+  final ShipSpecial special;
   final VoidCallback onPress;
 
   @override
@@ -1441,7 +1894,9 @@ class _SpecialButton extends StatelessWidget {
                         value: v.clamp(0.0, 1.0),
                         strokeWidth: 7,
                         backgroundColor: const Color(0xCC041A2C),
-                        valueColor: AlwaysStoppedAnimation(ready ? HUi.gold : color),
+                        valueColor: AlwaysStoppedAnimation(
+                          ready ? HUi.gold : color,
+                        ),
                       ),
                     ),
                     AnimatedContainer(
@@ -1452,23 +1907,44 @@ class _SpecialButton extends StatelessWidget {
                         shape: BoxShape.circle,
                         gradient: RadialGradient(
                           center: const Alignment(-0.3, -0.4),
-                          colors: ready ? [Color.lerp(color, Colors.white, 0.4)!, color] : const [Color(0xFF1C3A55), Color(0xFF0B2238)],
+                          colors: ready
+                              ? [Color.lerp(color, Colors.white, 0.4)!, color]
+                              : const [Color(0xFF1C3A55), Color(0xFF0B2238)],
                         ),
-                        border: Border.all(color: Colors.white.withValues(alpha: ready ? 0.9 : 0.3), width: 2.5),
-                        boxShadow: ready ? [BoxShadow(color: color.withValues(alpha: 0.8), blurRadius: 22)] : null,
+                        border: Border.all(
+                          color: Colors.white.withValues(
+                            alpha: ready ? 0.9 : 0.3,
+                          ),
+                          width: 2.5,
+                        ),
+                        boxShadow: ready
+                            ? [
+                                BoxShadow(
+                                  color: color.withValues(alpha: 0.8),
+                                  blurRadius: 22,
+                                ),
+                              ]
+                            : null,
                       ),
                       child: Padding(
                         padding: const EdgeInsets.all(8),
                         child: Opacity(
                           opacity: ready ? 1 : 0.45,
-                          child: Image.asset('assets/images/${pilot.sprite}', cacheHeight: 160),
+                          child: Image.asset(
+                            'assets/images/${pilot.sprite}',
+                            cacheHeight: 160,
+                          ),
                         ),
                       ),
                     ),
                   ],
                 ),
               ),
-              HText(ready ? pilot.special.name : 'SPECIAL', size: ready ? 15 : 12, color: ready ? HUi.gold : HUi.mist),
+              HText(
+                ready ? special.name : 'SPECIAL',
+                size: ready ? 15 : 12,
+                color: ready ? HUi.gold : HUi.mist,
+              ),
             ],
           ),
         );
@@ -1490,17 +1966,224 @@ class _ModeLine extends StatelessWidget {
         builder: (_, line, _) => line.isEmpty
             ? const SizedBox.shrink()
             : Center(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: const Color(0xCC041A2C),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: HUi.gold, width: 2),
+                child: HSurface(
+                  cut: 14,
+                  accent: HUi.gold,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 4,
                   ),
-                  child: HText(line, size: 18, color: line.startsWith('COLLAPSE') ? HUi.coral : HUi.gold),
+                  child: HText(
+                    line,
+                    size: 18,
+                    color: line.startsWith('COLLAPSE') ? HUi.coral : HUi.gold,
+                  ),
                 ),
               ),
       ),
     );
   }
+}
+
+/// Racer markers on the Lantern progress bar.
+class _BarDotsPainter extends CustomPainter {
+  _BarDotsPainter(this.dots);
+  final List<RailDot> dots;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cy = size.height / 2;
+    for (final d in dots.where((d) => !d.isHuman)) {
+      final x = d.progress * size.width;
+      canvas.drawCircle(
+        Offset(x, cy),
+        7,
+        Paint()..color = const Color(0xFF041A2C),
+      );
+      canvas.drawCircle(Offset(x, cy), 5.5, Paint()..color = d.color);
+    }
+    for (final d in dots.where((d) => d.isHuman)) {
+      final x = d.progress * size.width;
+      canvas.drawCircle(Offset(x, cy), 11, Paint()..color = Colors.white);
+      canvas.drawCircle(Offset(x, cy), 8.5, Paint()..color = HUi.gold);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BarDotsPainter old) => old.dots != dots;
+}
+
+/// Skill-move button: TAP = barrel roll (dodges shots, small dash),
+/// HOLD = knife-edge (wings vertical to thread narrow slits).
+class _RollButton extends StatefulWidget {
+  const _RollButton({required this.onRoll, required this.onKnife});
+  final VoidCallback onRoll;
+  final ValueChanged<bool> onKnife;
+
+  @override
+  State<_RollButton> createState() => _RollButtonState();
+}
+
+class _RollButtonState extends State<_RollButton> {
+  Timer? _hold;
+  bool _knife = false;
+
+  void _down(PointerDownEvent _) {
+    _hold?.cancel();
+    _hold = Timer(const Duration(milliseconds: 300), () {
+      HapticFeedback.selectionClick();
+      setState(() => _knife = true);
+      widget.onKnife(true);
+    });
+  }
+
+  void _up(PointerEvent _) {
+    final wasHold = _knife;
+    _hold?.cancel();
+    _hold = null;
+    if (wasHold) {
+      setState(() => _knife = false);
+      widget.onKnife(false);
+    } else {
+      HapticFeedback.lightImpact();
+      widget.onRoll();
+    }
+  }
+
+  @override
+  void dispose() {
+    _hold?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const teal = Color(0xFF7DF9FF);
+    return Listener(
+      onPointerDown: _down,
+      onPointerUp: _up,
+      onPointerCancel: _up,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                center: const Alignment(-0.3, -0.4),
+                colors: _knife
+                    ? const [Color(0xFFB8FDFF), Color(0xFF1FA6B8)]
+                    : const [Color(0xFF1C3A55), Color(0xFF0B2238)],
+              ),
+              border: Border.all(
+                color: teal.withValues(alpha: _knife ? 1 : 0.6),
+                width: 2.5,
+              ),
+              boxShadow: _knife
+                  ? [
+                      BoxShadow(
+                        color: teal.withValues(alpha: 0.7),
+                        blurRadius: 20,
+                      ),
+                    ]
+                  : null,
+            ),
+            child: Transform.rotate(
+              angle: _knife ? 1.5708 : 0,
+              child: const Icon(
+                Icons.flight_rounded,
+                color: Colors.white,
+                size: 34,
+              ),
+            ),
+          ),
+          const SizedBox(height: 2),
+          HText(
+            _knife ? 'KNIFE' : 'ROLL',
+            size: 12,
+            color: _knife ? teal : HUi.mist,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Hull integrity under the place badge: teal → amber → red, pulsing when
+/// critical, "REBOOTING" while a breach plays out.
+class _HullBar extends StatelessWidget {
+  const _HullBar({required this.hud});
+  final DescentHudModel hud;
+
+  static const int _segments = 10;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: hud.breached,
+    builder: (_, breached, _) => ValueListenableBuilder<double>(
+      valueListenable: hud.hull,
+      builder: (_, hull, _) {
+        final critical = hull < HullTuning.criticalFraction;
+        final color = breached
+            ? const Color(0xFFFF5A4E)
+            : hull < HullTuning.criticalFraction
+            ? const Color(0xFFFF5A4E)
+            : hull < 0.5
+            ? HUi.gold
+            : HUi.teal;
+        final lit = (hull * _segments).ceil();
+        final bar = Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.shield_rounded, size: 13, color: color),
+            const SizedBox(width: 3),
+            if (breached)
+              HText('REBOOTING', size: 11, color: color)
+            else
+              for (var i = 0; i < _segments; i++)
+                Container(
+                  width: 7,
+                  height: 9,
+                  margin: const EdgeInsets.only(right: 1.5),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(1.5),
+                    color: i < lit ? color : Colors.white.withValues(alpha: 0.12),
+                  ),
+                ),
+          ],
+        );
+        if (!critical && !breached) return bar;
+        return _Pulse(child: bar);
+      },
+    ),
+  );
+}
+
+class _Pulse extends StatefulWidget {
+  const _Pulse({required this.child});
+  final Widget child;
+  @override
+  State<_Pulse> createState() => _PulseState();
+}
+
+class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 520),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: Tween(begin: 0.35, end: 1.0).animate(_c),
+    child: widget.child,
+  );
 }
