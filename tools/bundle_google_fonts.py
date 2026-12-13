@@ -14,6 +14,7 @@ WANT = {
     ('lilitaOne', 'part_l.g.dart', 'LilitaOne'): [(400,'normal')],
     ('nunito', 'part_n.g.dart', 'Nunito'): [(400,'normal'),(600,'normal'),(700,'normal'),(800,'normal'),(900,'normal')],
     ('inter', 'part_i.g.dart', 'Inter'): [(400,'normal'),(500,'normal'),(600,'normal'),(700,'normal')],
+    ('exo2', 'part_e.g.dart', 'Exo2'): [(600,'normal'),(700,'normal'),(800,'italic'),(900,'italic')],
 }
 for (fn, part, fam), variants in WANT.items():
     src = open(os.path.join(PKG, part), encoding='utf-8').read()
