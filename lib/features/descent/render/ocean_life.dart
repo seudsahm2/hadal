@@ -18,7 +18,12 @@ class KelpField {
     for (final r in track.reefs) {
       _reefs.add(_Reef(r.x, r.y, r.side, r.scale, r.phase));
     }
-    _paint.shader = ImageShader(image, TileMode.clamp, TileMode.clamp, _identity);
+    _paint.shader = ImageShader(
+      image,
+      TileMode.clamp,
+      TileMode.clamp,
+      _identity,
+    );
     final w = image.width.toDouble();
     final h = image.height.toDouble();
     for (var r = 0; r <= _rows; r++) {
@@ -47,9 +52,24 @@ class KelpField {
 
   static const int _cols = 5;
   static const int _rows = 6;
-  static final Float64List _identity = Float64List.fromList(
-    [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
-  );
+  static final Float64List _identity = Float64List.fromList([
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+  ]);
 
   final ui.Image image;
   final List<_Reef> _reefs = [];
@@ -94,7 +114,9 @@ class KelpField {
           final u = _uv[i] - w / 2;
           final v = _uv[i + 1] - h;
           final sway =
-              math.sin(clock * 1.25 + reef.phase + hf * 2.2 + c * 0.35) * 9 * bend +
+              math.sin(clock * 1.25 + reef.phase + hf * 2.2 + c * 0.35) *
+                  9 *
+                  bend +
               math.sin(clock * 2.9 + reef.phase * 1.7 + c) * 2.5 * bend;
           _pos[i] = u * sx + sway + reef.push * 30 * bend;
           _pos[i + 1] = v * sy;
@@ -137,8 +159,17 @@ class FaunaSystem {
       final pool = p < 0.38
           ? const ['bg_hammerhead_shark', 'bg_giant_oarfish', 'bg_sperm_whale']
           : p < 0.72
-          ? const ['bg_sperm_whale_b', 'bg_colossal_squid', 'bg_giant_oarfish', 'bg_hammerhead_shark']
-          : const ['bg_abyssal_anglerfish', 'bg_colossal_squid', 'bg_giant_oarfish'];
+          ? const [
+              'bg_sperm_whale_b',
+              'bg_colossal_squid',
+              'bg_giant_oarfish',
+              'bg_hammerhead_shark',
+            ]
+          : const [
+              'bg_abyssal_anglerfish',
+              'bg_colossal_squid',
+              'bg_giant_oarfish',
+            ];
       final name = pool[rng.nextInt(pool.length)];
       final big = name.startsWith('bg_sperm') || name == 'bg_colossal_squid';
       final dir = rng.nextBool() ? 1.0 : -1.0;
@@ -150,15 +181,23 @@ class FaunaSystem {
           depth: depth,
           size: (big ? 300 : 170) * (0.75 + rng.nextDouble() * 0.5),
           dir: dir,
-          speed: (big || name == 'bg_hammerhead_shark' ? 10 : 4) + rng.nextDouble() * 14,
-          startX: dir > 0 ? -260 - rng.nextDouble() * 200 : 650 + rng.nextDouble() * 200,
+          speed:
+              (big || name == 'bg_hammerhead_shark' ? 10 : 4) +
+              rng.nextDouble() * 14,
+          startX: dir > 0
+              ? -260 - rng.nextDouble() * 200
+              : 650 + rng.nextDouble() * 200,
           phase: rng.nextDouble() * 6.28,
         ),
       );
       y += 700 + rng.nextDouble() * 900;
     }
     // Foreground shadow passes (a whale gliding just above the trench).
-    for (var s = 3200.0; s < finishY - 1500; s += 5200 + rng.nextDouble() * 2500) {
+    for (
+      var s = 3200.0;
+      s < finishY - 1500;
+      s += 5200 + rng.nextDouble() * 2500
+    ) {
       _shadows.add(_Shadow(s, rng.nextBool() ? 1.0 : -1.0, rng.nextDouble()));
     }
   }
@@ -178,7 +217,13 @@ class FaunaSystem {
     ..filterQuality = FilterQuality.low
     ..colorFilter = const ColorFilter.mode(Color(0xFF000000), BlendMode.srcIn);
 
-  void renderBackground(Canvas canvas, double camY, double viewH, double clock, ZonePalette pal) {
+  void renderBackground(
+    Canvas canvas,
+    double camY,
+    double viewH,
+    double clock,
+    ZonePalette pal,
+  ) {
     // Distance haze: tint every creature toward the water colour.
     _paint.colorFilter = ColorFilter.mode(
       Color.lerp(pal.fog, pal.waterBottom, 0.4)!.withValues(alpha: 0.55),

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
+import 'package:hadal/features/descent/sim/descent_tuning.dart';
 import 'package:hadal/features/descent/sim/pilot_spec.dart';
 import 'package:hadal/features/descent/sim/ship_spec.dart';
 import 'package:hadal/features/descent/sim/race_entities.dart';
@@ -89,7 +90,7 @@ class DescentHudModel {
   final ValueNotifier<int> place = ValueNotifier(1);
   final ValueNotifier<double> boostMeter = ValueNotifier(0);
   final ValueNotifier<bool> boosting = ValueNotifier(false);
-  final ValueNotifier<WeaponType?> item = ValueNotifier(null);
+  final ValueNotifier<PowerUp?> item = ValueNotifier(null);
   final ValueNotifier<int> countdown = ValueNotifier(3);
   final ValueNotifier<double> raceTime = ValueNotifier(0);
   final ValueNotifier<int> depthMetres = ValueNotifier(6200);
@@ -99,19 +100,32 @@ class DescentHudModel {
   final ValueNotifier<RacePhase> phase = ValueNotifier(RacePhase.countdown);
   final ValueNotifier<RaceOutcome?> outcome = ValueNotifier(null);
   final ValueNotifier<double> special = ValueNotifier(0);
+
+  /// Player hull 0..1 (2 % steps) and whether it is mid-reboot.
+  final ValueNotifier<double> hull = ValueNotifier(1);
+  final ValueNotifier<bool> breached = ValueNotifier(false);
   final ValueNotifier<bool> specialActive = ValueNotifier(false);
   final ValueNotifier<String> modeLine = ValueNotifier('');
 
   int _toastId = 0;
 
+  String _lastToast = '';
+  DateTime _lastToastAt = DateTime(2000);
+
   void showToast(String text, Color color, {bool big = false}) {
+    final now = DateTime.now();
+    if (text == _lastToast && now.difference(_lastToastAt).inMilliseconds < 1500) return;
+    _lastToast = text;
+    _lastToastAt = now;
     toast.value = HudToast(++_toastId, text, color, big: big);
   }
 
   void sync(RaceSim sim) {
     final h = sim.human;
     phase.value = sim.phase;
-    countdown.value = sim.phase == RacePhase.countdown ? sim.countdown.ceil() : 0;
+    countdown.value = sim.phase == RacePhase.countdown
+        ? sim.countdown.ceil()
+        : 0;
     // Freeze the clock at the player's finish (the sim keeps running for rivals).
     final shown = sim.human?.finishTime ?? sim.time;
     raceTime.value = (shown * 10).floorToDouble() / 10;
@@ -124,18 +138,22 @@ class DescentHudModel {
     place.value = h.place;
     boostMeter.value = (h.boostMeter * 20).floorToDouble() / 20;
     boosting.value = h.boosting;
-    item.value = h.weapon;
+    item.value = h.item;
     special.value = (h.special * 20).floorToDouble() / 20;
+    hull.value = (h.hull / h.maxHull * 50).ceilToDouble() / 50;
+    breached.value = h.breached;
     specialActive.value = h.specialActive;
     modeLine.value = switch (sim.mode) {
       RaceMode.echoTrail => 'ORBS ${h.orbs}',
-      RaceMode.targetRange => 'SCORE ${h.score} · ${(sim.timeLimit - sim.time).clamp(0, 99).ceil()}s',
-      RaceMode.elimination => sim.phase == RacePhase.racing
-          ? 'COLLAPSE IN ${sim.nextCollapseIn.ceil()}'
-          : '',
+      RaceMode.targetRange =>
+        'SCORE ${h.score} · ${(sim.timeLimit - sim.time).clamp(0, 99).ceil()}s',
+      RaceMode.elimination =>
+        sim.phase == RacePhase.racing
+            ? 'COLLAPSE IN ${sim.nextCollapseIn.ceil()}'
+            : '',
       _ => '',
     };
-    depthMetres.value = (6200 + h.y * 0.2).round();
+    depthMetres.value = (DescentTuning.metresStart + h.y * DescentTuning.metresPerPx).round();
   }
 
   void dispose() {

@@ -3,12 +3,15 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'dart:ui';
 
+import 'package:hadal/features/descent/render/ship_model.dart' show TrackProjector;
+
 /// Fixed-pool additive particles drawn in ONE `drawRawAtlas` call,
 /// plus expanding shockwave rings. No allocation after construction.
 class FxSystem {
   FxSystem(this.glow, {this.capacity = 520})
     : _x = Float32List(capacity),
       _y = Float32List(capacity),
+      _h = Float32List(capacity),
       _vx = Float32List(capacity),
       _vy = Float32List(capacity),
       _life = Float32List(capacity),
@@ -32,7 +35,7 @@ class FxSystem {
 
   final ui.Image glow;
   final int capacity;
-  final Float32List _x, _y, _vx, _vy, _life, _max, _size, _drag;
+  final Float32List _x, _y, _h, _vx, _vy, _life, _max, _size, _drag;
   final Int32List _color;
   final Float32List _transforms;
   final Float32List _rects;
@@ -45,9 +48,13 @@ class FxSystem {
     ..blendMode = BlendMode.plus
     ..filterQuality = FilterQuality.low;
 
+  /// Altitude new particles / rings spawn at (set by the caller per event).
+  double emitH = 60;
+
   // Rings
   static const int _ringCap = 24;
   final Float32List _rx = Float32List(_ringCap);
+  final Float32List _rh = Float32List(_ringCap);
   final Float32List _ry = Float32List(_ringCap);
   final Float32List _rr = Float32List(_ringCap);
   final Float32List _rlife = Float32List(_ringCap);
@@ -79,6 +86,7 @@ class FxSystem {
       final a = angle + (_rand.nextDouble() - 0.5) * spread;
       final s = speed * (0.35 + _rand.nextDouble() * 0.65);
       _x[i] = x;
+      _h[i] = emitH;
       _y[i] = y;
       _vx[i] = math.cos(a) * s + vx;
       _vy[i] = math.sin(a) * s + vy;
@@ -90,10 +98,17 @@ class FxSystem {
     }
   }
 
-  void ring(double x, double y, Color color, {double grow = 260, double life = 0.45}) {
+  void ring(
+    double x,
+    double y,
+    Color color, {
+    double grow = 260,
+    double life = 0.45,
+  }) {
     final i = _rcursor;
     _rcursor = (_rcursor + 1) % _ringCap;
     _rx[i] = x;
+    _rh[i] = emitH;
     _ry[i] = y;
     _rr[i] = 4;
     _rgrow[i] = grow;
@@ -169,4 +184,57 @@ class FxSystem {
       canvas.drawCircle(Offset(_rx[i], _ry[i]), _rr[i], _ringPaint);
     }
   }
+
+  /// Perspective render for the 3D chase camera (particles float at h = 18).
+  void renderProjected(Canvas canvas, TrackProjector cam) {
+    var n = 0;
+    for (var i = 0; i < capacity; i++) {
+      final life = _life[i];
+      if (life <= 0) continue;
+      if (!cam.project(_x[i], _y[i], _h[i])) continue;
+      final ps = cam.ps;
+      final sx = cam.px;
+      final sy = cam.py;
+      final t = life / _max[i];
+      final scale = _size[i] * ps * 1.3 * (0.4 + 0.6 * t) / _glowHalf;
+      if (scale < 0.02) continue;
+      final o = n * 4;
+      _transforms[o] = scale;
+      _transforms[o + 1] = 0;
+      _transforms[o + 2] = sx - _glowHalf * scale;
+      _transforms[o + 3] = sy - _glowHalf * scale;
+      final c = _color[i];
+      final a = ((c >>> 24) * t).round().clamp(0, 255);
+      _colors[n] = (a << 24) | (c & 0x00FFFFFF);
+      n++;
+    }
+    if (n > 0) {
+      canvas.drawRawAtlas(
+        glow,
+        Float32List.sublistView(_transforms, 0, n * 4),
+        Float32List.sublistView(_rects, 0, n * 4),
+        Int32List.sublistView(_colors, 0, n),
+        BlendMode.modulate,
+        null,
+        _paint,
+      );
+    }
+    for (var i = 0; i < _ringCap; i++) {
+      final life = _rlife[i];
+      if (life <= 0) continue;
+      if (!cam.project(_rx[i], _ry[i], _rh[i])) continue;
+      final ps = cam.ps;
+      final t = life / _rmax[i];
+      final c = _rcolor[i];
+      _ringPaint
+        ..strokeWidth = (1 + 6 * t) * ps.clamp(0.3, 3.0)
+        ..color = Color((((c >>> 24) * t).round() << 24) | (c & 0x00FFFFFF));
+      final r = _rr[i] * ps;
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset(cam.px, cam.py), width: r * 2, height: r * 1.3),
+        _ringPaint,
+      );
+    }
+  }
+
 }

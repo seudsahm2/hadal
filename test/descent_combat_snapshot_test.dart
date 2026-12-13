@@ -13,11 +13,12 @@ import 'package:hadal/features/descent/sim/trench_track.dart';
 /// Output: build/descent_snapshots/combat_*.png
 void main() {
   test('combat & ecosystem snapshots', () async {
-    final size = Vector2(390 * 2, 844 * 2);
+    final size = Vector2(1336, 616);
     final pending = <String>{
-      'lance', 'nova', 'volley', 'fusion', 'cutter', 'eel', 'stingray', 'current', 'spores', 'urchin',
+      'trident', 'nova', 'volley', 'anchor', 'aegis', 'eel', 'stingray', 'current', 'spores', 'urchin',
+      'pickup', 'swarm', 'warp', 'scramble', 'hook',
     };
-    for (var seed = 1; seed <= 6 && pending.isNotEmpty; seed++) {
+    for (var seed = 1; seed <= 10 && pending.isNotEmpty; seed++) {
       final game = DescentGame(
         config: RaceConfig(
           seed: seed * 7777,
@@ -39,11 +40,16 @@ void main() {
         sim.bots[h.index].think(sim);
         game.update(1 / 60);
         final hits = <String>{};
-        if (sim.beams.any((b) => b.active && b.type == WeaponType.abyssalRailLance && b.fired && vis(b.y0))) hits.add('lance');
-        if (sim.beams.any((b) => b.active && b.type == WeaponType.cryoWakeCutter && vis(b.y0))) hits.add('cutter');
+        if (sim.shots.any((s) => s.active && s.type == WeaponType.tridentBolt && vis(s.y))) hits.add('trident');
+        if (sim.anchors.any((t) => t.active && vis(t.y))) hits.add('anchor');
         if (sim.pulses.any((p) => p.active && p.age > 0.15 && vis(p.y))) hits.add('nova');
         if (sim.shots.where((s) => s.active && vis(s.y)).length >= 3) hits.add('volley');
-        if (sim.shots.any((s) => s.active && s.type == WeaponType.depthChargeFusion && vis(s.y))) hits.add('fusion');
+        if (sim.racers.any((r) => r.shielded && vis(r.y))) hits.add('aegis');
+        if (sim.track.caches.any((c) => c.cooldown <= 0 && vis(c.y) && (c.y - h.y) > 150)) hits.add('pickup');
+        if (sim.shots.any((s) => s.active && s.type == WeaponType.bioluminescentSwarm && vis(s.y))) hits.add('swarm');
+        if (sim.racers.any((r) => r.surgeTimer > 0.5 && r.surgeMul > 1.4 && vis(r.y))) hits.add('warp');
+        if (sim.racers.any((r) => r.disruptTimer > 0.5 && vis(r.y))) hits.add('scramble');
+        if (sim.tethers.any((t) => t.active && t.net) || sim.shots.any((s) => s.active && s.net && vis(s.y))) hits.add('hook');
         if (sim.track.patrols.any((p) => p.kind == PatrolKind.eel && vis(p.y) && (p.y - h.y) > 60)) hits.add('eel');
         if (sim.track.patrols.any((p) => p.kind == PatrolKind.stingray && vis(p.y) && (p.y - h.y) > 60)) hits.add('stingray');
         if (sim.track.currents.any((c) => h.y > c.y0 - 200 && h.y < c.y1 - 300)) hits.add('current');
@@ -62,5 +68,5 @@ void main() {
     }
     // ignore: avoid_print
     print('not captured: $pending');
-  });
+  }, timeout: const Timeout(Duration(minutes: 3)));
 }

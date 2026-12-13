@@ -21,7 +21,7 @@ Future<void> _snap(DescentGame game, String name, Vector2 size) async {
 
 void main() {
   test('render race snapshots', () async {
-    final size = Vector2(390 * 2, 844 * 2);
+    final size = Vector2(1336, 616);
     final game = DescentGame(
       config: const RaceConfig(
         seed: 90210,
@@ -45,17 +45,32 @@ void main() {
       }
     }
 
+    Future<void> runTo(double y, String name) async {
+      for (var i = 0; i < 60 * 90 && game.sim.human!.y < y; i++) {
+        tick(1);
+      }
+      await _snap(game, name, size);
+    }
+
     tick(60);
     await _snap(game, '00_countdown', size);
-    tick(60 * 6);
-    await _snap(game, '01_twilight', size);
-    tick(60 * 14);
-    await _snap(game, '02_race', size);
-    tick(60 * 12);
-    await _snap(game, '03_midnight', size);
-    tick(60 * 14);
-    await _snap(game, '04_abyss', size);
-    tick(60 * 7);
-    await _snap(game, '05_lantern', size);
-  });
+    tick(130);
+    await _snap(game, '01_launch', size);
+    await runTo(1700, '02_canyon_arches');
+    {
+      // A rock arch on the first water road, seen on approach.
+      final t = game.sim.track;
+      final arch = t.rings.firstWhere((r) => r.y > 4500, orElse: () => t.rings.first);
+      await runTo(arch.y - 520, '03a_rock_arch');
+    }
+    await runTo(5200, '03_sunlit_road');
+    await runTo(9600, '04_sea_chasm');
+    await runTo(14000, '05_kelp_road');
+    await runTo(17600, '06_moss_stacks');
+    await runTo(25700, '07_mining_field');
+    await runTo(33200, '08_sunken_city');
+    await runTo(game.sim.track.finishY - 900, '09_lantern');
+    tick(60 * 3);
+    await _snap(game, '10_after_finish', size);
+  }, timeout: const Timeout(Duration(minutes: 3)));
 }
