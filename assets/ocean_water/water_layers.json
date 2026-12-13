@@ -1,0 +1,155 @@
+{
+ "tile_m": {
+  "length_z": 160.0,
+  "width_x": 96.0,
+  "height_y": 54.0,
+  "floor_y": -4.0,
+  "surface_y": 44.0
+ },
+ "layers": [
+  {
+   "name": "snell",
+   "texture": "tex_0.png",
+   "emissive": [
+    0.78,
+    0.96,
+    1.0
+   ],
+   "alpha": 0.9,
+   "vertices": 270,
+   "triangles": 495,
+   "pos": [
+    0,
+    3240
+   ],
+   "uv": [
+    3240,
+    2160
+   ],
+   "idx": [
+    5400,
+    2970
+   ]
+  },
+  {
+   "name": "caustics",
+   "texture": "tex_1.png",
+   "emissive": [
+    0.6,
+    0.96,
+    1.0
+   ],
+   "alpha": 0.62,
+   "vertices": 418,
+   "triangles": 773,
+   "pos": [
+    8372,
+    5016
+   ],
+   "uv": [
+    13388,
+    3344
+   ],
+   "idx": [
+    16732,
+    4638
+   ]
+  },
+  {
+   "name": "godrays",
+   "texture": "tex_2.png",
+   "emissive": [
+    0.46,
+    0.92,
+    1.0
+   ],
+   "alpha": 0.36,
+   "vertices": 651,
+   "triangles": 1061,
+   "pos": [
+    21372,
+    7812
+   ],
+   "uv": [
+    29184,
+    5208
+   ],
+   "idx": [
+    34392,
+    6366
+   ]
+  },
+  {
+   "name": "snow_near",
+   "texture": "tex_3.png",
+   "emissive": [
+    0.38,
+    0.82,
+    0.92
+   ],
+   "alpha": 0.56,
+   "vertices": 360,
+   "triangles": 180,
+   "pos": [
+    40760,
+    4320
+   ],
+   "uv": [
+    45080,
+    2880
+   ],
+   "idx": [
+    47960,
+    1080
+   ]
+  },
+  {
+   "name": "snow_mid",
+   "texture": "tex_3.png",
+   "emissive": [
+    0.38,
+    0.82,
+    0.92
+   ],
+   "alpha": 0.56,
+   "vertices": 320,
+   "triangles": 160,
+   "pos": [
+    49040,
+    3840
+   ],
+   "uv": [
+    52880,
+    2560
+   ],
+   "idx": [
+    55440,
+    960
+   ]
+  },
+  {
+   "name": "bubbles",
+   "texture": "tex_3.png",
+   "emissive": [
+    0.36,
+    0.78,
+    0.92
+   ],
+   "alpha": 0.82,
+   "vertices": 240,
+   "triangles": 120,
+   "pos": [
+    56400,
+    2880
+   ],
+   "uv": [
+    59280,
+    1920
+   ],
+   "idx": [
+    61200,
+    720
+   ]
+  }
+ ]
+}
