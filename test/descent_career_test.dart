@@ -14,12 +14,11 @@ void main() {
     for (final series in Career.series) {
       for (final e in series.events) {
         final p = DescentProgress(
-          shipClass: {ShipId.kestrel: e.classIndex},
-          shipLevels: const {ShipId.kestrel: [3, 3, 3, 3]},
+          shipClass: {ShipId.rov7: e.classIndex},
+          shipLevels: const {ShipId.rov7: [3, 3, 3, 3]},
         );
         final cfg = RaceFactory.career(e, p);
-        final sim = RaceSim(seed: cfg.seed, setups: cfg.setups, mode: cfg.mode, timeLimit: cfg.timeLimit)
-          ..allowedWeapons = cfg.allowedWeapons;
+        final sim = RaceSim(seed: cfg.seed, setups: cfg.setups, mode: cfg.mode, timeLimit: cfg.timeLimit);
         final h = sim.human!;
         for (var i = 0; i < 60 * 120 && sim.phase != RacePhase.finished; i++) {
           sim.bots[h.index].think(sim);

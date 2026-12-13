@@ -1,3 +1,4 @@
+import 'package:hadal/features/descent/sim/ocean_course.dart';
 import 'package:hadal/features/descent/sim/race_entities.dart';
 import 'package:hadal/features/descent/sim/ship_spec.dart';
 
@@ -33,27 +34,63 @@ class CareerEvent {
   final ShipId? bossShip;
   final double timeLimit;
 
+  /// Ocean world of this event: each series alternates between two oceans,
+  /// bright shallows first, the deep last; all 8 appear over the career.
+  OceanId get ocean {
+    const pairs = [
+      [OceanId.sunlitShelf, OceanId.spireColonnade],
+      [OceanId.frostShelf, OceanId.toxicTanglewood],
+      [OceanId.leviathanGraveyard, OceanId.volcanicHelix],
+      [OceanId.midnightVoid, OceanId.toxicTanglewood],
+      [OceanId.magmaRift, OceanId.midnightVoid],
+    ];
+    return pairs[(series - 1).clamp(0, pairs.length - 1)][index % 2];
+  }
+
   bool get isBoss => mode == RaceMode.duel;
 
   /// Human-readable goals for the briefing card.
   List<String> goalLabels() => switch (mode) {
     RaceMode.race => const ['Finish 3rd', 'Finish 2nd', 'Win the race'],
     RaceMode.duel => const ['—', '—', 'Beat the boss'],
-    RaceMode.elimination => const ['Survive to the final 3', 'Survive to the final 2', 'Be the last pod left'],
+    RaceMode.elimination => const [
+      'Survive to the final 3',
+      'Survive to the final 2',
+      'Be the last pod left',
+    ],
     RaceMode.echoTrail => [for (final g in goals) 'Collect ${g.round()} orbs'],
     RaceMode.targetRange => [for (final g in goals) 'Score ${g.round()}'],
-    RaceMode.timeTrial => [for (final g in goals) 'Finish under ${g.toStringAsFixed(1)} s'],
+    RaceMode.timeTrial => [
+      for (final g in goals) 'Finish under ${g.toStringAsFixed(1)} s',
+    ],
   };
 
-  int starsFor({required int place, required int racers, required int orbs, required int score, required double time, required bool eliminated}) {
+  int starsFor({
+    required int place,
+    required int racers,
+    required int orbs,
+    required int score,
+    required double time,
+    required bool eliminated,
+  }) {
     switch (mode) {
       case RaceMode.race:
-        return place == 1 ? 3 : place == 2 ? 2 : place == 3 ? 1 : 0;
+        return place == 1
+            ? 3
+            : place == 2
+            ? 2
+            : place == 3
+            ? 1
+            : 0;
       case RaceMode.duel:
         return place == 1 ? 3 : 0;
       case RaceMode.elimination:
         if (eliminated) return place <= 3 ? (4 - place).clamp(0, 2) : 0;
-        return place == 1 ? 3 : place == 2 ? 2 : 1;
+        return place == 1
+            ? 3
+            : place == 2
+            ? 2
+            : 1;
       case RaceMode.echoTrail:
         return goals.where((g) => orbs >= g).length;
       case RaceMode.targetRange:
@@ -103,23 +140,100 @@ abstract final class Career {
   ];
 
   static const _names = <List<String>>[
-    ['First Light', 'Follow the Echo', 'Shelf Sprint', 'Buoy Shoot', 'The Squeeze', 'Kelp Run', 'Clock Dive', 'BOSS: Commander Hale'],
-    ['Midnight Drop', 'Ghost Trail', 'Whale Road', 'Drone Swarm', 'Collapse', 'Ink & Iron', 'Against Time', 'BOSS: The Pale Echo'],
-    ['Abyss Gate', 'Lantern Bait', 'Squid Alley', 'Mine Field', 'Crushing Deep', 'Rib Cage', 'Dead Reckoning', 'BOSS: Esme Row'],
-    ['Hadal Line', 'Signal Chase', 'Black Water', 'Sentinel Range', 'Last Breath', 'Pressure Front', 'Zero Hour', 'BOSS: Tidewarden Prime'],
-    ['Cup Qualifier', 'The Lure', 'Meridian Run', 'Final Range', 'Implosion', 'Heart of Dark', 'The Long Fall', 'BOSS: Commodore Soll'],
+    [
+      'First Light',
+      'Follow the Echo',
+      'Shelf Sprint',
+      'Buoy Shoot',
+      'The Squeeze',
+      'Kelp Run',
+      'Clock Dive',
+      'BOSS: Commander Hale',
+    ],
+    [
+      'Midnight Drop',
+      'Ghost Trail',
+      'Whale Road',
+      'Drone Swarm',
+      'Collapse',
+      'Ink & Iron',
+      'Against Time',
+      'BOSS: The Pale Echo',
+    ],
+    [
+      'Abyss Gate',
+      'Lantern Bait',
+      'Squid Alley',
+      'Mine Field',
+      'Crushing Deep',
+      'Rib Cage',
+      'Dead Reckoning',
+      'BOSS: Esme Row',
+    ],
+    [
+      'Hadal Line',
+      'Signal Chase',
+      'Black Water',
+      'Sentinel Range',
+      'Last Breath',
+      'Pressure Front',
+      'Zero Hour',
+      'BOSS: Tidewarden Prime',
+    ],
+    [
+      'Cup Qualifier',
+      'The Lure',
+      'Meridian Run',
+      'Final Range',
+      'Implosion',
+      'Heart of Dark',
+      'The Long Fall',
+      'BOSS: Commodore Soll',
+    ],
   ];
 
-  static const _bossShips = [ShipId.mako, ShipId.wraith, ShipId.lanternfish, ShipId.specter, ShipId.lanternfish];
-  static const _bossNames = ['COMMANDER HALE', 'THE PALE ECHO', 'ESME ROW', 'TIDEWARDEN PRIME', 'COMMODORE SOLL'];
+  static const _bossShips = [
+    ShipId.mako,
+    ShipId.dart,
+    ShipId.manta,
+    ShipId.viper,
+    ShipId.leviathan,
+  ];
+  static const _bossNames = [
+    'COMMANDER HALE',
+    'THE PALE ECHO',
+    'ESME ROW',
+    'TIDEWARDEN PRIME',
+    'COMMODORE SOLL',
+  ];
 
   static List<int> _tiers(int s, int i) {
     const ramps = [
-      [[1, 1, 2], [1, 2, 2], [2, 2, 2]],
-      [[1, 2, 2], [2, 2, 2], [2, 2, 3]],
-      [[2, 2, 2], [2, 2, 3], [2, 3, 3]],
-      [[2, 2, 3], [2, 3, 3], [3, 3, 3]],
-      [[2, 3, 3], [3, 3, 3], [3, 3, 3]],
+      [
+        [1, 1, 1],
+        [1, 1, 2],
+        [1, 2, 2],
+      ],
+      [
+        [1, 1, 2],
+        [1, 2, 2],
+        [2, 2, 3],
+      ],
+      [
+        [2, 2, 2],
+        [2, 2, 3],
+        [2, 3, 3],
+      ],
+      [
+        [2, 2, 3],
+        [2, 3, 3],
+        [3, 3, 3],
+      ],
+      [
+        [2, 3, 3],
+        [3, 3, 3],
+        [3, 3, 3],
+      ],
     ];
     return ramps[s][i < 3 ? 0 : (i < 6 ? 1 : 2)];
   }
@@ -130,10 +244,14 @@ abstract final class Career {
     final events = List.generate(8, (i) {
       final mode = _layout[i];
       final goals = switch (mode) {
-        RaceMode.echoTrail => [12.0 + s, 19.0 + s, 26.0 + s],
-        RaceMode.targetRange => [500.0 + s * 60, 900.0 + s * 60, 1300.0 + s * 60],
+        RaceMode.echoTrail => [8.0 + s, 13.0 + s, 18.0 + s],
+        RaceMode.targetRange => [
+          150.0 + s * 30,
+          400.0 + s * 30,
+          650.0 + s * 30,
+        ],
         RaceMode.timeTrial => () {
-          final base = 55.5 - cls * 1.6 - (s == 4 ? 0.8 : 0);
+          final base = 39.0 - cls * 0.6 - (s == 4 ? 0.4 : 0);
           return [base + 6, base + 3, base];
         }(),
         _ => [1.0, 2.0, 3.0],
@@ -159,7 +277,13 @@ abstract final class Career {
     });
     return CareerSeries(
       number: s + 1,
-      name: const ['TWILIGHT RUN', 'MIDNIGHT GAUNTLET', 'ABYSS CIRCUIT', 'HADAL TRIALS', 'THE LANTERN CUP'][s],
+      name: const [
+        'TWILIGHT RUN',
+        'MIDNIGHT GAUNTLET',
+        'ABYSS CIRCUIT',
+        'HADAL TRIALS',
+        'THE LANTERN CUP',
+      ][s],
       tagline: const [
         'Learn the trench. Earn your first hull.',
         'The Echoes get faster. So do you.',
@@ -177,7 +301,13 @@ abstract final class Career {
         'assets/images/bg_giant_oarfish.png',
       ][s],
       events: events,
-      bossReward: const ['MAKO hull', 'WRAITH hull', 'LANTERNFISH hull', '100 Pearls', '200 Pearls'][s],
+      bossReward: const [
+        'CRIMSON MAKO hull',
+        'CAVITATION DART hull',
+        'MANTA SOVEREIGN hull',
+        'ABYSSAL VIPER hull',
+        'TRENCH LEVIATHAN hull',
+      ][s],
     );
   });
 
@@ -202,7 +332,14 @@ abstract final class Career {
 
 /// Achievement ladder (stat → target → Pearl reward).
 class Achievement {
-  const Achievement(this.id, this.title, this.text, this.stat, this.target, this.pearls);
+  const Achievement(
+    this.id,
+    this.title,
+    this.text,
+    this.stat,
+    this.target,
+    this.pearls,
+  );
   final String id;
   final String title;
   final String text;
@@ -211,23 +348,121 @@ class Achievement {
   final int pearls;
 
   static const List<Achievement> all = [
-    Achievement('first_dive', 'First Dive', 'Finish your first race', 'races', 1, 5),
+    Achievement(
+      'first_dive',
+      'First Dive',
+      'Finish your first race',
+      'races',
+      1,
+      5,
+    ),
     Achievement('races_25', 'Regular', 'Finish 25 races', 'races', 25, 10),
-    Achievement('races_100', 'Trench Veteran', 'Finish 100 races', 'races', 100, 25),
+    Achievement(
+      'races_100',
+      'Trench Veteran',
+      'Finish 100 races',
+      'races',
+      100,
+      25,
+    ),
     Achievement('wins_10', 'Lantern Touched', 'Win 10 races', 'wins', 10, 10),
     Achievement('wins_50', 'Return Collector', 'Win 50 races', 'wins', 50, 25),
-    Achievement('hits_50', 'Sharpshooter', 'Land 50 weapon hits', 'hits', 50, 10),
-    Achievement('hits_250', 'Menace of the Deep', 'Land 250 weapon hits', 'hits', 250, 25),
-    Achievement('grazes_200', 'Crystal Skimmer', 'Graze 200 Lumen crystals', 'grazes', 200, 10),
-    Achievement('grazes_1000', 'Lumen Addict', 'Graze 1,000 Lumen crystals', 'grazes', 1000, 25),
-    Achievement('depth_100', 'Metric Century', 'Dive 100 km in total', 'metres', 100000, 10),
-    Achievement('depth_1000', 'Mariana Million', 'Dive 1,000 km in total', 'metres', 1000000, 30),
-    Achievement('specials_25', 'Signature Move', 'Use your pilot special 25 times', 'specials', 25, 10),
-    Achievement('eels_20', 'Live Wire', 'Graze 20 eels or stingrays', 'creatureGrazes', 20, 10),
-    Achievement('stars_30', 'Rising Star', 'Earn 30 career stars', 'stars', 30, 15),
-    Achievement('stars_90', 'Constellation', 'Earn 90 career stars', 'stars', 90, 40),
-    Achievement('upgrades_20', 'Shipwright', 'Buy 20 ship upgrades', 'upgrades', 20, 10),
+    Achievement(
+      'hits_50',
+      'Sharpshooter',
+      'Land 50 weapon hits',
+      'hits',
+      50,
+      10,
+    ),
+    Achievement(
+      'hits_250',
+      'Menace of the Deep',
+      'Land 250 weapon hits',
+      'hits',
+      250,
+      25,
+    ),
+    Achievement(
+      'grazes_200',
+      'Crystal Skimmer',
+      'Graze 200 Lumen crystals',
+      'grazes',
+      200,
+      10,
+    ),
+    Achievement(
+      'grazes_1000',
+      'Lumen Addict',
+      'Graze 1,000 Lumen crystals',
+      'grazes',
+      1000,
+      25,
+    ),
+    Achievement(
+      'depth_100',
+      'Metric Century',
+      'Dive 100 km in total',
+      'metres',
+      100000,
+      10,
+    ),
+    Achievement(
+      'depth_1000',
+      'Mariana Million',
+      'Dive 1,000 km in total',
+      'metres',
+      1000000,
+      30,
+    ),
+    Achievement(
+      'specials_25',
+      'Signature Move',
+      'Use your pilot special 25 times',
+      'specials',
+      25,
+      10,
+    ),
+    Achievement(
+      'eels_20',
+      'Live Wire',
+      'Graze 20 eels or stingrays',
+      'creatureGrazes',
+      20,
+      10,
+    ),
+    Achievement(
+      'stars_30',
+      'Rising Star',
+      'Earn 30 career stars',
+      'stars',
+      30,
+      15,
+    ),
+    Achievement(
+      'stars_90',
+      'Constellation',
+      'Earn 90 career stars',
+      'stars',
+      90,
+      40,
+    ),
+    Achievement(
+      'upgrades_20',
+      'Shipwright',
+      'Buy 20 ship upgrades',
+      'upgrades',
+      20,
+      10,
+    ),
     Achievement('ships_4', 'Fleet Admiral', 'Own 4 ships', 'ships', 4, 15),
-    Achievement('drones_100', 'Range Master', 'Destroy 100 drone-mines', 'drones', 100, 10),
+    Achievement(
+      'drones_100',
+      'Range Master',
+      'Destroy 100 drone-mines',
+      'drones',
+      100,
+      10,
+    ),
   ];
 }
