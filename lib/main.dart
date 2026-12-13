@@ -25,9 +25,10 @@ Future<void> main() async {
   ConsentManager.instance.gatherConsentAndInitAds();
   RevenueCatService.instance.initialize();
 
-  // Lock vertical 9:16 portrait orientation for split-screen trench descent.
+  // Landscape racer (chase camera), like the console-style kart games.
   await SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp,
+    DeviceOrientation.landscapeLeft,
+    DeviceOrientation.landscapeRight,
   ]);
 
   await SystemChrome.setEnabledSystemUIMode(

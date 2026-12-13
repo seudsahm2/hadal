@@ -26,7 +26,7 @@ class HadalStoreProduct {
       id: GameConstants.iapNoAdsLicense,
       title: 'AD-FREE RELAY LICENSE',
       subtitle: 'Removes all interstitials + unlocks Abyssal Gold Hull',
-      priceLabel: r'$3.99',
+      priceLabel: r'$4.99',
       isNonConsumable: true,
     ),
     HadalStoreProduct(
