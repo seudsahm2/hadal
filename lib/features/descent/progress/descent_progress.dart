@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hadal/core/dev/dev_mode.dart';
 import 'package:hadal/core/storage/hadal_storage_service.dart';
 import 'package:hadal/features/descent/career/career_data.dart';
 import 'package:hadal/features/descent/render/descent_hud_model.dart';
@@ -39,23 +40,33 @@ class DepthRank {
   }
 }
 
-/// Arsenal unlock prices for weapons that don't start unlocked.
-abstract final class Arsenal {
-  static const Set<WeaponType> starters = {
-    WeaponType.cavitationTorpedo,
-    WeaponType.hydroShockNova,
-    WeaponType.trenchBouncerFlak,
-    WeaponType.bioluminescentSwarm,
+/// v3 power-ups are pickup-only (Balance doc §3), so the v2 Arsenal shop is
+/// gone. Weapons players bought there are refunded once, at the price paid.
+abstract final class LegacyArsenal {
+  /// Saved v2 weapon name → (paid in pearls?, price).
+  static const Map<String, (bool, int)> prices = {
+    'depthChargeFusion': (false, 600),
+    'vortexTowHarpoon': (false, 900),
+    'cryoWakeCutter': (false, 1400),
+    'abyssalRailLance': (true, 40),
   };
 
-  /// (currency is pearls?, price)
-  static (bool, int) price(WeaponType w) => switch (w) {
-    WeaponType.depthChargeFusion => (false, 600),
-    WeaponType.vortexTowHarpoon => (false, 900),
-    WeaponType.cryoWakeCutter => (false, 1400),
-    WeaponType.abyssalRailLance => (true, 40),
-    _ => (false, 0),
-  };
+  /// (lumen, pearls) owed for a saved v2 `weapons` list.
+  static (int, int) refund(Object? saved) {
+    var lumen = 0, pearls = 0;
+    if (saved is List) {
+      for (final n in saved) {
+        final p = prices[n];
+        if (p == null) continue;
+        if (p.$1) {
+          pearls += p.$2;
+        } else {
+          lumen += p.$2;
+        }
+      }
+    }
+    return (lumen, pearls);
+  }
 }
 
 class DescentProgress {
@@ -67,23 +78,23 @@ class DescentProgress {
     this.wins = 0,
     this.fragments = 0,
     this.pilot = PilotId.nami,
-    this.ship = ShipId.kestrel,
+    this.ship = ShipId.rov7,
     this.chaptersSeen = 0,
     this.dailyKey = 0,
     this.dailyAttempts = 0,
     this.dailyBest,
     this.introSeen = false,
-    this.ownedShips = const {ShipId.kestrel, ShipId.bastion},
+    Set<ShipId> ownedShips = const {ShipId.rov7, ShipId.barracuda},
     this.shipClass = const {},
     this.shipLevels = const {},
-    this.ownedPilots = const {PilotId.nami, PilotId.ozias},
-    this.weapons = Arsenal.starters,
+    Set<PilotId> ownedPilots = const {PilotId.nami, PilotId.ozias},
     this.stars = const {},
     this.stats = const {},
     this.claimed = const {},
     this.giftStreak = 0,
     this.giftKey = 0,
-  });
+  })  : _ownedShips = ownedShips,
+        _ownedPilots = ownedPilots;
 
   final int rank;
   final int lumen;
@@ -98,11 +109,16 @@ class DescentProgress {
   final int dailyAttempts;
   final double? dailyBest;
   final bool introSeen;
-  final Set<ShipId> ownedShips;
+  // Saved ownership; the getters add everything while DEV unlock-all is on
+  // (never written back, so switching it off restores the real garage).
+  final Set<ShipId> _ownedShips;
+  Set<ShipId> get ownedShips =>
+      DevMode.instance.unlockAll ? {for (final s in ShipSpec.all) s.id} : _ownedShips;
   final Map<ShipId, int> shipClass;
   final Map<ShipId, List<int>> shipLevels;
-  final Set<PilotId> ownedPilots;
-  final Set<WeaponType> weapons;
+  final Set<PilotId> _ownedPilots;
+  Set<PilotId> get ownedPilots =>
+      DevMode.instance.unlockAll ? {for (final p in PilotSpec.all) p.id} : _ownedPilots;
   final Map<String, int> stars;
   final Map<String, int> stats;
   final Set<String> claimed;
@@ -111,20 +127,35 @@ class DescentProgress {
 
   static const int freeDailyAttempts = 3;
 
-  int get chaptersUnlocked => DescentStory.chapters.where((c) => rank >= c.unlockRank).length;
+  int get chaptersUnlocked =>
+      DescentStory.chapters.where((c) => rank >= c.unlockRank).length;
   int get totalStars => stars.values.fold(0, (a, b) => a + b);
   bool isPilotUnlocked(PilotSpec p) => ownedPilots.contains(p.id);
   int classOf(ShipId id) => shipClass[id] ?? 0;
   List<int> levelsOf(ShipId id) => shipLevels[id] ?? const [0, 0, 0, 0];
-  ShipLoadout loadoutFor(ShipId id) => ShipLoadout.of(ShipSpec.of(id), classIndex: classOf(id), levels: levelsOf(id));
+  ShipLoadout loadoutFor(ShipId id) => ShipLoadout.of(
+    ShipSpec.of(id),
+    classIndex: classOf(id),
+    levels: levelsOf(id),
+  );
   ShipLoadout get loadout => loadoutFor(ship);
-  int stat(String key) => key == 'stars' ? totalStars : key == 'ships' ? ownedShips.length : (stats[key] ?? 0);
+  int stat(String key) => key == 'stars'
+      ? totalStars
+      : key == 'ships'
+      ? ownedShips.length
+      : (stats[key] ?? 0);
 
-  bool seriesUnlocked(CareerSeries s) => totalStars >= s.starsToUnlock;
-  bool eventUnlocked(CareerEvent e) => e.index == 0 || (stars[Career.series[e.series - 1].events[e.index - 1].id] ?? 0) > 0;
+  bool seriesUnlocked(CareerSeries s) => DevMode.instance.unlockAll || totalStars >= s.starsToUnlock;
+  bool eventUnlocked(CareerEvent e) =>
+      DevMode.instance.unlockAll ||
+      e.index == 0 ||
+      (stars[Career.series[e.series - 1].events[e.index - 1].id] ?? 0) > 0;
 
-  int get achievementsDone => Achievement.all.where((a) => stat(a.stat) >= a.target).length;
-  bool get hasUnclaimed => Achievement.all.any((a) => stat(a.stat) >= a.target && !claimed.contains(a.id));
+  int get achievementsDone =>
+      Achievement.all.where((a) => stat(a.stat) >= a.target).length;
+  bool get hasUnclaimed => Achievement.all.any(
+    (a) => stat(a.stat) >= a.target && !claimed.contains(a.id),
+  );
   bool giftAvailable(int today) => giftKey != today;
 
   /// Overall completion % (stars 60%, achievements 25%, fleet 15%).
@@ -153,7 +184,6 @@ class DescentProgress {
     Map<ShipId, int>? shipClass,
     Map<ShipId, List<int>>? shipLevels,
     Set<PilotId>? ownedPilots,
-    Set<WeaponType>? weapons,
     Map<String, int>? stars,
     Map<String, int>? stats,
     Set<String>? claimed,
@@ -173,11 +203,10 @@ class DescentProgress {
     dailyAttempts: dailyAttempts ?? this.dailyAttempts,
     dailyBest: clearDailyBest ? null : (dailyBest ?? this.dailyBest),
     introSeen: introSeen ?? this.introSeen,
-    ownedShips: ownedShips ?? this.ownedShips,
+    ownedShips: ownedShips ?? _ownedShips,
     shipClass: shipClass ?? this.shipClass,
     shipLevels: shipLevels ?? this.shipLevels,
-    ownedPilots: ownedPilots ?? this.ownedPilots,
-    weapons: weapons ?? this.weapons,
+    ownedPilots: ownedPilots ?? _ownedPilots,
     stars: stars ?? this.stars,
     stats: stats ?? this.stats,
     claimed: claimed ?? this.claimed,
@@ -199,11 +228,10 @@ class DescentProgress {
     'dailyAttempts': dailyAttempts,
     'dailyBest': dailyBest,
     'introSeen': introSeen,
-    'ownedShips': [for (final s in ownedShips) s.name],
+    'ownedShips': [for (final s in _ownedShips) s.name],
     'shipClass': {for (final e in shipClass.entries) e.key.name: e.value},
     'shipLevels': {for (final e in shipLevels.entries) e.key.name: e.value},
-    'ownedPilots': [for (final p in ownedPilots) p.name],
-    'weapons': [for (final w in weapons) w.name],
+    'ownedPilots': [for (final p in _ownedPilots) p.name],
     'stars': stars,
     'stats': stats,
     'claimed': claimed.toList(),
@@ -226,45 +254,60 @@ class DescentProgress {
       return out.isEmpty ? fallback : out;
     }
 
+    // v2 saves name the old hulls; map them onto their v3 successors.
+    String? ship(Object? n) => n is String ? (ShipSpec.legacyNames[n]?.name ?? n) : null;
+    final ownedShipsRaw = m['ownedShips'] is List ? [for (final n in m['ownedShips'] as List) ship(n)] : null;
+
+    // v2 Arsenal purchases come back as currency (the key is dropped on save,
+    // and build() saves straight away, so this pays out exactly once).
+    final refund = LegacyArsenal.refund(m['weapons']);
+
     const d = DescentProgress();
     final legacyPilot = byName(PilotId.values, m['pilot'], PilotId.nami);
     final pilots = setOf(PilotId.values, m['ownedPilots'], d.ownedPilots);
     return DescentProgress(
       rank: (m['rank'] as int?) ?? 0,
-      lumen: (m['lumen'] as int?) ?? d.lumen,
-      pearls: (m['pearls'] as int?) ?? d.pearls,
+      lumen: ((m['lumen'] as int?) ?? d.lumen) + refund.$1,
+      pearls: ((m['pearls'] as int?) ?? d.pearls) + refund.$2,
       races: (m['races'] as int?) ?? 0,
       wins: (m['wins'] as int?) ?? 0,
       fragments: (m['fragments'] as int?) ?? 0,
       pilot: pilots.contains(legacyPilot) ? legacyPilot : PilotId.nami,
-      ship: byName(ShipId.values, m['ship'], ShipId.kestrel),
+      ship: byName(ShipId.values, ship(m['ship']), ShipId.rov7),
       chaptersSeen: (m['chaptersSeen'] as int?) ?? 0,
       dailyKey: (m['dailyKey'] as int?) ?? 0,
       dailyAttempts: (m['dailyAttempts'] as int?) ?? 0,
       dailyBest: (m['dailyBest'] as num?)?.toDouble(),
       introSeen: (m['introSeen'] as bool?) ?? false,
-      ownedShips: setOf(ShipId.values, m['ownedShips'], d.ownedShips),
+      ownedShips: setOf(ShipId.values, ownedShipsRaw, d.ownedShips),
       shipClass: {
         if (m['shipClass'] is Map)
           for (final e in (m['shipClass'] as Map).entries)
-            byName(ShipId.values, e.key, ShipId.kestrel): (e.value as int?) ?? 0,
+            byName(ShipId.values, ship(e.key), ShipId.rov7):
+                (e.value as int?) ?? 0,
       },
       shipLevels: {
         if (m['shipLevels'] is Map)
           for (final e in (m['shipLevels'] as Map).entries)
-            byName(ShipId.values, e.key, ShipId.kestrel): [for (final v in (e.value as List)) (v as int?) ?? 0],
+            byName(ShipId.values, ship(e.key), ShipId.rov7): [
+              for (final v in (e.value as List)) (v as int?) ?? 0,
+            ],
       },
       ownedPilots: pilots,
-      weapons: setOf(WeaponType.values, m['weapons'], Arsenal.starters),
       stars: {
         if (m['stars'] is Map)
-          for (final e in (m['stars'] as Map).entries) '${e.key}': (e.value as int?) ?? 0,
+          for (final e in (m['stars'] as Map).entries)
+            '${e.key}': (e.value as int?) ?? 0,
       },
       stats: {
         if (m['stats'] is Map)
-          for (final e in (m['stats'] as Map).entries) '${e.key}': (e.value as int?) ?? 0,
+          for (final e in (m['stats'] as Map).entries)
+            '${e.key}': (e.value as int?) ?? 0,
       },
-      claimed: {if (m['claimed'] is List) for (final c in m['claimed'] as List) '$c'},
+      claimed: {
+        if (m['claimed'] is List)
+          for (final c in m['claimed'] as List) '$c',
+      },
       giftStreak: (m['giftStreak'] as int?) ?? 0,
       giftKey: (m['giftKey'] as int?) ?? 0,
     );
@@ -332,7 +375,13 @@ class DescentProgressController extends Notifier<DescentProgress> {
   @override
   DescentProgress build() {
     final raw = HadalStorageService.instance.readMap(_key);
-    final p = raw == null ? const DescentProgress() : DescentProgress.fromMap(raw);
+    final p = raw == null
+        ? const DescentProgress()
+        : DescentProgress.fromMap(raw);
+    if (raw != null && raw.containsKey('weapons')) {
+      // Persist the Arsenal refund immediately so it can't pay out twice.
+      HadalStorageService.instance.writeMap(_key, p.toMap());
+    }
     return _rollDaily(p);
   }
 
@@ -347,6 +396,29 @@ class DescentProgressController extends Notifier<DescentProgress> {
   void _set(DescentProgress p) {
     state = p;
     _save();
+  }
+
+  // ------------------------------------------------------- developer tools
+
+  /// DEV: every ship and pilot owned and fully upgraded, a deep Depth Rank
+  /// (story chapters, Quick Race oceans) and plenty of currency.
+  void devGrantEverything() {
+    if (!DevMode.instance.enabled) return;
+    _set(state.copyWith(
+      ownedShips: ShipSpec.all.map((s) => s.id).toSet(),
+      ownedPilots: PilotSpec.all.map((p) => p.id).toSet(),
+      shipClass: {for (final s in ShipSpec.all) s.id: ShipClass.maxClass},
+      shipLevels: {for (final s in ShipSpec.all) s.id: List.filled(4, ShipClass.maxLevel)},
+      rank: math.max(state.rank, 5000),
+      lumen: state.lumen + 99999,
+      pearls: state.pearls + 9999,
+    ));
+  }
+
+  /// DEV: back to a brand-new player (keeps the dev settings).
+  void devReset() {
+    if (!DevMode.instance.enabled) return;
+    _set(_rollDaily(const DescentProgress()));
   }
 
   // ---------------------------------------------------------------- basics
@@ -368,7 +440,9 @@ class DescentProgressController extends Notifier<DescentProgress> {
     _set(state.copyWith(chaptersSeen: number));
   }
 
-  void grantDailyAttempt() => _set(state.copyWith(dailyAttempts: (state.dailyAttempts - 1).clamp(0, 99)));
+  void grantDailyAttempt() => _set(
+    state.copyWith(dailyAttempts: (state.dailyAttempts - 1).clamp(0, 99)),
+  );
 
   void grantLumen(int n) => _set(state.copyWith(lumen: state.lumen + n));
 
@@ -378,7 +452,10 @@ class DescentProgressController extends Notifier<DescentProgress> {
 
   bool _spend({int lumen = 0, int pearls = 0}) {
     if (state.lumen < lumen || state.pearls < pearls) return false;
-    state = state.copyWith(lumen: state.lumen - lumen, pearls: state.pearls - pearls);
+    state = state.copyWith(
+      lumen: state.lumen - lumen,
+      pearls: state.pearls - pearls,
+    );
     return true;
   }
 
@@ -399,25 +476,33 @@ class DescentProgressController extends Notifier<DescentProgress> {
     final cost = ShipClass.upgradeCost(p.classOf(ship), lvl);
     if (!_spend(lumen: cost)) return false;
     levels[stat.index] = lvl + 1;
-    _set(state.copyWith(
-      shipLevels: {...state.shipLevels, ship: levels},
-      stats: _bump(state.stats, {'upgrades': 1}),
-    ));
+    _set(
+      state.copyWith(
+        shipLevels: {...state.shipLevels, ship: levels},
+        stats: _bump(state.stats, {'upgrades': 1}),
+      ),
+    );
     return true;
   }
 
   bool canReforge(ShipId ship) =>
-      state.classOf(ship) < ShipClass.maxClass && state.levelsOf(ship).every((l) => l >= ShipClass.maxLevel);
+      state.classOf(ship) < ShipClass.maxClass &&
+      state.levelsOf(ship).every((l) => l >= ShipClass.maxLevel);
 
   /// Reforges a fully-upgraded hull into the next pressure class.
   bool reforge(ShipId ship) {
     if (!canReforge(ship)) return false;
     final c = state.classOf(ship);
     if (!_spend(lumen: ShipClass.reforgeCost(c))) return false;
-    _set(state.copyWith(
-      shipClass: {...state.shipClass, ship: c + 1},
-      shipLevels: {...state.shipLevels, ship: [0, 0, 0, 0]},
-    ));
+    _set(
+      state.copyWith(
+        shipClass: {...state.shipClass, ship: c + 1},
+        shipLevels: {
+          ...state.shipLevels,
+          ship: [0, 0, 0, 0],
+        },
+      ),
+    );
     return true;
   }
 
@@ -430,23 +515,17 @@ class DescentProgressController extends Notifier<DescentProgress> {
       _ => false,
     };
     if (!ok) return false;
-    _set(state.copyWith(ownedShips: {...state.ownedShips, id}));
+    _set(state.copyWith(ownedShips: {...state._ownedShips, id}));
     return true;
   }
 
   bool buyPilot(PilotId id) {
     final p = PilotSpec.of(id);
-    if (state.ownedPilots.contains(id) || p.unlock != PilotUnlockKind.pearls) return false;
+    if (state.ownedPilots.contains(id) || p.unlock != PilotUnlockKind.pearls) {
+      return false;
+    }
     if (!_spend(pearls: p.unlockValue)) return false;
-    _set(state.copyWith(ownedPilots: {...state.ownedPilots, id}));
-    return true;
-  }
-
-  bool buyWeapon(WeaponType w) {
-    if (state.weapons.contains(w)) return false;
-    final (pearls, price) = Arsenal.price(w);
-    if (!(pearls ? _spend(pearls: price) : _spend(lumen: price))) return false;
-    _set(state.copyWith(weapons: {...state.weapons, w}));
+    _set(state.copyWith(ownedPilots: {...state._ownedPilots, id}));
     return true;
   }
 
@@ -455,22 +534,33 @@ class DescentProgressController extends Notifier<DescentProgress> {
   int claimAchievement(String id) {
     final a = Achievement.all.firstWhere((x) => x.id == id);
     if (state.claimed.contains(id) || state.stat(a.stat) < a.target) return 0;
-    _set(state.copyWith(claimed: {...state.claimed, id}, pearls: state.pearls + a.pearls));
+    _set(
+      state.copyWith(
+        claimed: {...state.claimed, id},
+        pearls: state.pearls + a.pearls,
+      ),
+    );
     return a.pearls;
   }
 
   GiftReward? claimGift() {
     final today = todayKey();
     if (!state.giftAvailable(today)) return null;
-    final yesterday = todayKey(DateTime.now().toUtc().subtract(const Duration(days: 1)));
-    final streak = state.giftKey == yesterday ? (state.giftStreak % giftTable.length) : 0;
+    final yesterday = todayKey(
+      DateTime.now().toUtc().subtract(const Duration(days: 1)),
+    );
+    final streak = state.giftKey == yesterday
+        ? (state.giftStreak % giftTable.length)
+        : 0;
     final (l, pr) = giftTable[streak];
-    _set(state.copyWith(
-      giftKey: today,
-      giftStreak: streak + 1,
-      lumen: state.lumen + l,
-      pearls: state.pearls + pr,
-    ));
+    _set(
+      state.copyWith(
+        giftKey: today,
+        giftStreak: streak + 1,
+        lumen: state.lumen + l,
+        pearls: state.pearls + pr,
+      ),
+    );
     return GiftReward(streak + 1, l, pr);
   }
 
@@ -499,26 +589,35 @@ class DescentProgressController extends Notifier<DescentProgress> {
     final lumen = const [60, 40, 25, 15][idx] + o.lumen;
 
     int? fragment;
-    if (o.place == 1 && p.fragments < DescentStory.fragments.length) fragment = p.fragments;
+    if (o.place == 1 && p.fragments < DescentStory.fragments.length) {
+      fragment = p.fragments;
+    }
     final before = DescentStory.chapterUnlockedAt(p.rank);
     final after = DescentStory.chapterUnlockedAt(newRank);
-    final newChapter = after != null && after.number != (before?.number ?? 0) ? after : null;
+    final newChapter = after != null && after.number != (before?.number ?? 0)
+        ? after
+        : null;
 
     var dailyImproved = false;
     if (daily) {
       final best = p.dailyBest;
       dailyImproved = best == null || o.time < best;
-      p = p.copyWith(dailyAttempts: p.dailyAttempts + 1, dailyBest: dailyImproved ? o.time : best);
+      p = p.copyWith(
+        dailyAttempts: p.dailyAttempts + 1,
+        dailyBest: dailyImproved ? o.time : best,
+      );
     }
 
-    _set(p.copyWith(
-      rank: newRank,
-      lumen: p.lumen + lumen,
-      races: p.races + 1,
-      wins: p.wins + (o.place == 1 ? 1 : 0),
-      fragments: fragment != null ? fragment + 1 : p.fragments,
-      stats: _bump(p.stats, _statsFrom(o)),
-    ));
+    _set(
+      p.copyWith(
+        rank: newRank,
+        lumen: p.lumen + lumen,
+        races: p.races + 1,
+        wins: p.wins + (o.place == 1 ? 1 : 0),
+        fragments: fragment != null ? fragment + 1 : p.fragments,
+        stats: _bump(p.stats, _statsFrom(o)),
+      ),
+    );
     return RaceReward(
       rankDelta: delta,
       lumenGain: lumen,
@@ -536,13 +635,15 @@ class DescentProgressController extends Notifier<DescentProgress> {
     final newStars = math.max(0, stars - prevStars);
     final lumen = newStars * e.lumenPerStar + o.lumen + (stars > 0 ? 20 : 5);
     var pearls = 0;
-    var ownedShips = p.ownedShips;
-    var ownedPilots = p.ownedPilots;
+    var ownedShips = p._ownedShips;
+    var ownedPilots = p._ownedPilots;
     ShipSpec? unlockedShip;
     PilotSpec? unlockedPilot;
 
     if (e.isBoss && stars >= 3 && prevStars < 3) {
-      final bossShip = ShipSpec.all.where((s) => s.unlock == ShipUnlockKind.boss && s.bossSeries == e.series);
+      final bossShip = ShipSpec.all.where(
+        (s) => s.unlock == ShipUnlockKind.boss && s.bossSeries == e.series,
+      );
       if (bossShip.isNotEmpty && !ownedShips.contains(bossShip.first.id)) {
         unlockedShip = bossShip.first;
         ownedShips = {...ownedShips, unlockedShip.id};
@@ -553,14 +654,18 @@ class DescentProgressController extends Notifier<DescentProgress> {
     final allStars = {...p.stars, e.id: math.max(prevStars, stars)};
     final total = allStars.values.fold(0, (a, b) => a + b);
     for (final pilot in PilotSpec.all) {
-      if (pilot.unlock == PilotUnlockKind.stars && total >= pilot.unlockValue && !ownedPilots.contains(pilot.id)) {
+      if (pilot.unlock == PilotUnlockKind.stars &&
+          total >= pilot.unlockValue &&
+          !ownedPilots.contains(pilot.id)) {
         unlockedPilot = pilot;
         ownedPilots = {...ownedPilots, pilot.id};
       }
     }
     CareerSeries? unlockedSeries;
     for (final s in Career.series) {
-      if (p.totalStars < s.starsToUnlock && total >= s.starsToUnlock) unlockedSeries = s;
+      if (p.totalStars < s.starsToUnlock && total >= s.starsToUnlock) {
+        unlockedSeries = s;
+      }
     }
     // A fully 3-starred series pays a Pearl bonus.
     final series = Career.series[e.series - 1];
@@ -568,16 +673,18 @@ class DescentProgressController extends Notifier<DescentProgress> {
     final isPerfect = series.events.every((x) => (allStars[x.id] ?? 0) >= 3);
     if (isPerfect && !wasPerfect) pearls += 25;
 
-    _set(p.copyWith(
-      stars: allStars,
-      lumen: p.lumen + lumen,
-      pearls: p.pearls + pearls,
-      races: p.races + 1,
-      wins: p.wins + (o.place == 1 ? 1 : 0),
-      ownedShips: ownedShips,
-      ownedPilots: ownedPilots,
-      stats: _bump(p.stats, _statsFrom(o)),
-    ));
+    _set(
+      p.copyWith(
+        stars: allStars,
+        lumen: p.lumen + lumen,
+        pearls: p.pearls + pearls,
+        races: p.races + 1,
+        wins: p.wins + (o.place == 1 ? 1 : 0),
+        ownedShips: ownedShips,
+        ownedPilots: ownedPilots,
+        stats: _bump(p.stats, _statsFrom(o)),
+      ),
+    );
     return RaceReward(
       rankDelta: 0,
       lumenGain: lumen,
@@ -592,6 +699,7 @@ class DescentProgressController extends Notifier<DescentProgress> {
   }
 }
 
-final descentProgressProvider = NotifierProvider<DescentProgressController, DescentProgress>(
-  DescentProgressController.new,
-);
+final descentProgressProvider =
+    NotifierProvider<DescentProgressController, DescentProgress>(
+      DescentProgressController.new,
+    );
