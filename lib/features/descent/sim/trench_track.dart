@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:hadal/features/descent/sim/descent_rng.dart';
 import 'package:hadal/features/descent/sim/descent_tuning.dart';
+import 'package:hadal/features/descent/sim/ocean_course.dart';
 
 class Pillar {
   Pillar(this.x, this.y, this.r, this.shapeSeed);
@@ -14,11 +15,14 @@ class Pillar {
 }
 
 class Crystal {
-  Crystal(this.x, this.y, this.dir, this.size, this.shapeSeed);
+  Crystal(this.x, this.y, this.dir, this.size, this.shapeSeed, [this.h = 18]);
   final double x;
   final double y;
 
-  /// `+1` grows toward +x (from a left wall), `-1` toward −x.
+  /// Altitude of the crystal tip.
+  final double h;
+
+  /// `+1` grows toward +x (from a left wall), `-1` toward −x, `0` floor cluster.
   final double dir;
   final double size;
   final int shapeSeed;
@@ -28,31 +32,37 @@ class Crystal {
 }
 
 class CacheSpot {
-  CacheSpot(this.x, this.y);
+  CacheSpot(this.x, this.y, [this.h = DescentTuning.cruiseAltitude]);
   final double x;
   final double y;
+  final double h;
   double cooldown = 0;
 }
 
 class JellySpawn {
-  JellySpawn(this.x, this.y, this.amp, this.freq, this.phase);
+  JellySpawn(this.x, this.y, this.amp, this.freq, this.phase, [this.h = 90]);
   final double x;
   final double y;
+  final double h;
   final double amp;
   final double freq;
   final double phase;
 
   double xAt(double t) => x + amp * math.sin(t * freq + phase);
   double yAt(double t) => y + 10 * math.sin(t * freq * 1.7 + phase);
+  double hAt(double t) => h + 22 * math.sin(t * freq * 0.9 + phase * 1.3);
 }
 
 class Vent {
   Vent(this.y, this.side, this.phase);
   final double y;
 
-  /// `-1` = mounted on the left wall (jets toward +x), `+1` = right wall.
+  /// `-1` = mounted on the left bank (jets toward +x), `+1` = right bank.
   final int side;
   final double phase;
+
+  /// Jets blast along the floor up to this altitude.
+  static const double reachH = 95;
 
   double cycle(double t) =>
       ((t + phase) % DescentTuning.ventPeriod + DescentTuning.ventPeriod) %
@@ -79,18 +89,32 @@ enum PatrolKind { eel, stingray }
 
 /// Electric eel / stingray sweeping across the lane (ecosystem rulebook).
 class Patrol {
-  Patrol(this.kind, this.y, this.xMin, this.xMax, this.speed, this.phase);
+  Patrol(
+    this.kind,
+    this.y,
+    this.xMin,
+    this.xMax,
+    this.speed,
+    this.phase, [
+    this.h = 60,
+  ]);
   final PatrolKind kind;
   final double y;
+  final double h;
   final double xMin;
   final double xMax;
   final double speed;
   final double phase;
   int grazeMask = 0;
 
-  double xAt(double t) => xMin + (xMax - xMin) * (0.5 + 0.5 * math.sin(t * speed + phase));
+  double xAt(double t) =>
+      xMin + (xMax - xMin) * (0.5 + 0.5 * math.sin(t * speed + phase));
   double yAt(double t) =>
-      y + (kind == PatrolKind.stingray ? 30.0 : 8.0) * math.sin(t * speed * 1.7 + phase);
+      y +
+      (kind == PatrolKind.stingray ? 30.0 : 8.0) *
+          math.sin(t * speed * 1.7 + phase);
+  double hAt(double t) =>
+      h + (kind == PatrolKind.stingray ? 26.0 : 10.0) * math.sin(t * speed * 1.3 + phase);
 
   /// +1 while swimming toward +x.
   double dirAt(double t) => math.cos(t * speed + phase) >= 0 ? 1 : -1;
@@ -100,11 +124,12 @@ class Patrol {
   double get radius => kind == PatrolKind.eel ? 11 : 24;
 }
 
-/// Reactive wall flora: bursts into a vision-blocking spore cloud when hit.
+/// Reactive bank flora: bursts into a vision-blocking spore cloud when hit.
 class Urchin {
-  Urchin(this.x, this.y, this.side);
+  Urchin(this.x, this.y, this.side, [this.h = 24]);
   final double x;
   final double y;
+  final double h;
   final int side;
 }
 
@@ -120,9 +145,17 @@ class CurrentRibbon {
 
   double xAt(double y) =>
       cx + amp * math.sin((y - y0) / (y1 - y0) * math.pi * 2 * waves + phase);
+
+  /// The ribbon drifts up and down too: ride it in 3D.
+  double hAt(double y) =>
+      70 +
+      34 *
+          math.sin(
+            (y - y0) / (y1 - y0) * math.pi * 2 * waves * 0.7 + phase * 1.7,
+          );
 }
 
-/// Bioluminescent kelp reef rooted on a wall.
+/// Bioluminescent kelp reef rooted on a bank.
 class Reef {
   Reef(this.x, this.y, this.side, this.scale, this.phase);
   final double x;
@@ -131,37 +164,119 @@ class Reef {
   final double scale;
   final double phase;
 
-  /// How far the fronds reach into the lane, and their half-height.
+  /// How far the fronds reach into the lane, and their half-depth.
   double get reach => 62 * scale;
   double get halfHeight => 38 * scale;
+
+  /// Fronds rise this high off the floor.
+  double get height => 150 * scale;
 }
 
-enum _Feature { island, pillars, jellies, vents, crystalRun, eel, stingray, current }
-
-class _Planned {
-  _Planned(this.type, this.y0, this.y1);
-  final _Feature type;
-  final double y0;
-  final double y1;
+/// Natural rock arch standing on the seabed: fly under it for a burst of
+/// boost (a current funnels through it). Its legs and crown are solid.
+/// A designer structure's fly-through boost gate (V3-4): drawn by the
+/// structure mesh, no collision; threading it boosts like a rock arch.
+class GateRing {
+  GateRing(this.x, this.y, this.h, this.radius);
+  final double x, y, h, radius;
+  int passedMask = 0;
+  bool inside(double px, double ph) {
+    final dx = px - x, dh = ph - h;
+    return dx * dx + dh * dh < radius * radius;
+  }
 }
 
-/// Seeded trench layout. Identical for every client given the same seed.
+class BoostRing {
+  BoostRing(this.x, this.y, this.h, [this.radius = 72]);
+  final double x;
+  final double y;
+
+  /// Height of the arch's spring line; the inner crown is at [h] + [radius].
+  final double h;
+
+  /// Half-width of the opening.
+  final double radius;
+  static const double thick = 34;
+  static const double depth = 26;
+  int passedMask = 0;
+
+  double get apex => h + radius;
+
+  /// Inside the rock of the arch (legs or crown) at lateral [px], height [ph]?
+  bool rockAt(double px, double ph) {
+    final d = (px - x).abs();
+    if (ph < 0) return false;
+    if (ph <= h) return d >= radius && d <= radius + thick;
+    final dh = ph - h;
+    final r = math.sqrt(d * d + dh * dh);
+    return r >= radius && r <= radius + thick;
+  }
+
+  /// Under the arch (in the opening)?
+  bool inside(double px, double ph) {
+    final d = (px - x).abs();
+    if (ph <= h) return d < radius - 6;
+    final dh = ph - h;
+    return d * d + dh * dh < (radius - 6) * (radius - 6);
+  }
+}
+
+/// Coral slit gate: two tall plates with a vertical slot only a jet on its
+/// knife-edge can thread. A supply cache waits inside the slot.
+class KnifeGate {
+  KnifeGate(
+    this.x,
+    this.y, {
+    this.gapHalf = 36,
+    this.plateHalf = 110,
+    this.h0 = 22,
+    this.h1 = 230,
+  });
+  final double x;
+  final double y;
+  final double gapHalf;
+  final double plateHalf;
+  final double h0;
+  final double h1;
+  static const double thick = 30;
+  int threadedMask = 0;
+
+  /// Is (px, ph) inside a plate at the gate's depth?
+  bool plateAt(double px, double ph) {
+    if (ph < 0 || ph > h1 + 30) return false;
+    final d = (px - x).abs();
+    if (d > gapHalf + plateHalf) return false;
+    if (d < gapHalf && ph > h0 && ph < h1) return false;
+    return true;
+  }
+}
+
+/// The ocean circuit for one race: lane bounds per row, altitude limits,
+/// racing line and every placed feature. Identical for every client given the
+/// same seed. Coordinates: `x` lateral (absolute, centre = [center]), `y`
+/// course distance (wrapped per lap), `h` altitude above the course floor.
 class TrenchTrack {
-  TrenchTrack._(this.seed, int rows)
+  TrenchTrack._(this.seed, this.course, int rows, this.laps)
     : left = Float64List(rows),
       right = Float64List(rows),
-      islandCx = Float64List(rows),
-      islandHalf = Float64List(rows);
+      floor = Float64List(rows),
+      ceil = Float64List(rows),
+      lineX = Float64List(rows),
+      lineH = Float64List(rows);
 
   static const double rowStep = 20.0;
-  static const double extraBelowFinish = 1800.0;
   static const double center = DescentTuning.trackWidth * 0.5;
+  static const double roadHalf = 280.0;
 
   final int seed;
+  final OceanCourse course;
+  final int laps;
   final Float64List left;
   final Float64List right;
-  final Float64List islandCx;
-  final Float64List islandHalf;
+  final Float64List floor;
+  final Float64List ceil;
+  final Float64List lineX;
+  final Float64List lineH;
   final List<Pillar> pillars = [];
   final List<Crystal> crystals = [];
   final List<CacheSpot> caches = [];
@@ -172,25 +287,54 @@ class TrenchTrack {
   final List<Urchin> urchins = [];
   final List<CurrentRibbon> currents = [];
   final List<Reef> reefs = [];
+  final List<BoostRing> rings = [];
+  final List<GateRing> gateRings = [];
+  final List<KnifeGate> gates = [];
 
-  double get finishY => DescentTuning.finishY;
-  double get totalLength => (left.length - 1) * rowStep;
+  double get lapLength => course.length;
+  double get startY => DescentTuning.startY;
+  double get finishY => DescentTuning.startY + lapLength * laps;
+
+  /// Length of the course data (one lap).
+  double get totalLength => lapLength;
+
+  /// Course distance of an unwrapped race position.
+  double local(double y) => course.wrap(y);
+
+  /// Signed shortest distance from `a` to `b` around the loop.
+  double gap(double a, double b) {
+    var d = course.wrap(b) - course.wrap(a);
+    final half = lapLength / 2;
+    if (d > half) d -= lapLength;
+    if (d < -half) d += lapLength;
+    return d;
+  }
 
   // ---------------------------------------------------------------- lookups
 
   double _sample(Float64List arr, double y) {
-    final f = y / rowStep;
-    if (f <= 0) return arr[0];
-    final i = f.floor();
-    if (i >= arr.length - 1) return arr[arr.length - 1];
+    final f = course.wrap(y) / rowStep;
+    final i = math.min(f.floor(), arr.length - 1);
+    final j = i + 1 >= arr.length ? 0 : i + 1;
     final t = f - i;
-    return arr[i] + (arr[i + 1] - arr[i]) * t;
+    return arr[i] + (arr[j] - arr[i]) * t;
   }
 
   double leftAt(double y) => _sample(left, y);
   double rightAt(double y) => _sample(right, y);
-  double islandHalfAt(double y) => _sample(islandHalf, y);
-  double islandCxAt(double y) => _sample(islandCx, y);
+  double floorAt(double y) => _sample(floor, y);
+  double ceilAt(double y) => _sample(ceil, y);
+  double lineXAt(double y) => _sample(lineX, y);
+  double lineHAt(double y) => _sample(lineH, y);
+  double islandHalfAt(double y) => 0;
+  double islandCxAt(double y) => center;
+
+  /// Solid set-piece geometry at (x, y, h)?
+  bool solidAt(double x, double y, double h) {
+    final p = course.pieceAt(y);
+    if (p == null) return false;
+    return p.solid(x - center, course.wrap(y) - p.s0, h);
+  }
 
   /// Index of the first element with `y >= minY` (lists are y-sorted).
   static int lowerBound<T>(List<T> list, double minY, double Function(T) yOf) {
@@ -208,12 +352,9 @@ class TrenchTrack {
   }
 
   int firstPillarFrom(double y) => lowerBound(pillars, y, (p) => p.y);
-  int firstCrystalFrom(double y) => lowerBound(crystals, y, (c) => c.y);
+  int firstCrystalFrom(double y) => lowerBound(crystals, local(y), (c) => c.y);
 
   void resetRuntimeState() {
-    for (final p in pillars) {
-      p.nearMissMask = 0;
-    }
     for (final c in crystals) {
       c.grazedMask = 0;
     }
@@ -222,6 +363,15 @@ class TrenchTrack {
     }
     for (final p in patrols) {
       p.grazeMask = 0;
+    }
+    for (final r in rings) {
+      r.passedMask = 0;
+    }
+    for (final r in gateRings) {
+      r.passedMask = 0;
+    }
+    for (final g in gates) {
+      g.threadedMask = 0;
     }
   }
 
@@ -232,334 +382,246 @@ class TrenchTrack {
     return t * t * (3 - 2 * t);
   }
 
-  static TrenchTrack generate(int seed) {
+  static TrenchTrack generate(int seed, {int laps = 1, OceanCourse? course}) {
+    course ??= OceanCourse.instance;
     final rng = DescentRng(seed);
-    const finish = DescentTuning.finishY;
-    final rows = ((finish + extraBelowFinish) / rowStep).ceil() + 1;
-    final track = TrenchTrack._(seed, rows);
-
+    final rows = (course.length / rowStep).ceil() + 1;
+    final t = TrenchTrack._(seed, course, rows, laps);
     final p1 = rng.range(0, 6.28);
     final p2 = rng.range(0, 6.28);
-    final p3 = rng.range(0, 6.28);
-    final p4 = rng.range(0, 6.28);
 
-    // 1. Plan features down the trench.
-    final plan = <_Planned>[];
-    var cursor = 1500.0;
-    _Feature? last;
-    while (true) {
-      final roll = rng.next();
-      final deep = cursor / finish;
-      var type = roll < 0.20
-          ? _Feature.island
-          : roll < 0.38
-          ? _Feature.pillars
-          : roll < 0.50
-          ? _Feature.jellies
-          : roll < 0.62
-          ? _Feature.vents
-          : roll < 0.72
-          ? _Feature.crystalRun
-          : roll < 0.84
-          ? (deep > 0.35 ? _Feature.eel : _Feature.stingray)
-          : roll < 0.92
-          ? (deep < 0.7 ? _Feature.stingray : _Feature.eel)
-          : _Feature.current;
-      if (type == last && type == _Feature.island) type = _Feature.pillars;
-      final len = switch (type) {
-        _Feature.island => rng.range(760, 1000),
-        _Feature.pillars => 560.0,
-        _Feature.jellies => 600.0,
-        _Feature.vents => 640.0,
-        _Feature.crystalRun => 520.0,
-        _Feature.eel => 420.0,
-        _Feature.stingray => 460.0,
-        _Feature.current => rng.range(650, 900),
-      };
-      if (cursor + len > finish - 1300) break;
-      plan.add(_Planned(type, cursor, cursor + len));
-      last = type;
-      cursor += len + rng.range(280, 440);
-    }
-
-    for (final f in plan) {
-      if (f.type == _Feature.island) {
-        final side = rng.sign();
-        final cx = center + side * rng.range(20, 34);
-        track.islands.add(IslandSpan(f.y0, f.y1, cx, rng.range(56, 70)));
-      }
-    }
-
-    // 2. Wall profile.
+    // 1. Lane bounds, altitude limits and racing line per row.
     for (var i = 0; i < rows; i++) {
-      final y = i * rowStep;
-      var c =
-          center + 44 * math.sin(y / 860 + p1) + 18 * math.sin(y / 330 + p2);
-      var w = 262 + 34 * math.sin(y / 640 + p3) + 14 * math.sin(y / 210 + p4);
-
-      final s = _smooth(700, 1300, y);
-      c = center + (c - center) * s;
-      w = 320 + (w - 320) * s;
-
-      for (final f in plan) {
-        if (f.type == _Feature.vents) {
-          final e =
-              _smooth(f.y0 - 200, f.y0, y) * (1 - _smooth(f.y1, f.y1 + 200, y));
-          w -= 18 * e;
-        }
-      }
-      for (final isl in track.islands) {
-        final e =
-            _smooth(isl.y0 - 320, isl.y0 - 40, y) *
-            (1 - _smooth(isl.y1 + 40, isl.y1 + 320, y));
-        w = w + (368 - w) * e;
-        c = c + (center - c) * e;
-      }
-
-      final f = _smooth(finish - 1100, finish - 300, y);
-      w = w + (356 - w) * f;
-      c = c + (center - c) * f;
-
-      track.left[i] = c - w / 2;
-      track.right[i] = c + w / 2;
-    }
-
-    // Jagged rock noise (value noise, control point every 3 rows).
-    final ctrl = rows ~/ 3 + 2;
-    final nl = Float64List(ctrl);
-    final nr = Float64List(ctrl);
-    for (var k = 0; k < ctrl; k++) {
-      nl[k] = rng.range(-1, 1);
-      nr[k] = rng.range(-1, 1);
-    }
-    for (var i = 0; i < rows; i++) {
-      final k = i ~/ 3;
-      final t = (i % 3) / 3.0;
-      final a = nl[k] + (nl[k + 1] - nl[k]) * t;
-      final b = nr[k] + (nr[k + 1] - nr[k]) * t;
-      track.left[i] = (track.left[i] + 7 * a).clamp(6.0, 200.0);
-      track.right[i] = (track.right[i] - 7 * b).clamp(190.0, 384.0);
-    }
-
-    // Island bodies.
-    for (final isl in track.islands) {
-      final i0 = (isl.y0 / rowStep).ceil();
-      final i1 = (isl.y1 / rowStep).floor();
-      for (var i = i0; i <= i1 && i < rows; i++) {
-        final t = (i * rowStep - isl.y0) / (isl.y1 - isl.y0);
-        final half =
-            isl.maxHalf * math.pow(math.sin(math.pi * t), 0.55).toDouble() +
-            rng.range(-3, 3);
-        track.islandCx[i] = isl.cx;
-        track.islandHalf[i] = half < 0 ? 0 : half;
-      }
-    }
-
-    // 3. Populate features.
-    for (final f in plan) {
-      switch (f.type) {
-        case _Feature.island:
-          _populateIsland(track, rng, f);
-        case _Feature.pillars:
-          _populatePillars(track, rng, f);
-        case _Feature.jellies:
-          _populateJellies(track, rng, f);
-        case _Feature.vents:
-          _populateVents(track, rng, f);
-        case _Feature.crystalRun:
-          _populateCrystalRun(track, rng, f);
-        case _Feature.eel:
-          _populatePatrol(track, rng, f, PatrolKind.eel);
-        case _Feature.stingray:
-          _populatePatrol(track, rng, f, PatrolKind.stingray);
-        case _Feature.current:
-          _populateCurrent(track, rng, f);
-      }
-    }
-
-    // Spore-urchins: some guard vent mouths (jets set them off), some on walls.
-    for (final v in track.vents) {
-      if (rng.chance(0.5)) {
-        final y = v.y + rng.sign() * 38;
-        final x = v.side < 0 ? track.leftAt(y) : track.rightAt(y);
-        track.urchins.add(Urchin(x, y, v.side));
-      }
-    }
-    for (var y = 1400.0; y < finish - 900; y += rng.range(500, 800)) {
-      if (!rng.chance(0.4) || _insideAny(plan, y, 40)) continue;
-      final side = rng.sign();
-      final x = side < 0 ? track.leftAt(y) : track.rightAt(y);
-      track.urchins.add(Urchin(x, y, side));
-    }
-
-    // Kelp reefs (gameplay: drag + masks homing locks).
-    final krng = DescentRng(seed ^ 0x4B31);
-    for (var y = 900.0; y < finish - 500; y += 150 + krng.next() * 140) {
-      for (final side in const [-1, 1]) {
-        if (krng.next() > 0.34) continue;
-        if (track.islandHalfAt(y) > 0.5 || track.islandHalfAt(y - 120) > 0.5) continue;
-        if (track.vents.any((v) => (v.y - y).abs() < 110 && v.side == side)) continue;
-        if (track.urchins.any((u) => (u.y - y).abs() < 80 && u.side == side)) continue;
-        if (track.caches.any((c) => (c.y - y).abs() < 90)) continue;
-        if (track.crystals.any((c) => (c.y - y).abs() < 50 && (c.dir < 0) == (side > 0))) continue;
-        final x = side < 0 ? track.leftAt(y) : track.rightAt(y);
-        track.reefs.add(Reef(x, y, side, 0.7 + krng.next() * 0.45, krng.next() * 6.28));
-      }
-    }
-
-    // Sparse wall crystals between features.
-    for (var y = 1100.0; y < finish - 600; y += rng.range(240, 420)) {
-      if (_insideAny(plan, y, 60)) continue;
-      if (rng.chance(0.55)) {
-        final side = rng.sign();
-        _addWallCrystal(track, rng, y, side);
-      }
-    }
-
-    // Supply cache rows.
-    var cy = 1900.0;
-    while (cy < finish - 1500) {
-      var y = cy;
-      for (final f in plan) {
-        if (f.type == _Feature.island && y > f.y0 - 260 && y < f.y1 + 260) {
-          y = f.y1 + 320;
-        }
-      }
-      for (final p in track.pillars) {
-        if ((p.y - y).abs() < 70) y = p.y + 140;
-      }
-      final l = track.leftAt(y);
-      final r = track.rightAt(y);
-      for (var k = 1; k <= 3; k++) {
-        track.caches.add(CacheSpot(l + (r - l) * k / 4.0, y));
-      }
-      cy = y + rng.range(2500, 3100);
-    }
-
-    track.pillars.sort((a, b) => a.y.compareTo(b.y));
-    track.crystals.sort((a, b) => a.y.compareTo(b.y));
-    track.caches.sort((a, b) => a.y.compareTo(b.y));
-    track.jellies.sort((a, b) => a.y.compareTo(b.y));
-    track.vents.sort((a, b) => a.y.compareTo(b.y));
-    track.urchins.sort((a, b) => a.y.compareTo(b.y));
-    track.reefs.sort((a, b) => a.y.compareTo(b.y));
-    return track;
-  }
-
-  static bool _insideAny(List<_Planned> plan, double y, double pad) {
-    for (final f in plan) {
-      if (y > f.y0 - pad && y < f.y1 + pad) return true;
-    }
-    return false;
-  }
-
-  static void _addWallCrystal(
-    TrenchTrack t,
-    DescentRng rng,
-    double y,
-    int side,
-  ) {
-    final size = rng.range(14, 22);
-    if (side < 0) {
-      t.crystals.add(Crystal(t.leftAt(y) - 2, y, 1, size, rng.nextU32()));
-    } else {
-      t.crystals.add(Crystal(t.rightAt(y) + 2, y, -1, size, rng.nextU32()));
-    }
-  }
-
-  static void _populateIsland(TrenchTrack t, DescentRng rng, _Planned f) {
-    // Crystals line the narrow channel: risk = reward.
-    final isl = t.islands.firstWhere((i) => i.y0 == f.y0);
-    final narrowSide = isl.cx > center ? 1 : -1;
-    var toggle = false;
-    for (var y = f.y0 + 140; y < f.y1 - 120; y += rng.range(95, 125)) {
-      final half = t.islandHalfAt(y);
-      final size = rng.range(13, 19);
-      if (toggle) {
-        final x = isl.cx + narrowSide * half;
-        t.crystals.add(
-          Crystal(x - narrowSide * 2, y, narrowSide.toDouble(), size, rng.nextU32()),
-        );
+      final y = math.min(i * rowStep, course.length - 0.01);
+      final sec = course.sectionAt(y);
+      final pc = sec.piece;
+      if (pc != null) {
+        final v = y - pc.s0;
+        t.left[i] = center + pc.laneL(v);
+        t.right[i] = center + pc.laneR(v);
+        t.floor[i] = math.max(DescentTuning.minAltitude, pc.floorAt(v));
+        t.ceil[i] = math.min(340.0, pc.ceilAt(v));
+        t.lineX[i] = center + pc.lineU(v);
+        t.lineH[i] = pc.lineW(v).clamp(40.0, 260.0);
       } else {
-        _addWallCrystal(t, rng, y, narrowSide);
+        final half =
+            roadHalf + 40 * math.sin(y / 1300 + p1) + 18 * math.sin(y / 430 + p2);
+        var l = center - half, r = center + half;
+        var lx = center, lh = DescentTuning.cruiseAltitude;
+        // Funnel smoothly into / out of the neighbouring set pieces.
+        final ent = course.pieceAt(sec.s1 + 1);
+        final ext = course.pieceAt(sec.s0 - 1);
+        if (ent != null) {
+          final k = _smooth(sec.s1 - 700, sec.s1, y);
+          l += (center + ent.laneL(0) + 30 - l) * k;
+          r += (center + ent.laneR(0) - 30 - r) * k;
+          lx += (center + ent.lineU(0) - lx) * k;
+          lh += (ent.lineW(0) - lh) * k;
+        }
+        if (ext != null) {
+          final k = 1 - _smooth(sec.s0, sec.s0 + 700, y);
+          l += (center + ext.laneL(ext.length) + 30 - l) * k;
+          r += (center + ext.laneR(ext.length) - 30 - r) * k;
+          lx += (center + ext.lineU(ext.length) - lx) * k;
+          lh += (ext.lineW(ext.length) - lh) * k;
+        }
+        t.left[i] = l;
+        t.right[i] = r;
+        t.floor[i] = DescentTuning.minAltitude;
+        t.ceil[i] = DescentTuning.roadCeiling;
+        t.lineX[i] = lx;
+        t.lineH[i] = lh;
       }
-      toggle = !toggle;
     }
-    // A cap rock on the island's tip makes a head-on hit possible.
-    t.pillars.add(Pillar(isl.cx, isl.y0 + 34, 22, rng.nextU32()));
+
+    // 2. Hazards, rewards and skill features.
+    for (final sec in course.sections) {
+      if (sec.kind == SectionKind.road) {
+        _populateRoad(t, rng, sec);
+      } else {
+        _populatePiece(t, rng, sec.piece!);
+      }
+    }
+
+    t.crystals.sort((a, b) => a.y.compareTo(b.y));
+    t.caches.sort((a, b) => a.y.compareTo(b.y));
+    t.jellies.sort((a, b) => a.y.compareTo(b.y));
+    t.vents.sort((a, b) => a.y.compareTo(b.y));
+    t.urchins.sort((a, b) => a.y.compareTo(b.y));
+    t.reefs.sort((a, b) => a.y.compareTo(b.y));
+    t.rings.sort((a, b) => a.y.compareTo(b.y));
+    // v3 structures' boost gates (the classic pieces' ring data stays unused).
+    for (final pc in course.pieces) {
+      if (const {'canyon_arch', 'sea_chasm', 'mossy_pillars', 'mining_rig', 'atlantean_ruins'}.contains(pc.name)) continue;
+      for (var k = 0; k + 3 < pc.gates.length; k += 4) {
+        t.gateRings.add(GateRing(center + pc.gates[k], pc.s0 + pc.gates[k + 1], pc.gates[k + 2], math.max(40.0, pc.gates[k + 3])));
+      }
+    }
+    t.gateRings.sort((a, b) => a.y.compareTo(b.y));
+    t.gates.sort((a, b) => a.y.compareTo(b.y));
+    t.patrols.sort((a, b) => a.y.compareTo(b.y));
+    return t;
   }
 
-  static void _populatePillars(TrenchTrack t, DescentRng rng, _Planned f) {
-    final count = 3 + rng.nextInt(2);
-    var y = f.y0 + 60;
-    var side = rng.sign();
-    for (var k = 0; k < count; k++) {
-      final l = t.leftAt(y);
-      final r = t.rightAt(y);
-      final c = (l + r) / 2;
-      final half = (r - l) / 2;
-      final radius = rng.range(18, 27);
-      final off = rng.range(0.1, 0.55) * (half - radius - 12);
-      final x = c + side * off;
-      t.pillars.add(Pillar(x, y, radius, rng.nextU32()));
-      if (rng.chance(0.5)) {
-        // Crystal on the pillar face pointing at the open lane.
+  static void _populatePiece(TrenchTrack t, DescentRng rng, CoursePiece p) {
+    // Rewards sit right on the hard line: through the arch, between stacks.
+    for (var v = 380.0; v < p.length - 300; v += rng.range(520, 700)) {
+      final y = p.s0 + v;
+      final x = t.lineXAt(y);
+      final h = t.lineHAt(y);
+      t.caches.add(CacheSpot(x, y, h));
+    }
+  }
+
+  static void _populateRoad(TrenchTrack t, DescentRng rng, CourseSection sec) {
+    final isStart = sec.s0 == 0;
+    final isLast = sec.s1 >= t.course.length - 1;
+    final a = sec.s0 + (isStart ? 1400 : 650);
+    final b = sec.s1 - (isLast ? 900 : 750);
+    if (b <= a) return;
+    final deep = sec.s0 / t.course.length;
+    // The first road after the opening set piece is a warm-up: only
+    // friendly content (currents, crystal gardens, supply pods, a light jelly
+    // drift); the knife-edge slit and arch slaloms start on the next road.
+    final gentle = isStart || deep < 0.15;
+    var y = a;
+    var lastType = -1;
+    var placed = 0;
+    while (y < b - 300) {
+      var type = rng.nextInt(8);
+      if (type == lastType) type = (type + 1) % 8;
+      if (gentle) {
+        type = const [5, 6, 7, 2, 6, 7][rng.nextInt(6)];
+        if (type == lastType) type = type == 7 ? 6 : 7;
+        y += 200; // and more room between them
+      } else {
+        // Every road opens with a knife-edge slit: the signature skill test.
+        if (lastType < 0) type = 1;
+        // ...followed by a pair of rock arches.
+        if (lastType == 1 && placed == 1) type = 0;
+      }
+      placed++;
+      lastType = type;
+      switch (type) {
+        case 0: // a pair of rock arches, offset: weave under both
+          final dir = rng.sign();
+          for (var k = 0; k < 2; k++) {
+            final x = t.lineXAt(y) + dir * (k == 0 ? -1 : 1) * rng.range(40, 90);
+            t.rings.add(BoostRing(x, y, rng.range(60, 150), rng.range(68, 84)));
+            y += 420;
+          }
+          y += 160;
+        case 1: // knife-edge slit, cache inside, open lanes on both sides
+          // Centred so both bypass lanes stay wide.
+          final x = (t.leftAt(y) + t.rightAt(y)) / 2 + rng.range(-20, 20);
+          t.gates.add(KnifeGate(x, y));
+          t.caches.add(CacheSpot(x, y + 4, 116));
+          y += 520;
+        case 2: // jelly drift at mixed heights
+          final n = 4 + rng.nextInt(3);
+          for (var k = 0; k < n; k++) {
+            final yy = y + k * 130 + rng.range(0, 50);
+            final l = t.leftAt(yy), r = t.rightAt(yy);
+            final amp = rng.range(20, 50);
+            final x = rng.range(l + amp + 40, r - amp - 40);
+            t.jellies.add(
+              JellySpawn(
+                x,
+                yy,
+                amp,
+                rng.range(0.6, 1.3),
+                rng.range(0, 6.28),
+                rng.range(40, 230),
+              ),
+            );
+          }
+          y += n * 130 + 260;
+        case 3: // vent pair on the reef banks (fly high to dodge)
+          var side = rng.sign();
+          for (var k = 0; k < 2; k++) {
+            t.vents.add(
+              Vent(y + k * 260, side, rng.range(0, DescentTuning.ventPeriod)),
+            );
+            side = -side;
+          }
+          y += 640;
+        case 4: // eel or stingray patrol
+          final kind = deep > 0.3 && rng.chance(0.6)
+              ? PatrolKind.eel
+              : PatrolKind.stingray;
+          final l = t.leftAt(y), r = t.rightAt(y);
+          final margin = kind == PatrolKind.eel ? 50.0 : 60.0;
+          final speed = kind == PatrolKind.eel
+              ? rng.range(0.9, 1.3)
+              : rng.range(0.55, 0.85);
+          final h = kind == PatrolKind.eel
+              ? rng.range(26, 70)
+              : rng.range(80, 170);
+          t.patrols.add(
+            Patrol(kind, y, l + margin, r - margin, speed, rng.range(0, 6.28), h),
+          );
+          y += 520;
+        case 5: // siphonophore current
+          final len = rng.range(900, 1300);
+          final c = t.lineXAt(y + len / 2) + rng.range(-50, 50);
+          t.currents.add(
+            CurrentRibbon(
+              y,
+              y + len,
+              c,
+              rng.range(40, 70),
+              rng.range(0.8, 1.4),
+              rng.range(0, 6.28),
+            ),
+          );
+          y += len + 200;
+        case 6: // crystal garden on the floor (skim low to graze)
+          final side = rng.sign();
+          for (var k = 0; k < 6; k++) {
+            final yy = y + k * 90;
+            final x = t.lineXAt(yy) + side * rng.range(40, 140);
+            t.crystals.add(
+              Crystal(x, yy, 0, rng.range(16, 24), rng.nextU32(), 10),
+            );
+          }
+          y += 640;
+        default: // supply cache row: high / low choice
+          final l = t.leftAt(y), r = t.rightAt(y);
+          for (var k = 1; k <= 3; k++) {
+            t.caches.add(
+              CacheSpot(l + (r - l) * k / 4.0, y, k == 2 ? 170 : 55),
+            );
+          }
+          y += 520;
+      }
+      y += rng.range(160, 320);
+    }
+
+    // Reef banks: kelp, urchins, wall crystals along both edges.
+    for (var yy = a; yy < b; yy += rng.range(170, 300)) {
+      final side = rng.sign();
+      final x = side < 0 ? t.leftAt(yy) : t.rightAt(yy);
+      final roll = rng.next();
+      if (roll < 0.45) {
+        t.reefs.add(
+          Reef(x, yy, side, rng.range(0.7, 1.15), rng.range(0, 6.28)),
+        );
+      } else if (roll < 0.62) {
+        if (!t.vents.any((v) => (v.y - yy).abs() < 120)) {
+          t.urchins.add(Urchin(x, yy, side, rng.range(18, 40)));
+        }
+      } else if (roll < 0.85) {
         t.crystals.add(
-          Crystal(x - side * (radius - 3), y, -side.toDouble(), rng.range(12, 16), rng.nextU32()),
+          Crystal(
+            x - side * 2,
+            yy,
+            -side.toDouble(),
+            rng.range(14, 22),
+            rng.nextU32(),
+            rng.range(14, 60),
+          ),
         );
       }
-      y += rng.range(125, 165);
-      side = -side;
-    }
-  }
-
-  static void _populateJellies(TrenchTrack t, DescentRng rng, _Planned f) {
-    final n = 3 + rng.nextInt(3);
-    for (var k = 0; k < n; k++) {
-      final y = f.y0 + k * (f.y1 - f.y0) / n + rng.range(0, 60);
-      final l = t.leftAt(y);
-      final r = t.rightAt(y);
-      final c = (l + r) / 2;
-      final half = (r - l) / 2;
-      final amp = rng.range(20, 48);
-      final x = (c + rng.range(-0.5, 0.5) * half).clamp(l + amp + 24, r - amp - 24);
-      t.jellies.add(JellySpawn(x, y, amp, rng.range(0.6, 1.3), rng.range(0, 6.28)));
-    }
-  }
-
-  static void _populateVents(TrenchTrack t, DescentRng rng, _Planned f) {
-    final n = 2 + rng.nextInt(2);
-    var side = rng.sign();
-    for (var k = 0; k < n; k++) {
-      final y = f.y0 + 100 + k * 190.0;
-      t.vents.add(Vent(y, side, rng.range(0, DescentTuning.ventPeriod)));
-      side = -side;
-    }
-  }
-
-  static void _populatePatrol(TrenchTrack t, DescentRng rng, _Planned f, PatrolKind kind) {
-    final y = (f.y0 + f.y1) / 2;
-    final l = t.leftAt(y);
-    final r = t.rightAt(y);
-    final margin = kind == PatrolKind.eel ? 46.0 : 56.0;
-    final speed = kind == PatrolKind.eel ? rng.range(0.9, 1.3) : rng.range(0.55, 0.85);
-    t.patrols.add(Patrol(kind, y, l + margin, r - margin, speed, rng.range(0, 6.28)));
-    if (kind == PatrolKind.eel && rng.chance(0.4)) {
-      // A second eel offset in phase makes a gauntlet.
-      t.patrols.add(Patrol(kind, y + 150, l + margin, r - margin, speed * 0.9, rng.range(0, 6.28)));
-    }
-  }
-
-  static void _populateCurrent(TrenchTrack t, DescentRng rng, _Planned f) {
-    final mid = (f.y0 + f.y1) / 2;
-    final c = (t.leftAt(mid) + t.rightAt(mid)) / 2 + rng.range(-30, 30);
-    t.currents.add(CurrentRibbon(f.y0, f.y1, c, rng.range(36, 58), rng.range(0.8, 1.4), rng.range(0, 6.28)));
-  }
-
-  static void _populateCrystalRun(TrenchTrack t, DescentRng rng, _Planned f) {
-    final side = rng.sign();
-    for (var y = f.y0 + 40; y < f.y1; y += 62) {
-      _addWallCrystal(t, rng, y, side);
     }
   }
 }

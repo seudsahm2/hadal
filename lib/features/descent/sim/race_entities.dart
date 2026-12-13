@@ -2,55 +2,96 @@ import 'package:hadal/features/descent/sim/descent_tuning.dart';
 import 'package:hadal/features/descent/sim/pilot_spec.dart';
 import 'package:hadal/features/descent/sim/ship_spec.dart';
 
-/// The 8 direct-fire weapons (HADAL combat rulebook, playtest #1).
+/// Internal projectile / effect kinds the sim flies. Players never pick
+/// these directly: power-ups ([PowerUp]) and ship specials fire them.
 enum WeaponType {
   cavitationTorpedo,
   hydroShockNova,
-  abyssalRailLance,
-  depthChargeFusion,
   trenchBouncerFlak,
   vortexTowHarpoon,
   bioluminescentSwarm,
-  cryoWakeCutter,
+  tridentBolt,
 }
 
 extension WeaponTypeInfo on WeaponType {
+  /// Projectile sprite (render fallback).
+  String get asset => switch (this) {
+    WeaponType.cavitationTorpedo => 'proj_cavitation_torpedo.png',
+    WeaponType.hydroShockNova => 'proj_hydro_shock_nova.png',
+    WeaponType.trenchBouncerFlak => 'proj_trench_bouncer_flak.png',
+    WeaponType.vortexTowHarpoon => 'proj_vortex_tow_harpoon.png',
+    WeaponType.bioluminescentSwarm => 'wpn_bioluminescent_swarm.png',
+    WeaponType.tridentBolt => 'proj_abyssal_rail_lance.png',
+  };
+}
+
+/// The 8 v3 track power-ups (Balance doc §3), collected from track orbs.
+/// Each fires through the sim's proven projectile kinds ([WeaponType]) or a
+/// dedicated effect (shield, trap, blink, disruptor).
+enum PowerUp {
+  apexTrident,
+  stingerSwarm,
+  helixNova,
+  forceAegis,
+  anchorVortex,
+  slipwarpSurge,
+  sonarDisruptor,
+  pulsenetHook,
+}
+
+enum PowerUpRole { attack, defense, trap, speed, disruption, control }
+
+extension PowerUpInfo on PowerUp {
   String get label => switch (this) {
-    WeaponType.cavitationTorpedo => 'CAVITATION TORPEDO',
-    WeaponType.hydroShockNova => 'HYDRO-SHOCK NOVA',
-    WeaponType.abyssalRailLance => 'ABYSSAL RAIL-LANCE',
-    WeaponType.depthChargeFusion => 'FUSION SHELL',
-    WeaponType.trenchBouncerFlak => 'BOUNCER FLAK',
-    WeaponType.vortexTowHarpoon => 'TOW-HARPOON',
-    WeaponType.bioluminescentSwarm => 'SWARM VOLLEY',
-    WeaponType.cryoWakeCutter => 'CRYO WAKE CUTTER',
+    PowerUp.apexTrident => 'APEX TRIDENT',
+    PowerUp.stingerSwarm => 'STINGER SWARM',
+    PowerUp.helixNova => 'HELIX NOVA',
+    PowerUp.forceAegis => 'FORCE AEGIS',
+    PowerUp.anchorVortex => 'ANCHOR VORTEX',
+    PowerUp.slipwarpSurge => 'SLIPWARP SURGE',
+    PowerUp.sonarDisruptor => 'SONAR DISRUPTOR',
+    PowerUp.pulsenetHook => 'PULSE-NET HOOK',
   };
 
   /// One-line "how to use it" shown when picked up.
   String get hint => switch (this) {
-    WeaponType.cavitationTorpedo => 'Straight down your nose — line it up',
-    WeaponType.hydroShockNova => 'Blast everyone close to you',
-    WeaponType.abyssalRailLance => 'Pierces every rival in a straight line',
-    WeaponType.depthChargeFusion => 'Huge splash — don\'t fire point-blank',
-    WeaponType.trenchBouncerFlak => 'Bounces off walls and rocks',
-    WeaponType.vortexTowHarpoon => 'Yank a rival back, slingshot forward',
-    WeaponType.bioluminescentSwarm => '5 seeking bolts — hard to dodge',
-    WeaponType.cryoWakeCutter => 'Side beams — hits rivals beside you',
+    PowerUp.apexTrident => '3 piercing bolts straight ahead',
+    PowerUp.stingerSwarm => '6 homing micro-missiles',
+    PowerUp.helixNova => 'Blast everyone close to you',
+    PowerUp.forceAegis => 'Shield: blocks the next big hit',
+    PowerUp.anchorVortex => 'Drop a gravity snare behind you',
+    PowerUp.slipwarpSurge => 'Blink forward, then surge',
+    PowerUp.sonarDisruptor => 'Scramble the rival ahead',
+    PowerUp.pulsenetHook => 'Hook a rival, stall their thrusters',
   };
 
-  String get asset => switch (this) {
-    WeaponType.cavitationTorpedo => 'proj_cavitation_torpedo.png',
-    WeaponType.hydroShockNova => 'proj_hydro_shock_nova.png',
-    WeaponType.abyssalRailLance => 'proj_abyssal_rail_lance.png',
-    WeaponType.depthChargeFusion => 'proj_depth_charge_fusion.png',
-    WeaponType.trenchBouncerFlak => 'proj_trench_bouncer_flak.png',
-    WeaponType.vortexTowHarpoon => 'proj_vortex_tow_harpoon.png',
-    WeaponType.bioluminescentSwarm => 'wpn_bioluminescent_swarm.png',
-    WeaponType.cryoWakeCutter => 'proj_cryo_wake_cutter.png',
+  PowerUpRole get role => switch (this) {
+    PowerUp.apexTrident || PowerUp.stingerSwarm || PowerUp.helixNova => PowerUpRole.attack,
+    PowerUp.forceAegis => PowerUpRole.defense,
+    PowerUp.anchorVortex => PowerUpRole.trap,
+    PowerUp.slipwarpSurge => PowerUpRole.speed,
+    PowerUp.sonarDisruptor => PowerUpRole.disruption,
+    PowerUp.pulsenetHook => PowerUpRole.control,
   };
 
-  /// Kinetic shots clear glass jellies; the Rail-Lance passes through them.
-  bool get kinetic => this != WeaponType.abyssalRailLance && this != WeaponType.cryoWakeCutter;
+  /// Canonical v3 asset id (assets/models/powerups, Cat 5 audio).
+  String get assetId => switch (this) {
+    PowerUp.apexTrident => 'pwr_apex_trident',
+    PowerUp.stingerSwarm => 'pwr_stinger_swarm',
+    PowerUp.helixNova => 'pwr_helix_nova',
+    PowerUp.forceAegis => 'pwr_force_aegis',
+    PowerUp.anchorVortex => 'pwr_anchor_vortex',
+    PowerUp.slipwarpSurge => 'pwr_slipwarp_surge',
+    PowerUp.sonarDisruptor => 'pwr_sonar_disruptor',
+    PowerUp.pulsenetHook => 'pwr_pulsenet_hook',
+  };
+}
+
+/// Gravity snare left by Anchor Vortex.
+class AnchorTrap {
+  double x = 0, y = 0, h = DescentTuning.cruiseAltitude, age = 0;
+  int owner = -1;
+  bool active = false;
 }
 
 enum RacePhase { countdown, racing, finished }
@@ -72,9 +113,12 @@ extension RaceModeInfo on RaceMode {
     RaceMode.race => 'Be first to touch the Lantern.',
     RaceMode.duel => 'One rival. One Lantern. Beat the boss to win their ship.',
     RaceMode.timeTrial => 'No rivals. Beat the clock to the Lantern.',
-    RaceMode.elimination => 'Every 12 seconds the trench collapses on whoever is LAST.',
-    RaceMode.echoTrail => 'Chase the Echo ahead and collect the Lumen it drops.',
-    RaceMode.targetRange => 'Shoot the drifting drone-mines before time runs out.',
+    RaceMode.elimination =>
+      'Every 12 seconds the trench collapses on whoever is LAST.',
+    RaceMode.echoTrail =>
+      'Chase the Echo ahead and collect the Lumen it drops.',
+    RaceMode.targetRange =>
+      'Shoot the drifting drone-mines before time runs out.',
   };
 }
 
@@ -95,6 +139,17 @@ class Racer {
   final String callsign;
   final int botTier;
 
+  /// Hull integrity (Phase V3-3, "breach & reboot"): hits chip it; at 0 the
+  /// hull breaches, the ship limps through an emergency reboot and comes back
+  /// with part of its hull. Nobody is knocked out of a race.
+  late double hull = loadout.maxHull;
+  double get maxHull => loadout.maxHull;
+  double breachTimer = 0;
+  double hullGrace = 0;
+  int breaches = 0;
+  bool get breached => breachTimer > 0;
+  bool get hullCritical => hull < maxHull * HullTuning.criticalFraction;
+
   double x = 0;
   double y = 0;
   double vx = 0;
@@ -102,8 +157,20 @@ class Racer {
   double prevX = 0;
   double prevY = 0;
 
+  /// Altitude above the course floor and its rate (3D flight).
+  double h = DescentTuning.cruiseAltitude;
+  double vh = 0;
+  double prevH = DescentTuning.cruiseAltitude;
+
   // Inputs (edge-triggered buttons are consumed by the sim).
   double steer = 0;
+
+  /// Climb input −1 (dive) … +1 (climb).
+  double climb = 0;
+
+  /// Skill moves: tap = barrel roll, hold = knife-edge.
+  bool rollPressed = false;
+  bool knifeHeld = false;
   bool boostPressed = false;
   bool itemPressed = false;
 
@@ -124,9 +191,52 @@ class Racer {
   bool inKelp = false;
   bool inCurrent = false;
 
-  // Pilot special.
+  /// Nose pitch (radians, + = up): climbs follow the nose.
+  double pitch = 0;
+
+  // Last surface contact (for spark trails).
+  double contactX = 0, contactY = 0, contactH = 0, contactTimer = 0;
+
+  // Anti-trap: time spent crawling against rock, and the rescue lift.
+  double stuckTime = 0;
+  double rescueTimer = 0;
+
+  // Skill moves.
+  double rollTimer = 0;
+  double rollCooldown = 0;
+  double rollDir = 1;
+  double knife = 0; // 0 level … 1 fully on edge (smoothed)
+  int stunts = 0;
+
+  // Physical tumble from impacts (damped springs, radians).
+  double tumbleRoll = 0;
+  double tumbleRollV = 0;
+  double tumbleYaw = 0;
+  double tumbleYawV = 0;
+  double tumblePitch = 0;
+  double tumblePitchV = 0;
+
+  /// Total visual roll of the hull right now (bank + knife + roll + tumble).
+  double get rollAngle {
+    final barrel = rollTimer > 0
+        ? rollDir * (1 - rollTimer / DescentTuning.rollSeconds) * 6.283185307179586
+        : 0.0;
+    final k = knife * (bank >= 0 ? 1.5708 : -1.5708);
+    return bank * (1 - knife) + k + barrel + tumbleRoll;
+  }
+
+  bool get rolling => rollTimer > 0;
+
+  // Ship special (the hull's signature active; charges over its cooldown).
   double special = 0;
   double specialTimer = 0;
+
+  /// Shkval Salvo: torpedoes still to launch, and time to the next one.
+  int salvoLeft = 0;
+  double salvoTimer = 0;
+
+  /// Flak Curtain: time to the next rear flak burst.
+  double flakTimer = 0;
   double cloakTimer = 0;
   bool specialPressed = false;
   bool eliminated = false;
@@ -136,11 +246,39 @@ class Racer {
   int creatureGrazes = 0;
   double weaponCooldown = 0;
 
+  ShipSpecial get shipSpecial => loadout.ship.special;
   bool get specialActive => specialTimer > 0;
+  bool isUsing(ShipSpecial s) => specialTimer > 0 && loadout.ship.special == s;
   bool get specialReady => special >= 1;
   bool get active => !eliminated;
 
-  WeaponType? weapon;
+  /// Held power-up (fire with the POWER-UP button).
+  PowerUp? item;
+
+  /// Force Aegis dome (blocks the next hit) and speed surges (Slipwarp,
+  /// aegis deflect): target speed x [surgeMul] while [surgeTimer] runs.
+  double aegisTimer = 0;
+
+  /// After the dome blocks a hit it shatters over 0.3 s, soaking up the rest
+  /// of that volley (all 3 trident bolts, the whole stinger swarm).
+  double aegisShatter = 0;
+  double surgeTimer = 0;
+  double surgeMul = 1;
+
+  /// Who last landed an attack on this racer, and when (sim time): credits
+  /// a hull breach to the attacker.
+  int lastHitBy = -1;
+  double lastHitAt = -9;
+  double lastDamageAt = -99;
+
+  /// Sonar Disruptor scramble (HUD + muffled audio / bot steering wobble).
+  double disruptTimer = 0;
+
+  /// Inside an Anchor Vortex snare (refreshed every tick while inside).
+  double anchoredTimer = 0;
+
+  bool get shielded => aegisTimer > 0;
+  bool get disrupted => disruptTimer > 0;
   bool launchQueued = false;
   bool launchFouled = false;
 
@@ -158,24 +296,39 @@ class Racer {
   bool get drafting => draftTime >= DescentTuning.draftDelay;
 
   /// Unit vector of the hull's nose (pods dive nose-down, banking into turns).
-  double get noseX => _sin(bank);
-  double get noseY => _cos(bank);
+  double get noseX {
+    final t = (vx / (vy > 400 ? vy : 400)).clamp(-0.45, 0.45);
+    return t / _sqrt1p(t * t);
+  }
 
-  static double _sin(double a) => a - a * a * a / 6 + a * a * a * a * a / 120;
-  static double _cos(double a) => 1 - a * a / 2 + a * a * a * a / 24;
+  double get noseY {
+    final x = noseX;
+    return _sqrt1p(-x * x);
+  }
+
+  /// sqrt(1 + a) for small |a| (deterministic, no dart:math).
+  static double _sqrt1p(double a) {
+    var g = 1.0 + a / 2;
+    for (var i = 0; i < 4; i++) {
+      g = 0.5 * (g + (1 + a) / g);
+    }
+    return g;
+  }
+
 }
 
 /// Lumen orb dropped by the Echo Trail leader.
 class Orb {
-  double x = 0, y = 0, age = 0;
+  double x = 0, y = 0, h = DescentTuning.cruiseAltitude, age = 0;
   bool active = false;
 }
 
 /// Drifting drone-mine in Target Range.
 class Drone {
-  Drone(this.baseX, this.y, this.amp, this.freq, this.phase);
+  Drone(this.baseX, this.y, this.amp, this.freq, this.phase, [this.h = DescentTuning.cruiseAltitude]);
   final double baseX;
   final double y;
+  final double h;
   final double amp;
   final double freq;
   final double phase;
@@ -188,14 +341,18 @@ class Drone {
     if (x < 0) x += twoPi;
     final neg = x > 3.141592653589793;
     if (neg) x -= 3.141592653589793;
-    final v = 16 * x * (3.141592653589793 - x) / (49.34802200544679 - 4 * x * (3.141592653589793 - x));
+    final v =
+        16 *
+        x *
+        (3.141592653589793 - x) /
+        (49.34802200544679 - 4 * x * (3.141592653589793 - x));
     return neg ? -v : v;
   }
 }
 
 /// Bioluminescent spore / ink cloud (from burst urchins): blocks vision.
 class InkCloud {
-  double x = 0, y = 0, age = 0;
+  double x = 0, y = 0, h = DescentTuning.cruiseAltitude, age = 0;
   bool active = false;
   int owner = -1;
   int hitMask = 0;
@@ -212,28 +369,36 @@ class InkCloud {
 class Shot {
   WeaponType type = WeaponType.cavitationTorpedo;
   double x = 0, y = 0, vx = 0, vy = 0, age = 0, life = 1;
+  double h = DescentTuning.cruiseAltitude, vh = 0;
   bool active = false;
   int owner = -1;
   int bounces = 0;
+
+  /// Steers toward the nearest visible rival ahead (swarm bolts, Shkval).
+  bool homing = false;
+
+  /// Racers already hit (piercing Apex Trident bolts hit each hull once).
+  int hitMask = 0;
+
+  /// A harpoon fired as the Pulse-Net Hook (stall instead of a tow).
+  bool net = false;
+
+  /// Auto-locked target (racer index) a homing shot steers for; -1 = seek
+  /// the nearest rival ahead.
+  int target = -1;
+
+  /// Shots fired together (one Trident volley) share an id: one hit per hull.
+  int volley = 0;
 }
 
 /// Hydro-Shock Nova ring, centred on its owner.
 class Pulse {
-  double x = 0, y = 0, age = 0;
+  double x = 0, y = 0, h = DescentTuning.cruiseAltitude, age = 0;
   bool active = false;
   int owner = -1;
   int hitMask = 0;
-  double get radius => DescentTuning.novaRadius * (age / DescentTuning.novaGrow).clamp(0.0, 1.0);
-}
-
-/// Rail-Lance (vertical) or Cryo cutter (horizontal) beam.
-class Beam {
-  WeaponType type = WeaponType.abyssalRailLance;
-  double x = 0, y0 = 0, y1 = 0, xl = 0, xr = 0, age = 0;
-  bool active = false;
-  bool fired = false;
-  int owner = -1;
-  int hitMask = 0;
+  double get radius =>
+      PowerUpTuning.novaRadius * (age / DescentTuning.novaGrow).clamp(0.0, 1.0);
 }
 
 /// Visual + mechanical tow line after a harpoon hit.
@@ -242,6 +407,9 @@ class Tether {
   int owner = -1;
   int target = -1;
   double timer = 0;
+
+  /// Pulse-Net Hook (vs. a plain harpoon tow).
+  bool net = false;
 }
 
 enum RaceEventType {
@@ -257,17 +425,16 @@ enum RaceEventType {
   bump,
   pickup,
   weaponFire,
+  itemUse,
+  aegisBlock,
+  anchored,
+  disrupted,
   shotHit,
   shotImpact,
   novaHit,
-  lanceCharge,
-  lanceFire,
-  lanceHit,
-  fusionBlast,
   flakBounce,
   towHit,
   swarmHit,
-  cutterHit,
   jellyCleared,
   jellyShock,
   creatureShock,
@@ -286,6 +453,14 @@ enum RaceEventType {
   orbCollect,
   droneHit,
   droneCrash,
+  barrelRoll,
+  knifeThread,
+  wingClip,
+  ringPass,
+  lap,
+  hullCritical,
+  hullBreach,
+  hullRebooted,
 }
 
 class RaceEvent {
@@ -295,6 +470,9 @@ class RaceEvent {
   int kind = -1;
   double x = 0;
   double y = 0;
+
+  /// Altitude of the event (−1 = use the racer's altitude).
+  double h = -1;
 }
 
 /// Fixed-capacity event buffer: zero allocations per step.
@@ -309,10 +487,19 @@ class RaceEventBuffer {
 
   void clear() => count = 0;
 
-  void add(RaceEventType type, int racer, double x, double y, [int other = -1, int kind = -1]) {
+  void add(
+    RaceEventType type,
+    int racer,
+    double x,
+    double y, [
+    int other = -1,
+    int kind = -1,
+    double h = -1,
+  ]) {
     if (count >= _items.length) return;
     final e = _items[count++];
     e
+      ..h = h
       ..type = type
       ..racer = racer
       ..other = other
