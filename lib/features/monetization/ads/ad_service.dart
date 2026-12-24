@@ -91,7 +91,24 @@ class HadalAdService {
     _onlineDuelsSinceInterstitial = 0;
   }
 
-  Future<bool> showRewardedAd(RewardedPlacement placement) async {
+  /// Only one full-screen ad may be in flight at a time; repeated calls while
+  /// one is loading/showing get that same result instead of a second ad.
+  Future<bool>? _inFlight;
+
+  Future<bool> _single(Future<bool> Function() show) {
+    final cur = _inFlight;
+    if (cur != null) return cur.then((_) => false);
+    final f = show();
+    _inFlight = f;
+    return f.whenComplete(() => _inFlight = null);
+  }
+
+  Future<bool> showRewardedAd(RewardedPlacement placement) =>
+      _single(() => _showRewarded(placement));
+
+  Future<bool> showInterstitialAd() => _single(_showInterstitial);
+
+  Future<bool> _showRewarded(RewardedPlacement placement) async {
     final gw = _gateway;
     if (gw != null) return gw.showRewarded(placement);
 
@@ -126,7 +143,7 @@ class HadalAdService {
     return completer.future;
   }
 
-  Future<bool> showInterstitialAd() async {
+  Future<bool> _showInterstitial() async {
     final gw = _gateway;
     if (gw != null) return gw.showInterstitial();
 
