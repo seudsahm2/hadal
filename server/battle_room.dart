@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 import 'package:hadal/features/descent/sim/pilot_spec.dart';
 import 'package:hadal/features/descent/sim/race_entities.dart';
@@ -152,16 +154,18 @@ class BattleRoom {
   final _pending = <int, _Controls>{};
   final _events = <List<Object>>[];
   final _steps = <List<num>>[];
-  final _departed = <String>{};
+  // Whether each pilot who left chose to.
+  final _departed = <String, bool>{};
   final _retirements = <List<Object>>[];
   bool individualDnf = false;
   bool participating(String id) =>
-      members.contains(id) && !_departed.contains(id);
+      members.contains(id) && !_departed.containsKey(id);
+  bool forfeited(int seat) => _departed[members[seat]] ?? false;
   bool get empty => _departed.length == members.length;
 
   void depart(String id, {required bool forfeit}) {
     if (!participating(id) || finished) return;
-    _departed.add(id);
+    _departed[id] = forfeit;
     final seat = members.indexOf(id);
     _recording?._add(sim.ticks, seat, null, forfeit);
     _neutralize(seat);

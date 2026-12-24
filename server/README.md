@@ -10,7 +10,7 @@ On each phone use **Multiplayer → Find Race**. Keep the game open. Each phone 
 
 ## USB development host
 
-This is a development host for [phases 02–04](../docs/ONLINE_BATTLE_PLAN.md). The command-line server checks Supabase sessions and runs the Shelf simulation on loopback. It never persists race results or rewards. Keep it off the public internet.
+This is a development host for [phases 02–04](../docs/ONLINE_BATTLE_PLAN.md). The command-line server checks Supabase sessions and runs the Shelf simulation on loopback. It does not save race results. Keep it off the public internet.
 
 ## Reproduce
 
@@ -77,6 +77,17 @@ After assignment, prepare the scene and send `{"type":"loaded"}`. Every pilot ha
 
 Both axes must be finite within −1 to +1. Button bits 1, 2, 4 and 8 mean boost, roll, use and special. Bit 16 holds the knife-edge control. The room drops unknown fields, replayed samples and invalid ranges. It neutralizes held controls after 15 ticks without input. The server takes 60 fixed steps per second, broadcasting one identical frame every three ticks and a final frame when everyone finishes. See `BattleRoom.takeFrame` for the current compact list fields.
 
+## Saved results
+
+The cloud host saves every race that started through `record_race` in Supabase. See [the migration](../supabase/migrations/20261224143118_race_results.sql). `RaceRecord` builds the result from the host's own simulation under a random race ID. `RaceOutbox` sends it until the database confirms, waiting 1 to 60 seconds between tries, and never blocks a race. The local and ngrok hosts have no outbox and save nothing.
+
+- Finishers earn the same Lumens as in an offline race. Pilots who left or lost connection earn none. A cancelled race is saved as void with its reason.
+- The outbox lives in memory. A host that crashes before the database confirms loses that result. A normal stop gets eight seconds to deliver.
+- Each finished race keeps its inputs. `RaceRecord.reproduces` replays them and compares the result. Run it away from the host, because it takes longer than a live race can wait.
+- `SUPABASE_RACE_KEY` is a Supabase secret key used only by the cloud host. Give the host its own key, so it can be revoked alone. It has full database access, so never put it in the app, the repository or a log.
+
+Check both sides with `./tools/test_database.ps1`.
+
 ## Race timing
 
 Every frame carries `srv: [sentUs, [arrivedUs per seat]]` on the host's monotonic clock. At the finish each client sends one `timing` message of whole numbers. The internet host appends both sides to `build/race-timing.log` (set `HADAL_RACE_TIMING=0` to disable). Lines hold the course, seat and numbers only. Clients and hosts without this support ignore it. Nothing here affects playback, hits or results.
@@ -95,4 +106,4 @@ Check the attribution with `dart --packages=.dart_tool/package_config.json tools
 - Add TLS, shared seat reservations across hosts, match IDs, session revocation checks, skill and latency matching, rate limits and bandwidth limits before remote use. Tickets and active seats are currently in memory on one host.
 - The Shelf renderer now replays the confirmed control steps from the seed and reconciles hull state and order every frame. Add prediction, a full recovery snapshot and internet latency testing. Short in-process outages can replay confirmed frames.
 - Individual departures require every ready message to advertise `dnf: 1` and the start message to confirm it. Older rooms and pre-play departures retain cancellation. In live rooms `forfeit` applies only to its sender. Close 4001 signals leave, 4002 an unrecoverable client failure. Recoverable disconnects get 300 neutral ticks. The host sends each retirement in the affected frame as `retired: [[stepOffset, seat, isForfeit]]` with zero-based offsets. Replay applies it before that step. Hull finish time stays null for unplaced seats. Earned times survive subsequent departures. Ranked penalties remain undecided.
-- Keep the deterministic tests and the two-device internet release check distinct. There is no rating or reward settlement in this host.
+- Keep the deterministic tests and the two-device internet release check distinct. There is no rating in this host.

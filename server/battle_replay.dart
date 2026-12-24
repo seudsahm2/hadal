@@ -20,56 +20,71 @@ class BattleReplay {
     _events.add((tick: tick, seat: seat, input: input, forfeit: forfeit));
   }
 
-  bool verifies(BattleRoom room) {
-    final original = room.sim;
-    if (!identical(room._recording, this) ||
-        !room.finished ||
-        rules != currentRules ||
-        original.seed != seed ||
-        original.track.laps != laps ||
-        original.fairCombat != fairCombat) {
-      return false;
+  /// The saved form. Pilots are left out, because the race already lists them.
+  String encode() => base64Encode(
+    zlib.encode(
+      utf8.encode(
+        jsonEncode({
+          'rules': rules,
+          'combat': fairCombat,
+          // Kind 0 input, 1 neutral controls, 2 lost connection, 3 forfeit.
+          'events': [
+            for (final e in _events)
+              if (e.input case final i?)
+                [e.tick, e.seat, 0, i.seq, i.steer, i.climb, i.buttons, i.move]
+              else
+                [e.tick, e.seat, e.forfeit == null ? 1 : (e.forfeit! ? 3 : 2)],
+          ],
+        }),
+      ),
+    ),
+  );
+
+  /// Runs saved inputs through the current simulation. Costs a tenth of a
+  /// second or more, so never call it on a host with live races. Throws
+  /// [FormatException] when the inputs do not lead to a finished race.
+  static BattleRoom replay(
+    String encoded, {
+    required List<String> seats,
+    required int seed,
+    required int laps,
+  }) {
+    final saved = jsonDecode(utf8.decode(zlib.decode(base64Decode(encoded))));
+    if (saved['rules'] != currentRules) {
+      throw FormatException('Saved under rules ${saved['rules']}');
     }
-    final copy = BattleRoom._seated(seats, seed, laps, fairCombat);
+    final room = BattleRoom._seated(seats, seed, laps, saved['combat'] as bool);
+    final events = saved['events'] as List;
     var cursor = 0;
-    for (var tick = 0; tick < original.ticks; tick++) {
-      if (copy.finished) return false;
-      while (cursor < _events.length && _events[cursor].tick == tick) {
-        final event = _events[cursor++];
-        final pilot = seats[event.seat];
-        final input = event.input;
-        if (input != null) {
-          if (!copy.accept(pilot, {
-            'type': 'input',
-            'seq': input.seq,
-            'steer': input.steer,
-            'climb': input.climb,
-            'buttons': input.buttons,
-            if (input.move != null) 'move': input.move,
-          }))
-            return false;
-        } else if (event.forfeit != null) {
-          copy.depart(pilot, forfeit: event.forfeit!);
-        } else {
-          copy.neutralize(pilot);
+    // The host cancels a race after three minutes.
+    while (!room.finished && room.sim.ticks < 12000) {
+      while (cursor < events.length && events[cursor][0] == room.sim.ticks) {
+        final e = events[cursor++] as List;
+        final pilot = seats[e[1] as int];
+        switch (e[2]) {
+          case 0:
+            final accepted = room.accept(pilot, {
+              'type': 'input',
+              'seq': e[3],
+              'steer': e[4],
+              'climb': e[5],
+              'buttons': e[6],
+              if (e[7] != null) 'move': e[7],
+            });
+            if (!accepted) throw const FormatException('Refused input');
+          case 1:
+            room.neutralize(pilot);
+          default:
+            room.depart(pilot, forfeit: e[2] == 3);
         }
       }
-      copy.step();
-      if (tick % 60 == 59) copy.takeFrame();
+      room.step();
+      // Frames are not needed here, but an unread one keeps growing.
+      if (room.sim.ticks % 60 == 0) room.takeFrame();
     }
-    if (!copy.finished || cursor != _events.length) return false;
-    for (var i = 0; i < seats.length; i++) {
-      final a = original.racers[i], b = copy.sim.racers[i];
-      if (original.order[i] != copy.sim.order[i] ||
-          a.place != b.place ||
-          a.finishTime != b.finishTime ||
-          a.eliminated != b.eliminated ||
-          a.lapSplits.length != b.lapSplits.length)
-        return false;
-      for (var j = 0; j < a.lapSplits.length; j++) {
-        if (a.lapSplits[j] != b.lapSplits[j]) return false;
-      }
+    if (!room.finished || cursor != events.length) {
+      throw const FormatException('Inputs do not finish the race');
     }
-    return true;
+    return room;
   }
 }

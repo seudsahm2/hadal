@@ -541,3 +541,20 @@ Live Supabase project, with the developer's approval. Before the change it ran P
 A check inside a cancelled transaction used three existing guest accounts. The race saved once, its retry returned duplicate, the finisher saw one seat and 60 Lumens and no rival seat, an outsider saw no race, and a pilot could not save a race. Afterwards the new tables were empty and the profile, name and user counts were unchanged. The security advisor adds notes for guest accounts reading their own rows and for the input table having no reader policy. Both are intended.
 
 Next P03.5. The race host saves each verified result and retries until the database confirms it.
+
+## December 24 | P03.5 the host saves results, local tests
+
+Local only. The live race host is unchanged.
+
+`RaceRecord` and `RaceOutbox` replace the simulated settlement ledger. Each started race gets a random ID. When it ends, the host sends the result, the inputs and the Lumens to `record_race` and retries until the database confirms. Permanent refusals are logged with the race ID and dropped, so one bad race cannot block the others. Quick and private races pay the same as an offline race, through one shared `racePayout`.
+
+- The simulated ledger replayed every race on the host before accepting it. That took 107 to 247 ms on this PC for six seats. The live host has a quarter of a CPU, so it could stall other races. The replay is now a separate audit from the saved inputs, and it reproduces place, time and Lumens after inputs, a forfeit and a lost connection.
+- Cause found while testing: `_depart` cancelled the race as soon as nobody was connected, even if a pilot had already finished. A winner who left before the last rival did lost the result. The race now runs to its end when someone has finished. The new test fails without the fix.
+- Limit: the outbox is in memory. A host crash before confirmation loses that result, and the app must show a reward as saved only once the database has it. The app does not show online rewards yet. That is P06.4.
+- Still open for P03.4: the three-minute deadline cancels a race even when some pilots have finished.
+
+Evidence: 45 tests in five files covering the outbox, host, restart, rooms, fairness and six-way finishes. `./tools/test_database.ps1` also saves host records for two to six seats and their void versions in PostgreSQL 17, once each, with a refused second payment. The cloud host compiles.
+
+The other seven online test files passed too. `tools/shelf_replay.dart` first differed from its recordings of 21 December, and the previous server code differed in the same way. Those predate the combat update that changed the race on purpose. New recordings were made and all five schedules match, including the saved-input audit.
+
+Next the developer creates a separate Supabase secret key and adds it to AletCloud as `SUPABASE_RACE_KEY`. Then release the host, race once and check the saved rows.

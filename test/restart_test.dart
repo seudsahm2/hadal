@@ -5,8 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hadal/features/multiplayer/data/battle_session.dart';
 import 'package:hadal/features/multiplayer/data/battle_transport.dart';
 import '../server/local_battle.dart';
-import '../server/simulated_settlement.dart';
+import '../server/race_store.dart';
 import '../server/battle_room.dart';
+import 'race_store_test.dart' show MemoryStore;
 import 'six_finish_test.dart' show grid, client;
 
 // Only streams and JSON. No bind, HTTP client, DNS or socket connection.
@@ -74,8 +75,11 @@ void main() {
   for (final ticks in [0, 3, 240]) {
     test('restart at $ticks ticks cancels six seats exactly once', () async {
       final peers = List.generate(6, (_) => Peer());
-      final ledger = SimulatedSettlements();
-      final host = LocalRaceHost.offlineTest(peers: peers, settlements: ledger);
+      final store = MemoryStore();
+      final host = LocalRaceHost.offlineTest(
+        peers: peers,
+        outbox: RaceOutbox(store),
+      );
       for (final p in peers) {
         p.deliver({'type': 'ready', 'v': 1, 'dnf': 1, 'combat': 1});
       }
@@ -90,8 +94,11 @@ void main() {
       }
       if (ticks == 240) peers.last.stalled = true;
       await Future.wait([host.stop(), host.stop()]);
-      expect(ledger.receipts.single.cancelled, isTrue);
-      expect(ledger.postings, isEmpty);
+      final race = store.saved.values.single.race;
+      expect(race['outcome'], 'void');
+      expect(race['reason'], 'restart');
+      expect(race['seats'], hasLength(6));
+      expect('$race', isNot(contains('lumen')));
       host.step();
       for (final p in peers) {
         expect(p.closeCode, WebSocketStatus.goingAway);

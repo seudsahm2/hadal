@@ -1,10 +1,12 @@
 import 'dart:io';
 
 import '../local_battle.dart';
+import '../race_store.dart';
 import '../seat_tickets.dart';
 
 /// Private preview on a container platform that terminates HTTPS itself.
-/// Every setting comes from the environment. There is no private key here.
+/// Every setting comes from the environment. The database key can save races
+/// and must never reach a phone or the repository.
 Future<void> main() async {
   String need(String key) {
     final value = Platform.environment[key] ?? '';
@@ -14,10 +16,8 @@ Future<void> main() async {
 
   final access = need('SHELF_ACCESS');
   if (access.length < 32) throw StateError('SHELF_ACCESS is too short');
-  final project = ProjectAuth(
-    Uri.parse(need('SUPABASE_URL')),
-    need('SUPABASE_ANON_KEY'),
-  );
+  final origin = Uri.parse(need('SUPABASE_URL'));
+  final project = ProjectAuth(origin, need('SUPABASE_ANON_KEY'));
   final clock = Stopwatch()..start();
   final attempts = <int>[];
   Future<String?> reserve(String token, String name) async {
@@ -31,6 +31,10 @@ Future<void> main() async {
   final host = LocalRaceHost.authenticated(
     SeatTickets(project.verify, reserve: reserve),
     access: access,
+    outbox: RaceOutbox(
+      SupabaseRaceStore(origin, need('SUPABASE_RACE_KEY')),
+      trace: stdout.writeln,
+    ),
   )..timingTrace = stdout.writeln;
   await host.start(
     port: int.parse(Platform.environment['PORT'] ?? '10000'),

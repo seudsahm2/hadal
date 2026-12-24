@@ -7,6 +7,7 @@ import 'package:hadal/features/descent/career/career_data.dart';
 import 'package:hadal/features/descent/render/descent_hud_model.dart';
 import 'package:hadal/features/descent/sim/pilot_spec.dart';
 import 'package:hadal/features/descent/sim/race_entities.dart';
+import 'package:hadal/features/descent/sim/race_payout.dart';
 import 'package:hadal/features/descent/sim/ship_spec.dart';
 import 'package:hadal/features/descent/story/descent_story.dart';
 
@@ -586,7 +587,7 @@ class DescentProgressController extends Notifier<DescentProgress> {
     if (daily) delta = 0;
     if (delta < 0 && p.rank < 300) delta = 0;
     final newRank = (p.rank + delta).clamp(0, 99999);
-    final lumen = const [60, 40, 25, 15][idx] + o.lumen;
+    final lumen = racePayout(o.place) + o.lumen;
 
     int? fragment;
     if (o.place == 1 && p.fragments < DescentStory.fragments.length) {

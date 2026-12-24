@@ -1,7 +1,7 @@
 # Local PostgreSQL only. No credentials, ports or data from an existing instance.
 param(
     [string]$Bin = 'C:\Program Files\PostgreSQL\17\bin',
-    [string[]]$Tests = @('guest_boundaries', 'race_results')
+    [string[]]$Tests = @('guest_boundaries', 'race_results', 'race_records')
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
@@ -26,10 +26,18 @@ try {
     $ctl.WaitForExit()
     if ($ctl.ExitCode) { throw 'Local test database did not start' }
     $running = $true
+    $records = (Join-Path $work 'records.sql').Replace('\', '/')
+    if ($Tests -contains 'race_records') {
+        Push-Location $root
+        try { $sql = & dart --packages=.dart_tool/package_config.json tools/race_record_sql.dart }
+        finally { Pop-Location }
+        if ($LASTEXITCODE) { throw 'Could not build the host records' }
+        [IO.File]::WriteAllLines($records, [string[]]$sql)
+    }
     foreach ($name in $Tests) {
         & "$Bin\createdb.exe" -h 127.0.0.1 -p $port -U shelf_test -w $name
         if ($LASTEXITCODE) { throw "Could not create the $name database" }
-        & "$Bin\psql.exe" -X -q -h 127.0.0.1 -p $port -U shelf_test -d $name -w -f (Join-Path $root "supabase/tests/$name.psql")
+        & "$Bin\psql.exe" -X -q -h 127.0.0.1 -p $port -U shelf_test -d $name -w -v "records=$records" -f (Join-Path $root "supabase/tests/$name.psql")
         if ($LASTEXITCODE) { throw "$name failed" }
     }
 } finally {

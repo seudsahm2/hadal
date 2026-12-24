@@ -2,6 +2,7 @@
 import 'dart:convert';
 import 'dart:io';
 import '../server/battle_room.dart';
+import '../server/race_record.dart';
 
 void main(List<String> args) {
   final folder = Directory('build/shelf-replay')..createSync(recursive: true);
@@ -49,7 +50,7 @@ void main(List<String> args) {
         laps: data['laps'],
         fairCombat: false,
       );
-      final journal = hz == 60 ? room.recordReplay() : null;
+      if (hz == 60) room.recordReplay();
       int cursor = 0, frame = 0, tick = 0;
       for (int vsync = 1; !room.finished && vsync < 300 * hz; vsync++) {
         while (!room.finished && tick < vsync * 60 ~/ hz) {
@@ -74,8 +75,11 @@ void main(List<String> args) {
           frame != frames.length) {
         throw StateError('Incomplete replay');
       }
-      if (journal != null && !journal.verifies(room)) {
-        throw StateError('Host journal did not reproduce the result');
+      if (hz == 60) {
+        final record = RaceRecord.finished('replay', room, mode: 'quick');
+        if (!RaceRecord.reproduces(record.race, record.inputs!)) {
+          throw StateError('Saved inputs did not reproduce the result');
+        }
       }
     }
     final events = frames.expand((f) => f['events'] as List);

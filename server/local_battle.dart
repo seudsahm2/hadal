@@ -5,7 +5,8 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'battle_room.dart';
-import 'simulated_settlement.dart';
+import 'race_record.dart';
+import 'race_store.dart';
 import 'seat_tickets.dart';
 import 'race_timing.dart';
 import 'package:hadal/features/multiplayer/domain/pilot_name.dart';
@@ -30,21 +31,23 @@ class LocalRaceHost {
     clientNoContextTakeover: true,
     serverNoContextTakeover: true,
   );
-  LocalRaceHost.offlineTest({
-    Iterable<WebSocket> peers = const [],
-    SimulatedSettlements? settlements,
-  }) : _settlements = settlements,
-       _tickets = null,
-       previewAccess = '' {
+  LocalRaceHost.offlineTest({Iterable<WebSocket> peers = const [], this.outbox})
+    : _tickets = null,
+      previewAccess = '' {
     for (final peer in peers) {
       _listen('socket-${++_serial}', peer);
     }
   }
-  LocalRaceHost.authenticated(SeatTickets tickets, {String access = ''})
-    : _settlements = null,
-      _tickets = tickets,
-      previewAccess = access;
-  final SimulatedSettlements? _settlements;
+  LocalRaceHost.authenticated(
+    SeatTickets tickets, {
+    String access = '',
+    this.outbox,
+  }) : _tickets = tickets,
+       previewAccess = access;
+
+  /// Where results go. Without one, races are played but not saved.
+  final RaceOutbox? outbox;
+  final _matches = <BattleRoom, ({String id, String mode})>{};
   final String previewAccess;
   final SeatTickets? _tickets;
   final _clock = Stopwatch();
@@ -104,8 +107,7 @@ class LocalRaceHost {
       _clock.start();
       _timer = Timer.periodic(const Duration(milliseconds: 8), (_) {
         final target = _clock.elapsedMicroseconds * 60 ~/ 1000000;
-        final late =
-            _clock.elapsedMicroseconds - (_ticks + 1) * 1000000 ~/ 60;
+        final late = _clock.elapsedMicroseconds - (_ticks + 1) * 1000000 ~/ 60;
         if (late >= 0) {
           for (final timing in _timing.values) {
             timing.lateness(late);
@@ -328,7 +330,7 @@ class LocalRaceHost {
               for (final member in group) {
                 _private.remove(member);
               }
-              _start(group);
+              _start(group, mode: 'private');
             }
           } else if (_queue.waiting.contains(id)) {
             _queue.vote(id);
@@ -527,12 +529,27 @@ class LocalRaceHost {
     _loaded.remove(id);
     _forgetSeat(id);
     _trace(room, 'departed seat=${room.members.indexOf(id)} forfeit=$forfeit');
-    if (room.empty) _end(room, 'disconnected');
+    // A pilot who already finished keeps the result after everyone has left.
+    if (room.empty && !room.sim.racers.any((r) => r.finished)) {
+      _end(room, 'disconnected');
+    }
   }
 
   void _end(BattleRoom room, String? reason) {
     if (!_rooms.remove(room)) return;
-    _settlements?.settle(room, cancel: reason != null);
+    final match = _matches.remove(room);
+    if (match != null) {
+      outbox?.add(
+        reason == null
+            ? RaceRecord.finished(match.id, room, mode: match.mode)
+            : RaceRecord.cancelled(
+                match.id,
+                room,
+                mode: match.mode,
+                reason: reason,
+              ),
+      );
+    }
     _trace(room, 'end=${reason ?? "finish"} order=${room.sim.order.join(",")}');
     _loading.remove(room);
     final timing = _timing.remove(room);
@@ -562,7 +579,7 @@ class LocalRaceHost {
     }
   }
 
-  void _start(List<String> seats) {
+  void _start(List<String> seats, {String mode = 'quick'}) {
     final room = BattleRoom(
       seats,
       seed: math.Random.secure().nextInt(1 << 30),
@@ -570,7 +587,10 @@ class LocalRaceHost {
     )..individualDnf = seats.every(_dnfCapable.contains);
     _rooms.add(room);
     _timing[room] = HostTiming(room.members.length);
-    _settlements?.register(room);
+    if (outbox != null) {
+      room.recordReplay();
+      _matches[room] = (id: RaceRecord.newId(), mode: mode);
+    }
     _loading[room] = _ticks;
     final names = _roster(room.members);
     _trace(
@@ -697,6 +717,7 @@ class LocalRaceHost {
       }),
     );
     await _server?.close(force: true);
+    await outbox?.close(const Duration(seconds: 8));
   }
 }
 
