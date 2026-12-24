@@ -587,3 +587,17 @@ The limit is a safety net. Ships always move forward, so idle pilots finish too.
 Tests with two and six pilots check the saved result, the message to each pilot, the saved inputs and what the current app shows. They fail without the fix. 48 tests in five files pass, and both replay recordings match. The offline test host now accepts a fixed course, so these results repeat. Real courses stay random.
 
 Next release to the live host during a scripted race. The race in progress must end as cancelled without penalty for both players, be saved as void with the reason restart, and the next race must work.
+
+## December 24 | P03.4 live host restarted during an A56 race
+
+Live host and database, private preview. The A56 on build 23, steered by script, against the scripted guest in the public queue. Pushing to `race-host` did not start a build within eight minutes, although GitHub is now connected. The developer pressed Redeploy while races were running.
+
+- Five races finished and were saved, each with one reward per pilot. Four ran before the restart and one after it.
+- The restart hit the fifth race. The A56 and the guest both showed "Host restarting. Race cancelled without penalty." The database holds that race as void with the reason restart, two void seats and no reward. The old host delivered it during its shutdown.
+- Retry on the A56 joined a new race on the new host. It finished and paid 60 and 40 Lumens.
+
+The live host now has the new time limit. The limit itself was only triggered in local tests, because a real race never gets near it. An abrupt crash was simulated locally, not on the live host.
+
+The A56 trip was 712 to 724 ms at the median with a fastest path near 500 ms in the four of these races that were read, against 80 ms earlier today. Input to screen was about 770 ms. The guest stayed at 35 ms. Cause: a VPN was active on the phone. Pings to three other services took about 280 ms with little variation, so the detour affects everything, not the race host. Visible freezes were still 0 in those races. Do not compare these races with the earlier LTE results. Check for an active VPN before every phone measurement.
+
+Next P02.4, safe saves across phones, starting with how offline Lumens and the online reward ledger become one balance.
