@@ -466,3 +466,19 @@ No visible freeze in any of them. `tools/shelf_clock.dart` counted empty buffers
 A56 updated in place to 22. No race on it yet.
 
 Next measure two A56 LTE races and get the developer's opinion of the steering.
+
+## December 24 | P05.1 five races played by hand on build 22
+
+Real network, private preview. The developer on the A56 against the scripted guest through the Addis Ababa host. The network type was not checked during play. All five races finished with a result. A56 times in ms.
+
+| Course | Trip p50 / p95 | Input to screen p50 / p95 | Packet gaps | Longest gap | Visible freezes | Longest |
+|---|---|---|---|---|---|---|
+| 89396796 | 85 / 173 | 170 / 237 | 35 | 250 | 2 | 67 |
+| 514468048 | 85 / 171 | 175 / 256 | 26 | 282 | 3 | 248 |
+| 624450294 | 94 / 203 | 187 / 260 | 48 | 200 | 2 | 83 |
+| 910591349 | 86 / 157 | 173 / 227 | 23 | 117 | 1 | 66 |
+| 587979294 | 80 / 182 | 170 / 242 | 35 | 316 | 3 | 83 |
+
+Median input to screen fell from 230 to 239 on build 21 to 170 to 187, close to the simulated 175. The trip itself is unchanged. The smaller reserve exposes more gaps. Visible freezes rose from 2 to 11 over five races, which the simulation did not predict. Its model has no collisions, stuns or walls, and gliding is off or held in those moments. That is the suspect, not yet checked. Host p95 tick lateness 7.8 ms, worst 18.3 ms.
+
+Next hear how the steering feels, then find which moments still freeze.
