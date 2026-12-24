@@ -558,3 +558,9 @@ Evidence: 45 tests in five files covering the outbox, host, restart, rooms, fair
 The other seven online test files passed too. `tools/shelf_replay.dart` first differed from its recordings of 21 December, and the previous server code differed in the same way. Those predate the combat update that changed the race on purpose. New recordings were made and all five schedules match, including the saved-input audit.
 
 Next the developer creates a separate Supabase secret key and adds it to AletCloud as `SUPABASE_RACE_KEY`. Then release the host, race once and check the saved rows.
+
+## December 24 | P03.5 release waiting for a rebuild
+
+The developer added `SUPABASE_RACE_KEY` on AletCloud. Commit d6b1353 is on the `race-host` branch. Six minutes later the live host was still the earlier build. The repository has no webhook, so the earlier note that every push rebuilds is wrong. A release is a push to `race-host` and then Redeploy in the AletCloud console. The developer presses it, because the tool that could do it returns the private settings.
+
+Next Redeploy, then run one scripted race and check the saved rows.

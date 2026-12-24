@@ -1,5 +1,5 @@
 # HADAL race host. The game itself is built with Flutter, not with this file.
-# Cloud builds follow the race-host branch, so a push there is a release.
+# Release by pushing to the race-host branch, then pressing Redeploy in AletCloud.
 FROM dart:stable AS build
 WORKDIR /app
 COPY server/cloud/packages.yaml ./pubspec.yaml
