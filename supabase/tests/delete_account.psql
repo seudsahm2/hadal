@@ -5,7 +5,7 @@
 \ir ../migrations/20261221195316_reserve_battle_names.sql
 \ir ../migrations/20261224143118_race_results.sql
 \ir ../migrations/20261224155115_cloud_saves.sql
-\ir ../migrations/20261224200000_delete_account.sql
+\ir ../migrations/20261224163040_delete_account.sql
 insert into auth.users select ('00000000-0000-0000-0000-00000000000' || n)::uuid
   from generate_series(1, 2) n;
 insert into public.profiles (id) select id from auth.users;

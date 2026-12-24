@@ -652,3 +652,11 @@ The account button is on the home screen, and the save status moved there from t
 Google is in testing mode, so only listed testers can sign in. A public release needs a home page and a privacy policy. Google Play also asks for a web page where an account can be deleted.
 
 Next add `delete_account` to the live database with the developer's approval, install version 24 on the A56 and check linking, sign out and restore with a real Google account.
+
+## December 24 | Account deletion live, version 24 on the A56
+
+Live database, approved by the developer. The migration is applied as 20261224163040. A temporary guest saved progress through the public API and deleted itself. Repeating the call was harmless, a save afterwards was refused, and the session stopped working. Signed-out calls are refused. The other accounts, rewards and races are unchanged.
+
+Version 24 (1.1.0-beta.23+24) is installed on the A56 as an upgrade over 23. It has not been opened yet.
+
+Next on the A56 with a real Google account: link the guest, check the save, sign out, sign in again.
