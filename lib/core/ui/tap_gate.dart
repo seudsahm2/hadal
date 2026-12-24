@@ -9,6 +9,11 @@ import 'package:flutter/widgets.dart';
 /// listeners and never touch this.
 abstract final class TapGate {
   static final Stopwatch _clock = Stopwatch()..start();
+
+  /// Tests supply their own time so a slow machine cannot reopen the gate.
+  @visibleForTesting
+  static int Function()? testClock;
+  static int get _now => testClock?.call() ?? _clock.elapsedMilliseconds;
   static int _closedUntil = 0;
   static int _busy = 0;
 
@@ -16,7 +21,7 @@ abstract final class TapGate {
   static const int tapMs = 420;
 
   static bool get isOpen =>
-      _busy == 0 && _clock.elapsedMilliseconds >= _closedUntil;
+      _busy == 0 && _now >= _closedUntil;
 
   /// True when a tap may fire now; closes the gate for [holdMs].
   static bool accept({int holdMs = tapMs}) {
@@ -27,7 +32,7 @@ abstract final class TapGate {
 
   /// Keep the gate closed for at least [ms] from now.
   static void hold(int ms) {
-    final t = _clock.elapsedMilliseconds + ms;
+    final t = _now + ms;
     if (t > _closedUntil) _closedUntil = t;
   }
 

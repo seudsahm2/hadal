@@ -6,7 +6,13 @@ import 'package:hadal/features/descent/ui/hadal_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  setUp(TapGate.reset);
+  var now = 0;
+  setUp(() {
+    now = 0;
+    TapGate.testClock = () => now;
+    TapGate.reset();
+  });
+  tearDown(() => TapGate.testClock = null);
 
   test('one accepted tap closes the gate briefly', () {
     expect(TapGate.accept(), isTrue);
@@ -41,6 +47,7 @@ void main() {
     for (var i = 0; i < 5; i++) {
       await tester.tap(find.text('GO'));
       await tester.pump(const Duration(milliseconds: 30));
+      now += 30;
     }
     expect(n, 1);
   });
@@ -68,6 +75,7 @@ void main() {
 
     tryPush();
     await tester.pump(const Duration(milliseconds: 100));
+    now += 100;
     tryPush();
     expect(pushes, 1);
     await tester.pumpAndSettle();
