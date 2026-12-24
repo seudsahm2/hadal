@@ -564,3 +564,14 @@ Next the developer creates a separate Supabase secret key and adds it to AletClo
 The developer added `SUPABASE_RACE_KEY` on AletCloud. Commit d6b1353 is on the `race-host` branch. Six minutes later the live host was still the earlier build. The repository has no webhook, so the earlier note that every push rebuilds is wrong. A release is a push to `race-host` and then Redeploy in the AletCloud console. The developer presses it, because the tool that could do it returns the private settings.
 
 Next Redeploy, then run one scripted race and check the saved rows.
+
+## December 24 | P03.5 verified on the live host
+
+Live race host and live database, two scripted guests in a private room, no phone. The developer connected GitHub to AletCloud and redeployed. The new host started at 14:55 UTC.
+
+The race on course 1028152355 ended with P2 first in 47.215 s and P1 second in 51.052 s on both clients. The database holds one finished private race with the same places and times, owned seats and one reward each, 66 and 46 Lumens. It was recorded about 2.6 s after the host's timing line, with no retry or refusal in the log. Host p95 tick lateness 7.9 ms, worst 9.8 ms, so saving did not disturb the race. Retries and simultaneous delivery were tested locally only. The live inputs have not been replayed.
+
+- Inputs took 46 KB for this race. The free database holds 500 MB, so roughly ten thousand such races would fill it, fewer with more pilots. Old inputs need an expiry date before public play. This belongs with P13.2.
+- Whether a push to `race-host` now rebuilds by itself is unknown until the next release.
+
+Next P03.4. Fix the three-minute deadline that cancels finished pilots, then check a restart of the real service during a race.
