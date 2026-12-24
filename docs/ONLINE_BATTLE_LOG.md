@@ -482,3 +482,20 @@ Real network, private preview. The developer on the A56 against the scripted gue
 Median input to screen fell from 230 to 239 on build 21 to 170 to 187, close to the simulated 175. The trip itself is unchanged. The smaller reserve exposes more gaps. Visible freezes rose from 2 to 11 over five races, which the simulation did not predict. Its model has no collisions, stuns or walls, and gliding is off or held in those moments. That is the suspect, not yet checked. Host p95 tick lateness 7.8 ms, worst 18.3 ms.
 
 Next hear how the steering feels, then find which moments still freeze.
+
+## December 24 | P05.1 freezes while stunned or broken, build 23
+
+The developer finds build 22 smooth and noticed one or two freezes. `tools/shelf_freeze.dart` now runs 24 simulated combat races with regular packet gaps and names the state of the ship at each visible freeze. Nearly all came from gliding being switched off while the pilot's own ship was stunned or broken. Such a ship still drifts, so it now glides like any other. Rescue, finish, elimination, blinks and walls still stop a glide.
+
+Local simulation, 24 races per row.
+
+| Packet gaps | Freezes before | Freezes now | Farthest a hurt ship was drawn from its true place |
+|---|---|---|---|
+| 200 ms every 1.1 s | 8 | 0 | 18 units |
+| 300 ms every 1.7 s | 46 | 1, at a wall | 42 units |
+
+Ordinary glides were off by up to 214 units on 7 of 131,230 frames. That is not from this change. A blink during a gap is the likely cause, not checked. The gap replay still gives the same race and never draws a ship in rock. The clock check still counts no freezes.
+
+Eleven online test files passed, 66 tests. The signed profile APK is built with SHA-256 `67F6E1E414A5FEB88586814F2AB59AA040F7D8D5EBECC8E0235ADDE30ECCCB27`. It was not yet on the A56 when this was written. No real network race on it yet.
+
+Next install it in place, race it on LTE and compare visible freezes with the 11 in five races on build 22.

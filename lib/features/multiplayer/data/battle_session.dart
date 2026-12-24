@@ -654,15 +654,13 @@ class BattleSession {
     return remainder;
   }
 
-  /// Only ordinary flight continues on screen while packets are missing.
+  /// A stunned or broken hull still drifts, so it may glide like any other.
   static bool _mayGlide(RaceSim sim) {
     final me = sim.viewPilot;
     if (me == null ||
         sim.phase != RacePhase.racing ||
         me.finished ||
         me.eliminated ||
-        me.stunned ||
-        me.breached ||
         me.rescueTimer > 0) {
       return false;
     }

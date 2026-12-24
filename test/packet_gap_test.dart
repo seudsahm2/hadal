@@ -3,6 +3,7 @@ import 'package:hadal/features/descent/sim/race_sim.dart';
 import 'package:hadal/features/multiplayer/data/race_timing.dart';
 import 'package:hadal/features/multiplayer/data/rival_motion.dart';
 
+import '../tools/shelf_freeze.dart' as combat;
 import '../tools/shelf_gap.dart' show worst;
 
 void main() {
@@ -21,6 +22,17 @@ void main() {
       expect(r.hold, lessThanOrEqualTo(hold), reason: '$gap s froze');
       expect(r.jump, lessThanOrEqualTo(jump), reason: '$gap s jumped');
     }
+  });
+
+  test('a stunned or broken ship keeps drifting through short gaps', () {
+    var hurt = 0;
+    for (var seed = 1; seed <= 6; seed++) {
+      final r = combat.race(seed * 7919, .2, 1.1);
+      hurt += r['hurt glides'] ?? 0;
+      expect(r['freezes'], 0, reason: 'course ${seed * 7919}: $r');
+      expect(r['backwards'] ?? 0, 0);
+    }
+    expect(hurt, greaterThan(0));
   });
 
   test('a glide is bounded and stops when it is not allowed', () {
