@@ -1,4 +1,5 @@
 import 'package:flame/cache.dart';
+import 'package:flutter/services.dart' show AssetManifest, rootBundle;
 import 'package:flame/components.dart';
 import 'package:hadal/features/game/domain/pod_hull.dart';
 
@@ -14,11 +15,21 @@ class HadalSpriteCache {
   Sprite? empMine;
 
   Future<void> preloadAll(Images images) async {
-    vesperaDart = await _tryLoadSprite(images, 'pod_vespera_dart.png');
-    aegisBastion = await _tryLoadSprite(images, 'pod_aegis_bastion.png');
-    specterMk4 = await _tryLoadSprite(images, 'pod_specter_mk4.png');
-    aetherOre = await _tryLoadSprite(images, 'aether_ore.png');
-    empMine = await _tryLoadSprite(images, 'emp_mine.png');
+    // The original pods have procedural fallbacks. Skip absent files before
+    // Flame caches failed loads and reports them outside the caller's future.
+    final bundled = (await AssetManifest.loadFromAssetBundle(
+      rootBundle,
+    )).listAssets().toSet();
+    Future<Sprite?> optional(String name) async {
+      if (!bundled.contains('assets/images/$name')) return null;
+      return _tryLoadSprite(images, name);
+    }
+
+    vesperaDart = await optional('pod_vespera_dart.png');
+    aegisBastion = await optional('pod_aegis_bastion.png');
+    specterMk4 = await optional('pod_specter_mk4.png');
+    aetherOre = await optional('aether_ore.png');
+    empMine = await optional('emp_mine.png');
   }
 
   Sprite? spriteForHull(PodHullId hullId) {

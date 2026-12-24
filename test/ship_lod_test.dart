@@ -14,8 +14,8 @@ import 'package:hadal/features/descent/ui/ship_model_view.dart';
 /// normalised length. Also writes preview sheets to build/ship_previews/.
 void main() {
   const ids = [
-    'tier1_rov7_reef_striker',
-    'tier2_uaf9_shadow_ray',
+    'rov7_tidelance',
+    'uaf9_shadow_ray',
     'tier3_vx1_abyssal_viper',
     'tier4_s12_barracuda',
     'tier5_kr5_crimson_mako',

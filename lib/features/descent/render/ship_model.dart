@@ -156,6 +156,10 @@ class _Mat {
   bool textured = false;
   bool blend = false;
   bool doubleSided = false;
+  // Small coplanar panels may request a sort offset in local model units.
+  double relief = 0;
+  bool ceramic = false;
+  bool satin = false;
   bool accent = false;
   bool fx = false;
   double metal = 0;
@@ -393,6 +397,11 @@ class ShipModel {
           ..eb = e[2].toDouble();
       }
       final n = mat.name;
+      if (mj['extras'] case {'relief': num relief}) {
+        mat.relief=relief.toDouble();
+        mat.ceramic=n=='Porcelain';
+        mat.satin=true;
+      }
       // Team-colour parts: the jet's neon/visor, and the v3 hulls' cyan
       // emissive strips (gold/amber/orange trims keep their designed colour).
       mat.accent =
@@ -989,6 +998,14 @@ class ShipModel {
 
         // Baked hull paint (accent parts take the team colour as-is).
         var vbr = br, vbg = bg, vbb = bb;
+        if (mat.ceramic) {
+          // Contrast trim on the pump nacelles remains visible from chase view.
+          if (px.abs()>1.6 && (pz+2.46).abs()<.14) {
+            vbr=.84;
+            vbg=.13;
+            vbb=.025;
+          }
+        }
         if (vcol != null && !(mat.accent && look.teamAccent)) {
           vbr *= vcol[v * 3];
           vbg *= vcol[v * 3 + 1];
@@ -1054,6 +1071,12 @@ class ShipModel {
           r = vbr * (amb * 0.66 + diff * 1.15 + diff2 * 0.34) + (spec * 1.25 + env * 0.55) * tr + rim * ar;
           gg = vbg * (amb * 0.84 + diff * 1.12 + diff2 * 0.27) + (spec * 1.25 + env * 0.85) * tg + rim * ag;
           b = vbb * (amb * 0.96 + diff * 1.08 + diff2 * 0.14) + (spec * 1.25 + env * 1.0) * tb + rim * ab;
+          if (mat.satin && !emissive) {
+            // Compress bright surface reflections to retain panel separation.
+            r=r/(.91+.40*r);
+            gg=gg/(.91+.40*gg);
+            b=b/(.91+.40*b);
+          }
           if (emissive) {
             r = r * 0.3 + er;
             gg = gg * 0.3 + eg;
@@ -1087,7 +1110,7 @@ class ShipModel {
               dh = _wp[i0 * 3 + 2] - cam.camH;
           if (fx * dx + fy * dy + fh * dh > 0) continue;
         }
-        final d = _dz[i0] + _dz[i1] + _dz[i2];
+        final d = _dz[i0] + _dz[i1] + _dz[i2] - 3*mat.relief*pose.scale;
         _triD[triCount] = d;
         _triList[triCount] = t;
         triCount++;
