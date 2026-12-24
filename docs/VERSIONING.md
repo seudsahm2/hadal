@@ -17,6 +17,10 @@ Each release advances the integer build across all stages, including promotions.
 
 Before distribution, record changes and compatibility, run tests and check, build without overriding Flutter version flags, verify the package name, signature and version, then test an upgrade with existing progress. Archive the artifact and SHA-256 under its full version. Use a fresh build number even when reverting a released change. Keep server protocol compatibility separate from marketing versions.
 
+## 1.1.0-beta.16+17
+
+In development, not distributed. Builds 14 to 16 were installed on phones without advancing the manifest, so 17 is the next unused number. Adds per-stage race timing in Race Stats. The host stamps are optional and older builds ignore them.
+
 ## 1.1.0-beta.12+13
 
 Private arm64 profile update. Seven rotating pickup devices and combat effects revised. Retains Slipwarp, build 12 race rules and the private replay target.
