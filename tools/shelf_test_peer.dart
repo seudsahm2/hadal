@@ -81,6 +81,15 @@ Future<void> main(List<String> args) async {
       await _runPeer();
       return;
     }
+    // Agrees to one rematch, then plays it.
+    if (args.length == 1 && args.single == '--internet-rematch') {
+      await _runPeer(rematches: 1);
+      return;
+    }
+    if (args.length == 1 && args.single == '--internet-pair-rematch') {
+      await Future.wait([_runPeer(rematches: 1), _runPeer(rematches: 1)]);
+      return;
+    }
     if (args.length != 1 || args.single != '--internet-pair') {
       throw StateError('Explicit --internet-pair required.');
     }
@@ -102,9 +111,10 @@ Future<void> _runPeer({
   String invite = '',
   BattleSession? session,
   Completer<String>? created,
+  int rematches = 0,
 }) async {
   final project = ProjectAuth.local();
-  final client =
+  var client =
       session ??
       BattleSession(
         pilotName: 'Test${math.Random.secure().nextInt(9999999)}',
@@ -121,7 +131,7 @@ Future<void> _runPeer({
     var seenInput = false;
     var heldActions = 0, presses = 0;
     var lastRecovery = 0;
-    client.changed = () {
+    void report() {
       if (client.stage == BattleStage.racing) {
         stdout.writeln(
           'Seat ${client.seat} tick ${client.received} reconnecting=${client.reconnecting} recoveries=${client.recoveries}',
@@ -134,9 +144,11 @@ Future<void> _runPeer({
         if (!created.isCompleted) created.complete(client.roomCode);
         if (client.count == 2) client.startNow();
       }
-    };
+    }
+
+    client.changed = report;
     await client.join(token);
-    while (clock.elapsed.inSeconds < 240) {
+    while (clock.elapsed.inSeconds < 240 * (1 + rematches)) {
       await Future<void>.delayed(const Duration(milliseconds: 14));
       if (client.stage == BattleStage.failed) {
         stdout.writeln(
@@ -201,7 +213,25 @@ Future<void> _runPeer({
         stdout.writeln(
           'Other controls observed: $seenInput. Move events: $gestures. Combat contacts: $hits.',
         );
-        return;
+        stdout.writeln(
+          'Race saved: ${client.raceId.isNotEmpty}. Counts by seat: '
+          '${client.counts?.map((c) => [c.passes, c.hits, c.taken, c.breaches, c.escapes]).join(' ')}',
+        );
+        stdout.writeln('Same race as the host: ${client.agreement}');
+        if (rematches-- <= 0) return;
+        final last = client;
+        final limit = clock.elapsed + const Duration(seconds: 33);
+        while (!last.rematchStarted && clock.elapsed < limit) {
+          if (last.rematchOpen && !last.wantsRematch) last.voteRematch(true);
+          await Future<void>.delayed(const Duration(milliseconds: 200));
+        }
+        stdout.writeln('Rematch started: ${last.rematchStarted}');
+        if (!last.rematchStarted) return;
+        client = BattleSession(pilotName: last.pilotName)..changed = report;
+        client.enterRematch(last);
+        last.dispose();
+        sim = null;
+        next = heldActions = lastRecovery = 0;
       }
       if (client.stage != BattleStage.racing) continue;
       if (drop != null &&

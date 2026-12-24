@@ -10,6 +10,7 @@ import 'package:hadal/features/descent/sim/race_sim.dart';
 import 'package:hadal/features/multiplayer/data/battle_transport.dart';
 import 'package:hadal/features/multiplayer/domain/race_awards.dart';
 import 'finish_ledger.dart';
+import 'race_agreement.dart';
 import 'race_metrics.dart';
 import 'rival_motion.dart';
 import 'steering_preview.dart';
@@ -29,6 +30,7 @@ class BattleSession {
   }) : _transport = transport ?? BattleTransport(port);
   final String pilotName, invite;
   final metrics = RaceMetrics();
+  final agreement = RaceAgreement();
   final preview = SteeringPreview();
   final rivals = RivalMotion();
   double _sentSteer = 0, _sentClimb = 0;
@@ -819,6 +821,7 @@ class BattleSession {
   }
 
   void _correct(RaceSim sim, Map frame) {
+    agreement.check(sim, frame);
     preview.acknowledge((frame['ack'] as List)[seat] as int);
     final hulls = frame['hulls'] as List;
     for (final r in sim.racers) {
