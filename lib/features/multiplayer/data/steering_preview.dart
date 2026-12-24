@@ -7,7 +7,10 @@ import '../../descent/sim/race_sim.dart';
 /// Visual deltas only. Never advance the race, predict forward progress,
 /// replay a button, or change a hull that participates in collisions.
 class SteeringPreview {
-  static const horizon = 8;
+  /// Attitude may follow the stick over a whole mobile round trip. Position
+  /// uses only the newest part, so a hull never appears to clear a rock that
+  /// the host says it hit.
+  static const horizon = 16, positionHorizon = 8;
   final _samples = Queue<({int seq, double steer, double climb})>();
   double _fraction = 0, _idle = 0;
   int _tick = -1, _ack = -1;
@@ -82,7 +85,9 @@ class SteeringPreview {
     // Only the difference belongs to the local stick. Do not add drift twice.
     var predicted = (bank: r.bank, vx: r.vx, pitch: r.pitch, vh: r.vh);
     var baseline = predicted;
+    var moving = predicted, still = predicted;
     double dx = 0, dh = 0;
+    var skip = _samples.length - positionHorizon;
     for (final sample in _samples) {
       if (!changed) break;
       predicted = RaceSim.steeringStep(
@@ -92,15 +97,19 @@ class SteeringPreview {
         sample.climb,
       );
       baseline = RaceSim.steeringStep(r, baseline, r.steer, r.climb);
-      dx += (predicted.vx - baseline.vx) * RaceSim.dt;
-      dh += (predicted.vh - baseline.vh) * RaceSim.dt;
+      if (skip-- > 0) continue;
+      moving = RaceSim.steeringStep(r, moving, sample.steer, sample.climb);
+      still = RaceSim.steeringStep(r, still, r.steer, r.climb);
+      dx += (moving.vx - still.vx) * RaceSim.dt;
+      dh += (moving.vh - still.vh) * RaceSim.dt;
     }
     final blend = 1 - math.exp(-seconds * 26);
     x += (dx.clamp(-12.0, 12.0) - x) * blend;
     h += (dh.clamp(-6.0, 6.0) - h) * blend;
-    bank += ((predicted.bank - baseline.bank).clamp(-.24, .24) - bank) * blend;
+    final tilt = 1 - math.exp(-seconds * 45);
+    bank += ((predicted.bank - baseline.bank).clamp(-.42, .42) - bank) * tilt;
     pitch +=
-        ((predicted.pitch - baseline.pitch).clamp(-.14, .14) - pitch) * blend;
+        ((predicted.pitch - baseline.pitch).clamp(-.22, .22) - pitch) * tilt;
     // Acknowledged turns already contribute to the displayed attitude.
     bank = bank.clamp(
       -DescentTuning.maxBank - r.bank,

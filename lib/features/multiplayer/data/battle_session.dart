@@ -578,7 +578,13 @@ class BattleSession {
 
   double advance(double seconds, RaceSim sim, void Function() effects) {
     if (stage != BattleStage.racing || _disposed) return 0;
-    if (taps != 0 || move != null) _sendControls();
+    // The timer repeats held controls. A new stick direction leaves at once.
+    if (taps != 0 ||
+        move != null ||
+        (steer - _sentSteer).abs() > .06 ||
+        (climb - _sentClimb).abs() > .06) {
+      _sendControls();
+    }
     // The host sends three ticks at once. Prime one extra packet, then
     // play at the display cadence instead of repaying every network stall
     // as a single jump on the next packet.

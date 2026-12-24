@@ -40,7 +40,7 @@ void main() {
       void paint(int frame, int seq, double stick) {
         sim.ticks = (frame + 1) * 60 ~/ hz;
         p.update(sim, 1 / hz, seq, stick, stick);
-        expect(p.pending, lessThanOrEqualTo(8));
+        expect(p.pending, lessThanOrEqualTo(SteeringPreview.horizon));
         expect(p.x.abs(), lessThanOrEqualTo(12));
         expect(p.h.abs(), lessThanOrEqualTo(6));
       }
@@ -49,7 +49,7 @@ void main() {
         paint(f, 1, 1);
         if (f + 1 == (hz / 60).ceil()) expect(p.bank, greaterThan(0));
       }
-      expect(p.pending, 8);
+      expect(p.pending, SteeringPreview.horizon);
       expect(p.x, greaterThan(0));
       expect(p.h, greaterThan(0));
       for (int f = hz ~/ 3; f < 2 * hz ~/ 3; f++) {
@@ -58,7 +58,7 @@ void main() {
       expect(p.x, lessThan(0));
       expect(p.pitch, lessThan(0));
       p.acknowledge(1);
-      expect(p.pending, 8);
+      expect(p.pending, SteeringPreview.horizon);
       final before = p.x;
       p.acknowledge(2);
       expect(p.pending, 0);
@@ -83,6 +83,28 @@ void main() {
       ), initial);
     });
   }
+
+  test('tilt covers a longer delay than sideways movement', () {
+    final sim = openWater(), p = SteeringPreview();
+    (double, double) after(int ticks) {
+      p.reset();
+      for (var i = 0; i < ticks; i++) {
+        sim.ticks++;
+        p.update(sim, RaceSim.dt, 1, 1, 0);
+      }
+      for (var i = 0; i < 40; i++) {
+        sim.ticks++;
+        p.update(sim, 1e-9, 1, 1, 0);
+        p.update(sim, RaceSim.dt, 1, 1, 0);
+        if (ticks < SteeringPreview.horizon) break;
+      }
+      return (p.bank, p.x);
+    }
+
+    final short = after(8), long = after(SteeringPreview.horizon);
+    expect(long.$1, greaterThan(short.$1 * 1.15));
+    expect(long.$2, lessThanOrEqualTo(12));
+  });
 
   test(
     'stalls decay, neutral and stun clear, and old acks cannot reopen inputs',

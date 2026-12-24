@@ -2,6 +2,7 @@
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:hadal/features/descent/sim/race_sim.dart';
+import 'package:hadal/features/multiplayer/data/race_clock_sync.dart';
 import 'package:hadal/features/multiplayer/data/race_metrics.dart';
 import 'package:hadal/features/multiplayer/data/rival_motion.dart';
 import '../server/battle_room.dart';
@@ -9,25 +10,32 @@ import 'shelf_fairness.dart' show Link;
 
 class Playback {
   final clock = ConfirmedClock();
-  int played = 0, empty = 0;
-  double phase = 0;
+  int played = 0, freezes = 0;
+  double phase = 0, hold = 0;
   void paint(double dt, int received, bool finished, double? target) {
     final available = received - played;
-    if (clock.playing && available == 0 && !finished) empty++;
     var budget = clock.budget(
       dt,
       available,
       finished,
       target: target,
       playedTick: played,
+      glide: available <= 0,
     );
     if (budget > 12) throw StateError('Step limit');
     while (budget-- > 0 && played < received) {
       clock.played();
       played++;
     }
-    phase =
-        played + clock.remainder(played == received && !finished) / RaceSim.dt;
+    final next =
+        played +
+        clock.remainder(played == received, gliding: !finished) / RaceSim.dt;
+    // A freeze is what a pilot would see, not a packet hidden by a glide.
+    final moving = !clock.playing || finished || next - phase >= dt * 60 * .25;
+    final before = hold;
+    hold = moving ? 0 : hold + dt;
+    if (before <= .05 && hold > .05) freezes++;
+    phase = next;
     if (played > received) throw StateError('Unconfirmed progress');
   }
 }
@@ -112,8 +120,8 @@ void run(int ms, int loss) {
       if (t > 120 && end == 0 && estimate != null) {
         c.errors.add((estimate - half / 2).abs());
         // Measure phase against the configured one-way delay, independent
-        // of the estimate, allowing the same two-packet buffer on both paths.
-        final desired = half / 2 - ms * .06 - 6;
+        // of the estimate, allowing the same reserve on both paths.
+        final desired = half / 2 - ms * .06 - RaceClockSync.reserve;
         oldPhase += (desired - c.old.phase).abs();
         syncedPhase += (desired - c.synced.phase).abs();
         paints++;
@@ -134,16 +142,15 @@ void run(int ms, int loss) {
     throw StateError('Incomplete playback or missing synchronization');
   }
   final worst = clients.map((c) => percentile(c.errors)).reduce(math.max);
-  int empty(bool synced) => clients.fold(
+  int freezes(bool synced) => clients.fold(
     0,
-    (sum, c) => sum + (synced ? c.synced.empty : c.old.empty),
+    (sum, c) => sum + (synced ? c.synced.freezes : c.old.freezes),
   );
   stdout.writeln(
-    '$ms ms $loss% worst p95=${worst.toStringAsFixed(2)} ticks, mean phase error ${(oldPhase / paints).toStringAsFixed(2)} -> ${(syncedPhase / paints).toStringAsFixed(2)}, empty ${empty(false)} -> ${empty(true)}',
+    '$ms ms $loss% worst p95=${worst.toStringAsFixed(2)} ticks, mean phase error ${(oldPhase / paints).toStringAsFixed(2)} -> ${(syncedPhase / paints).toStringAsFixed(2)}, freezes ${freezes(false)} -> ${freezes(true)}',
   );
   if (worst > 3) throw StateError('Clock error exceeded three ticks');
-  // Both modes share one catch-up. A few frames in thousands is noise.
-  if (empty(true) > empty(false) * 1.01 ||
+  if (freezes(true) > freezes(false) ||
       syncedPhase > oldPhase + paints ||
       (loss == 0 && syncedPhase >= oldPhase)) {
     throw StateError('Playback starvation or phase regression');

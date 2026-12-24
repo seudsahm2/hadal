@@ -46,7 +46,7 @@ void main() {
       us += 50000;
     }
     expect(metrics.estimatedHostTick, closeTo(15, 1e-6));
-    expect(metrics.playbackTarget, closeTo(5, 1e-6));
+    expect(metrics.playbackTarget, closeTo(7.5, 1e-6));
     metrics.breakWindow();
     expect(metrics.playbackTarget, isNull);
   });
@@ -68,7 +68,7 @@ void main() {
     expect(sync.hostTick(1200000), isNull);
   });
 
-  test('a spike adds only one packet of reserve and it expires', () {
+  test('a delay spike does not hold the picture back', () {
     final sync = RaceClockSync();
     for (int i = 1; i <= 64; i++) {
       final us = i * 50000;
@@ -76,7 +76,7 @@ void main() {
       if (i >= 3) {
         expect(
           sync.playbackTarget(us),
-          closeTo(i * 3 - 7 - (i >= 4 && i < 64 ? 3 : 0), 1e-6),
+          closeTo(i * 3 - RaceClockSync.reserve, 1e-6),
         );
       }
     }
@@ -88,7 +88,7 @@ void main() {
       int available = 8,
       bool finalFrame = false,
     }) {
-      final clock = ConfirmedClock();
+      final clock = ConfirmedClock()..playing = true;
       int played = 0;
       for (int i = 0; i < 100; i++) {
         var steps = clock.budget(
@@ -106,10 +106,11 @@ void main() {
       return played + clock.remainder(false) / RaceSim.dt;
     }
 
-    expect(progress(1e6, available: 5), 0);
+    expect(ConfirmedClock().budget(RaceSim.dt, 5, false, target: 1e6), 0);
     expect(progress(1e6), closeTo(108, 1e-6));
     expect(progress(-1e6), closeTo(96, 1e-6));
-    expect(progress(1e6, available: 7), closeTo(100, 1e-6));
+    expect(progress(1e6, available: 7), closeTo(108, 1e-6));
+    expect(progress(1e6, available: 2), closeTo(100, 1e-6));
     expect(progress(-1e6, finalFrame: true), closeTo(100, 1e-6));
     expect(ConfirmedClock().budget(1, 100, false, target: 1e6), 12);
   });

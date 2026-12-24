@@ -29,14 +29,16 @@ class ConfirmedClock {
     var rate = available > 9
         ? 1.08
         : (available < 3 && !finalFrame ? .96 : 1.0);
-    if (target != null && !finalFrame && available >= 3 && available <= 9) {
+    if (target != null && !finalFrame && available <= 9) {
       // Correct phase gradually within the original pace limits. A clock
       // sample cannot authorize extra ticks or override starvation handling.
       final error = (target - playedTick - (_elapsed + seconds) / RaceSim.dt)
           .clamp(-4.0, 4.0);
       if (error.abs() > .5) {
-        // Do not consume the safety margin to chase a delayed clock sample.
-        rate = (1 + error * .02).clamp(.96, available >= 8 ? 1.08 : 1.0);
+        // Do not chase a delayed clock sample with a nearly empty buffer.
+        rate = (1 + error * .02).clamp(.96, available >= 3 ? 1.08 : 1.0);
+      } else {
+        rate = 1;
       }
     }
     final over = _elapsed - RaceSim.dt;

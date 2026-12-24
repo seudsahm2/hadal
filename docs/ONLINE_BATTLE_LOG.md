@@ -446,3 +446,23 @@ Real network, private preview. The developer played the A56 against the scripted
 | 463100843 | 207 | 239 / 312 | 4 | 149 | 0 |
 
 Host p95 tick lateness 7.8 ms, worst tick 22.4 ms. No reconnects reported by the guest. Player feedback on steering and hits is pending.
+
+## December 24 | P05.1 lighter online steering, build 22
+
+The developer finds online steering slightly heavy on build 21 and offline steering smooth. Buttons, hits and rock damage feel right, so their rules are unchanged.
+
+Input to screen was about 236 ms at the median while the trip took about 85 ms. Most of the rest was the playback reserve of 7 ticks, plus 3 more for three seconds after any late packet. Both predate gliding. The reserve is now 4.5 ticks and the late-packet rule is gone. A new stick direction leaves on the next frame instead of the 33 ms timer. The tilt preview covers 16 ticks and settles faster. The sideways preview keeps its 8 ticks and limits, so a hull does not appear to clear a rock the host says it hit.
+
+Local simulation, `tools/shelf_buffer.dart`, 12 seeds of 45 s each. Input to screen p50 / p95 in ms. The immediate stick update is not in this model.
+
+| Link | Before | Now | Time gliding before | Now |
+|---|---|---|---|---|
+| Fixed 3 ms path, 2 ms jitter | 142 / 142 | 108 / 108 | 0% | 0% |
+| LTE | 192 / 225 | 125 / 158 | 0.3% | 1.3% |
+| Poor LTE, closest to the A56 races | 242 / 292 | 175 / 258 | 1.3% | 8.0% |
+
+No visible freeze in any of them. `tools/shelf_clock.dart` counted empty buffers as freezes. It now glides like the game and counts what a pilot would see, zero in all nine conditions. The gap replay results are unchanged. Eleven online test files passed, 64 tests.
+
+A56 updated in place to 22. No race on it yet.
+
+Next measure two A56 LTE races and get the developer's opinion of the steering.

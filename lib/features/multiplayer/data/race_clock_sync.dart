@@ -10,14 +10,13 @@ class RaceClockSync {
   static double _ticks(int us) => us * hz / 1000000;
   final _window = Queue<({int at, double transit, double offset})>();
   int _lastUs = -1, _lastFrame = -1;
-  int _reserveUntil = -1;
   bool _locked = false;
   double _offset = 0, _transit = 0;
 
   void reset() {
     _window.clear();
     _locked = false;
-    _lastUs = _lastFrame = _reserveUntil = -1;
+    _lastUs = _lastFrame = -1;
     _offset = _transit = 0;
   }
 
@@ -53,9 +52,6 @@ class RaceClockSync {
     for (final entry in _window) {
       if (entry.transit < best.transit) best = entry;
     }
-    // A delayed exchange may be followed by another retry. Keep one extra
-    // packet in reserve for up to three seconds, independent of spike size.
-    if (transit > best.transit + 3) _reserveUntil = nowUs + 3000000;
     if (!_locked) {
       _locked = _window.length >= 3;
       _offset = best.offset;
@@ -79,11 +75,11 @@ class RaceClockSync {
     return _ticks(nowUs) + _offset;
   }
 
-  // Two three-tick packets plus one tick of jitter above the fastest path.
+  /// One three-tick packet plus a small margin above the fastest path. Late
+  /// packets are covered by gliding, so a larger reserve only delays steering.
+  static const reserve = 4.5;
   double? playbackTarget(int nowUs) {
     final tick = hostTick(nowUs);
-    return tick == null
-        ? null
-        : tick - _transit - 7 - (nowUs < _reserveUntil ? 3 : 0);
+    return tick == null ? null : tick - _transit - reserve;
   }
 }
