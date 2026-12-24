@@ -3,7 +3,7 @@
 \ir ../migrations/001_hadal_schema.sql
 \ir ../migrations/20261218113440_guest_boundaries.sql
 \ir ../migrations/20261221195316_reserve_battle_names.sql
-\ir ../migrations/20261224180000_race_results.sql
+\ir ../migrations/20261224143118_race_results.sql
 
 insert into auth.users select ('00000000-0000-0000-0000-00000000000' || n)::uuid
   from generate_series(1, 7) n;
@@ -230,6 +230,6 @@ end $$;
 -- The documented rollback leaves the earlier tables working.
 drop function public.record_race(uuid, jsonb, text);
 drop table public.reward_ledger, public.race_replays, public.race_seats, public.races;
-\ir ../migrations/20261224180000_race_results.sql
+\ir ../migrations/20261224143118_race_results.sql
 select count(*) >= 0 as intact from public.battle_names \gset
 \echo 'Race result checks passed'

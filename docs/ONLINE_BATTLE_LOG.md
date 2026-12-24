@@ -526,10 +526,18 @@ The developer paused the heat and freeze work and asked for the open tasks in th
 
 Local PostgreSQL 17 only. Nothing applied to the live project.
 
-`20261224180000_race_results.sql` adds races, race seats, race inputs and a reward ledger. One function, `record_race`, is the only writer. It saves a race with its seats and rewards together or not at all. Only the server role can call it, and that role cannot edit or delete a saved result. Pilots read their own seats, rewards and races, without the seed, inputs or rivals' account IDs.
+`20261224143118_race_results.sql` adds races, race seats, race inputs and a reward ledger. One function, `record_race`, is the only writer. It saves a race with its seats and rewards together or not at all. Only the server role can call it, and that role cannot edit or delete a saved result. Pilots read their own seats, rewards and races, without the seed, inputs or rivals' account IDs.
 
 Two parts of the task changed. Rooms need no table, because a room cannot continue without its host. Rating tables wait for P07.1, because their columns depend on the rating rules.
 
 `./tools/test_database.ps1` replaces `test_guest_boundaries.ps1`. It runs the earlier guest checks and the new race checks, each in its own temporary database. Both pass. Covered: 100 retries, two simultaneous deliveries, the same race with changed rewards or inputs, two to six seats, ties, lost connection, forfeit, void races, an account deleted before the result arrives, 16 malformed results without a partial save, and reads and writes as owner, outsider, signed-out caller and server. The rollback in the migration header was run and the migration applied again.
 
 Next apply the migration to the live project with the developer's approval and check its policies there. Then P03.5, where the race host saves each verified result and retries until the database confirms it.
+
+## December 24 | P02.5 verified on the live project
+
+Live Supabase project, with the developer's approval. Before the change it ran PostgreSQL 17 with the two earlier migrations and four tables. `race_results` was applied as version 20261224143118, and the file carries that version. The live `record_race` body has the same MD5 as the tested file. No client role and not even the service role can write to the four tables. Only the service role can run `record_race`.
+
+A check inside a cancelled transaction used three existing guest accounts. The race saved once, its retry returned duplicate, the finisher saw one seat and 60 Lumens and no rival seat, an outsider saw no race, and a pilot could not save a race. Afterwards the new tables were empty and the profile, name and user counts were unchanged. The security advisor adds notes for guest accounts reading their own rows and for the input table having no reader policy. Both are intended.
+
+Next P03.5. The race host saves each verified result and retries until the database confirms it.
