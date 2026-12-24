@@ -8,6 +8,7 @@ import 'package:hadal/features/descent/progress/descent_progress.dart';
 import 'package:hadal/features/descent/progress/progress_merge.dart';
 import 'package:hadal/features/descent/progress/save_link.dart';
 import 'package:hadal/features/multiplayer/data/hadal_supabase_client.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 typedef CloudSave = ({
   int revision,
@@ -31,8 +32,9 @@ abstract class SaveGateway {
 }
 
 class SupabaseSaveGateway implements SaveGateway {
+  SupabaseSaveGateway(this._client);
   static const _limit = Duration(seconds: 15);
-  final _client = HadalSupabaseClient.instance.clientOrNull;
+  final SupabaseClient? _client;
 
   @override
   String? get account => _client?.auth.currentUser?.id;
@@ -327,7 +329,7 @@ class SaveSync extends Notifier<SaveState> {
 }
 
 final saveGatewayProvider = Provider<SaveGateway>(
-  (ref) => SupabaseSaveGateway(),
+  (ref) => SupabaseSaveGateway(HadalSupabaseClient.instance.clientOrNull),
 );
 
 final saveSyncProvider = NotifierProvider<SaveSync, SaveState>(SaveSync.new);

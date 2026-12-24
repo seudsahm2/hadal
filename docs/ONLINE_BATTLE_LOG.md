@@ -620,3 +620,18 @@ The database test script once failed to start while other tests ran. It chose po
 Online winnings appear when the pilot leaves the online screen. If the host has not saved the race by then, they appear at the next sync.
 
 Next apply the migration to the live database with the developer's approval, then check two installations with one real account. P02.3 follows, because a guest account cannot be opened on a second phone yet.
+
+## December 24 | P02.4 cloud saves on the live database
+
+Live database, approved by the developer. The migration is applied as 20261224155115. No app build uses it yet, and no phone was involved.
+
+The game's own sync code ran on the PC as three installations on one temporary guest account. Everything went through the public API.
+
+- Two installations bought the same ship apart, one of them lost a reply, and both ended with the same save, one ship price and all earnings.
+- The third had its own progress, was asked to choose, and replaced the account's save. The old one was kept.
+- Signed-out calls and direct table writes were refused.
+- One sync took 0.2 to 0.7 s from the PC.
+
+Online winnings in the balance were tested locally only, because this account had no races. The temporary account and its save were deleted. The security advisor reports only what is intended: guests may sign in, and signed-in pilots may call `save_progress` and `pilot_cards`.
+
+Next P02.3, optional Google sign-in, recovery, logout and account deletion. Then version 24 with both, and a restore check on a real phone.
