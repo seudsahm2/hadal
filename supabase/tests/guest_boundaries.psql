@@ -1,0 +1,107 @@
+-- Only run with tools/test_guest_boundaries.ps1 in its new private cluster.
+\set ON_ERROR_STOP on
+create role anon;
+create role authenticated;
+create role service_role bypassrls;
+create schema auth;
+create table auth.users(id uuid primary key);
+create function auth.uid() returns uuid language sql stable as
+  $$ select current_setting('request.jwt.claim.sub',true)::uuid $$;
+create function auth.role() returns text language sql stable as
+  $$ select current_setting('request.jwt.claim.role',true) $$;
+grant usage on schema auth to authenticated, anon, service_role;
+alter default privileges in schema public grant all on tables to authenticated, anon, service_role;
+\ir ../migrations/001_hadal_schema.sql
+\ir ../migrations/20261218113440_guest_boundaries.sql
+\ir ../migrations/20261218113440_guest_boundaries.sql
+\ir ../checks/guest_review.sql
+
+insert into auth.users values ('00000000-0000-0000-0000-000000000001'),
+ ('00000000-0000-0000-0000-000000000002'), ('00000000-0000-0000-0000-000000000003');
+set role anon;
+do $$ begin
+  begin
+    perform 1 from public.profiles;
+    raise exception 'anon read';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+set role authenticated;
+set request.jwt.claim.role = 'authenticated';
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+do $$ begin
+  begin
+    insert into public.profiles(id,elo_rating) values(auth.uid(),1500);
+    raise exception 'client rating insert';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.profiles(id) values('00000000-0000-0000-0000-000000000002');
+    raise exception 'cross-account profile creation';
+  exception when insufficient_privilege then null;
+  end;
+  insert into public.profiles(id) values(auth.uid());
+  insert into public.profiles(id, selected_pod_id, selected_cosmetic_id, equipped_deck)
+    values(auth.uid(),'pod_test','skin_test',array['pulse'])
+    on conflict(id) do update set id=excluded.id, selected_pod_id=excluded.selected_pod_id,
+      selected_cosmetic_id=excluded.selected_cosmetic_id, equipped_deck=excluded.equipped_deck;
+  if not exists(select 1 from public.profiles where selected_pod_id='pod_test' and elo_rating=1000)
+    then raise exception 'own upsert'; end if;
+  begin
+    update public.profiles set aether_shards=7;
+    raise exception 'currency update';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.matchmaking_queue(user_id) values(auth.uid());
+    raise exception 'client queue entry';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.matches(player_a_id,map_seed) values(auth.uid(),7);
+    raise exception 'client match creation';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+set role service_role;
+set request.jwt.claim.role = 'service_role';
+update public.profiles set elo_rating=1010;
+insert into public.profiles(id) values ('00000000-0000-0000-0000-000000000002');
+insert into public.matchmaking_queue(user_id) select id from public.profiles;
+insert into public.matches(player_a_id,player_b_id,map_seed)
+ values(auth.uid(),'00000000-0000-0000-0000-000000000002',42);
+reset role;
+set role authenticated;
+set request.jwt.claim.role = 'authenticated';
+do $$ begin
+  if (select count(*) from public.profiles)<>1 or
+     not exists(select 1 from public.profiles where elo_rating=1010 and id=auth.uid())
+     then raise exception 'owner visibility or service write'; end if;
+  update public.profiles set selected_pod_id='other' where id<>auth.uid();
+  if found then raise exception 'cross-account update'; end if;
+  if (select count(*) from public.matches)<>1 then raise exception 'participant read'; end if;
+  if (select count(*) from public.matchmaking_queue)<>1 then raise exception 'queue visibility'; end if;
+  begin
+    update public.matchmaking_queue set status='matched';
+    raise exception 'client reservation';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.matches set winner_id=auth.uid();
+    raise exception 'client result';
+  exception when insufficient_privilege then null;
+  end;
+  delete from public.matchmaking_queue where user_id<>auth.uid();
+  if found then raise exception 'cross-account cancel'; end if;
+  delete from public.matchmaking_queue where user_id=auth.uid();
+  if not found then raise exception 'own cancel'; end if;
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000003';
+do $$ begin
+  if exists(select 1 from public.matches) or exists(select 1 from public.profiles)
+    or exists(select 1 from public.matchmaking_queue) then raise exception 'outsider read'; end if;
+end $$;
+reset role;
+\echo 'Guest boundary checks passed'
