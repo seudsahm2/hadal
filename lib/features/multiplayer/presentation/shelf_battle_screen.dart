@@ -11,6 +11,7 @@ import 'package:hadal/features/descent/ui/descent_race_screen.dart';
 import 'package:hadal/features/multiplayer/data/battle_session.dart';
 import 'package:hadal/features/multiplayer/data/battle_transport.dart';
 import 'package:hadal/features/multiplayer/data/hadal_supabase_client.dart';
+import 'package:hadal/features/multiplayer/data/race_link.dart';
 import 'package:hadal/features/multiplayer/data/shelf_account.dart';
 
 class ShelfBattleScreen extends StatefulWidget {
@@ -143,7 +144,11 @@ class _ShelfBattleScreenState extends State<ShelfBattleScreen>
     if (focused && mounted) setState(() {});
   }
 
+  final _link = RaceLink();
+
   void _syncRefresh() {
+    final live = session?.stage;
+    _link.hold(live == BattleStage.loading || live == BattleStage.racing);
     final state = WidgetsBinding.instance.lifecycleState;
     if (session?.stage != BattleStage.queued ||
         (state != null && state != AppLifecycleState.resumed)) {
@@ -160,6 +165,7 @@ class _ShelfBattleScreenState extends State<ShelfBattleScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     refresh?.cancel();
+    _link.hold(false);
     session?.dispose();
     super.dispose();
   }

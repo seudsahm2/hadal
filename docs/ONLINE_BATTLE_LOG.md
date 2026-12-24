@@ -354,3 +354,38 @@ Simulation, encoding and compression for a full race cost 2.0% of one PC core wi
 The planned platform is AletCloud in Addis Ababa, free app plan, 0.25 CPU and 256 MB. Its docs say apps do not sleep. WebSocket support is not documented. The PC connects to its website in 33 ms, against 109 ms to Frankfurt. Pushes to the `race-host` branch are releases, because the platform rebuilds on every push and that ends live races.
 
 Next create the app, run two scripted guests through it, then build 19 for the A56.
+
+## December 24 | P04.6 and P05.1 the race host runs in Addis Ababa
+
+Private preview only. The container host runs on the free AletCloud plan (0.25 CPU, 256 MB) from the `race-host` branch. The first image build succeeded. WebSockets work, the HTTPS check passes and a request without the access code gets 403.
+
+Two scripted guests on the PC raced through it, course 346583463, both results agreed. Times in ms.
+
+| Route | Fastest path | Trip p50 | Trip p95 | Input to screen p95 | Freezes |
+|---|---|---|---|---|---|
+| ngrok to the PC | 350 | 395 | 464 | 592 | 4 |
+| Cloudflare tunnel to the PC | 271 | 309 | 340 | 474 | 1 |
+| AletCloud, Addis Ababa | 5 | 39 | 70 | 186 | 0 |
+
+Host p95 tick lateness was 7.8 ms, worst 15.7 ms, so the small plan holds 60 Hz with one two-seat race. More simultaneous races are untested. TCP connect was 13 ms at the median from the PC. The A56 took 67 ms including about 28 ms of command overhead.
+
+A restart or deploy of the app ends live races. Players outside Ethiopia have not been measured.
+
+The A56 results follow in the next entry.
+
+## December 24 | P04.6 and P05.1 build 19 on the A56 and Wi-Fi freezes
+
+Private preview only. A56 upgraded in place to 19, installed SHA-256 matched, first install date kept. Steered over ADB against one scripted guest on the PC, all through the Addis Ababa host. Results agreed in every race. A56 times in ms.
+
+| A56 network | Races | Trip p50 | Trip p95 | Input to screen p95 | Freezes | Longest |
+|---|---|---|---|---|---|---|
+| LTE, build 18, ngrok to the PC | 1 | not recorded | 1693 | not recorded | 8 | not recorded |
+| LTE, build 19 | 1 | 79 | 179 | 279 | 2 | 215 |
+| Probably LTE, build 19 | 1 | 85 | 184 | 288 | 2 | 167 |
+| Wi-Fi, build 19 | 6 | 53 to 55 | 248 to 510 | 329 to 635 | 5 to 10 | 1331 |
+
+The scripted guest had p95 of 62 to 82 and at most one freeze in the same races. Host p95 tick lateness stayed at 7.8 ms. Android thermal status 2.
+
+The freezes are on the A56 Wi-Fi link. With the game idle, 200 of 200 pings to the router returned within 38 ms. During a race the router took up to 1581 ms and delayed replies arrived together. Pings to 1.1.1.1 in the same race peaked at 355 ms. Screenshots were not the cause. Power saving is the suspect, not proven. The shell is not allowed to force the low-latency mode, so build 20 requests it from the app while a race loads or runs (`RaceLink`). Fifteen related tests passed.
+
+Next compare build 20 on the same Wi-Fi with at least three races.
