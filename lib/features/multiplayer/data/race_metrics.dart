@@ -11,6 +11,7 @@ class RaceMetrics {
   final timing = RaceTiming();
   void played(int tick) => timing.played(tick, _now);
   void stepped() => timing.stepped(_now);
+  void shown(double tick) => timing.shown(tick, _now);
   double? get estimatedHostTick => _sync.hostTick(_now);
   double? get playbackTarget => _sync.playbackTarget(_now);
   FramePolicy? policy;

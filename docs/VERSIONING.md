@@ -17,6 +17,10 @@ Each release advances the integer build across all stages, including promotions.
 
 Before distribution, record changes and compatibility, run tests and check, build without overriding Flutter version flags, verify the package name, signature and version, then test an upgrade with existing progress. Archive the artifact and SHA-256 under its full version. Use a fresh build number even when reverting a released change. Keep server protocol compatibility separate from marketing versions.
 
+## 1.1.0-beta.20+21
+
+Private Android profile. Ships glide for up to 0.4 s when race packets stop. Race Stats separates packet gaps from visible freezes. Protocol `shelf-3`, unchanged.
+
 ## 1.1.0-beta.19+20
 
 Private Android profile. Holds low-latency Wi-Fi during online races. Protocol `shelf-3`, unchanged.

@@ -12,11 +12,34 @@ class RaceTiming {
   final _arrivals = <int, ({int at, List<int> sent})>{};
   final _buffer = <int>[], _visible = <int>[], _stalls = <int>[];
   int? _lastStep;
+  // What the pilot saw. A network stall hidden by gliding is not a hold.
+  ({double tick, int us})? _lastShown;
+  int _hold = 0, _holds = 0, _holdMax = 0;
+  double _jump = 0;
 
   /// Forget anything spanning a pause, a hidden app or a reconnect.
   void breakWindow() {
     _arrivals.clear();
     _lastStep = null;
+    _lastShown = null;
+    _hold = 0;
+  }
+
+  /// Call once per display update with the displayed race time in ticks.
+  void shown(double tick, int us) {
+    final last = _lastShown;
+    _lastShown = (tick: tick, us: us);
+    if (last == null || us <= last.us) return;
+    final moved = tick - last.tick, passed = us - last.us;
+    _jump = math.max(_jump, moved - passed * 60 / 1e6);
+    if (moved * 1e6 / 60 >= passed * .25) {
+      _hold = 0;
+      return;
+    }
+    final before = _hold;
+    _hold += passed;
+    if (before <= stallUs && _hold > stallUs) _holds++;
+    _holdMax = math.max(_holdMax, _hold);
   }
 
   void received(int tick, int us, {
@@ -86,6 +109,9 @@ class RaceTiming {
       'stalls': _stalls.length,
       'stallMax': _ms(_stalls.fold<int>(0, math.max)),
       'stallSum': _ms(_stalls.fold<int>(0, (a, b) => a + b)),
+      'seen': _holds,
+      'seenMax': _ms(_holdMax),
+      'jumpTicks': _jump.round(),
     };
     if (_exchanges.isEmpty) return out;
     final up = _exchanges.map((e) => e.up).reduce(math.min);
@@ -119,6 +145,7 @@ class RaceTiming {
         : 'Slowest replies   upload ${s['slowUp']}  ·  server ${s['slowHold']}  ·  download ${s['slowDown']}\n';
     return '$split'
         'Buffer wait ${s['buffer95']}  ·  Input to screen ${s['screen95']}\n'
-        'Freezes ${s['stalls']}  ·  longest ${s['stallMax']} ms\n';
+        'Gaps ${s['stalls']}  ·  longest ${s['stallMax']} ms\n'
+        'Visible freezes ${s['seen']}  ·  longest ${s['seenMax']} ms\n';
   }
 }

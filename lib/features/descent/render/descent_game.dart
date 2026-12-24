@@ -16,6 +16,7 @@ import 'package:flutter/widgets.dart' show KeyEventResult;
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hadal/core/audio/hadal_audio_engine.dart';
 import 'package:hadal/features/multiplayer/data/battle_session.dart';
+import 'package:hadal/features/multiplayer/data/rival_motion.dart' show ConfirmedClock;
 import 'package:hadal/features/descent/render/descent_art.dart';
 import 'package:hadal/features/descent/render/descent_hud_model.dart';
 import 'package:hadal/features/descent/render/combat_marks.dart';
@@ -178,6 +179,11 @@ class DescentGame extends FlameGame with KeyboardEvents {
 
   RaceConfig _config;
   final BattleSession? battle;
+  /// Above 1 only while an online race glides over missing packets.
+  double get _viewAlpha => (_acc / RaceSim.dt).clamp(
+    0.0,
+    battle == null ? 1.0 : ConfirmedClock.maxView,
+  );
   double _viewX(Racer r, double a) => r.prevX + (r.x - r.prevX) * a +
       (battle?.seat == r.index ? battle!.preview.x : battle?.rivals[r.index].x ?? 0.0);
   double _viewY(Racer r, double a) => r.prevY + (r.y - r.prevY) * a +
@@ -764,7 +770,7 @@ class DescentGame extends FlameGame with KeyboardEvents {
     // the raw 60 Hz sim position made the hull shake against the camera on
     // 90/120 Hz screens (worst at boost, where one sim step is ~25 units).
     final f = _focus();
-    final a = (_acc / RaceSim.dt).clamp(0.0, 1.0);
+    final a = _viewAlpha;
     _r3.updateCamera(
       frame,
       f,
@@ -1672,9 +1678,10 @@ class DescentGame extends FlameGame with KeyboardEvents {
       final a = _viewRoll(r);
       final span = 37.0 * _hullScale;
       final ca = math.cos(a), sa = math.sin(a);
-      final x = _viewX(r, 1), h = _viewH(r, 1);
+      final now = math.max(1.0, _viewAlpha);
+      final x = _viewX(r, now), h = _viewH(r, now);
       t[0] = x - span * ca;
-      t[1] = _viewY(r, 1) - 8 * _hullScale;
+      t[1] = _viewY(r, now) - 8 * _hullScale;
       t[2] = h + span * sa;
       t[3] = x + span * ca;
       t[4] = t[1];
@@ -1842,7 +1849,7 @@ class DescentGame extends FlameGame with KeyboardEvents {
         ? 0.0
         : (_shakeRand.nextDouble() - 0.5) * 2 * shake;
     if(_shelf==null)_paintBackground(canvas, progress);
-    final alpha = (_acc / RaceSim.dt).clamp(0.0, 1.0);
+    final alpha = _viewAlpha;
     // Limit underwater overdraw on high-density phones. Keep the HUD,
     // input coordinates and camera projection at their original scale.
     final nativeHeight=size.y*(ui.PlatformDispatcher.instance.implicitView?.devicePixelRatio??1);

@@ -586,10 +586,18 @@ class BattleSession {
     if (available <= 12) _draining = false;
     metrics.maxBuffered = math.max(metrics.maxBuffered, available);
     if (_clock.playing && available == 0 && !_final) metrics.starvedFrames++;
+    final view = 1 + _clock.remainder(false, gliding: true) / RaceSim.dt;
     var budget = _clock.budget(
       seconds,
       available,
       _final,
+      glide:
+          _focused &&
+          !_hidden &&
+          !reconnecting &&
+          available <= 0 &&
+          _mayGlide(sim) &&
+          !_blocked(sim, view),
       target: reconnecting || _draining ? null : metrics.playbackTarget,
       playedTick: sim.ticks,
     );
@@ -619,7 +627,13 @@ class BattleSession {
       _incoming!.resume();
       _watchStream();
     }
-    final remainder = _clock.remainder(_frames.isEmpty && !_final);
+    final remainder = _clock.remainder(
+      _frames.isEmpty && !_final,
+      gliding: !_final && _mayGlide(sim),
+    );
+    if (_focused && !_hidden && !_final && sim.phase == RacePhase.racing) {
+      metrics.shown(sim.ticks + remainder / RaceSim.dt);
+    }
     if (_focused && !_hidden && !reconnecting && !_final && !_draining) {
       rivals.update(sim, seconds, remainder / RaceSim.dt);
     } else {
@@ -632,6 +646,35 @@ class BattleSession {
       preview.reset();
     }
     return remainder;
+  }
+
+  /// Only ordinary flight continues on screen while packets are missing.
+  static bool _mayGlide(RaceSim sim) {
+    final me = sim.viewPilot;
+    if (me == null ||
+        sim.phase != RacePhase.racing ||
+        me.finished ||
+        me.eliminated ||
+        me.stunned ||
+        me.breached ||
+        me.rescueTimer > 0) {
+      return false;
+    }
+    // A blink or rescue is not a direction of travel.
+    return !sim.racers.any(
+      (r) => (r.y - r.prevY).abs() > 45 || (r.x - r.prevX).abs() > 45,
+    );
+  }
+
+  /// Stop short of a wall. Only the host decides whether it was hit.
+  static bool _blocked(RaceSim sim, double view) {
+    final r = sim.viewPilot!;
+    double at(double from, double to) => from + (to - from) * view;
+    return sim.track.solidAt(
+      at(r.prevX, r.x),
+      at(r.prevY, r.y),
+      at(r.prevH, r.h),
+    );
   }
 
   void _correct(RaceSim sim, Map frame) {

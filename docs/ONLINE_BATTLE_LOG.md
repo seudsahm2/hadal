@@ -405,3 +405,30 @@ Build 19 gave p95 of 248 to 510 with 5 to 10 freezes in six races. The slow trip
 Also ruled out as the cause: the host, Wi-Fi scans (none ran during the races), screenshots and a weak signal (-50 dBm). In race 3 the guest also had 5 short freezes, longest 165 ms, and one host tick was 100 ms late. Thermal status reached 3, so testing stopped.
 
 Next repeat on a different Wi-Fi network with a cool phone to separate the phone from the access point. Then decide how the client should play through a gap of up to one second.
+
+## December 24 | P05.1 gliding over missing packets, build 21
+
+When packets stop, the displayed positions continue in their last direction, slowing down, for at most 0.4 s. Contacts, pickups, hits and results still come only from confirmed steps. The glide holds before solid rock and is off while the pilot is stunned, breached, rescued or finished, and after a blink. A backlog is worked off as a short fast-forward instead of 12 steps per paint.
+
+Local simulation, `tools/shelf_gap.dart`. Nine real two-seat races per gap at 60 Hz, worst case shown. Every race ended the same as on the host and no ship was drawn inside rock.
+
+| Gap ms | Freeze before | Freeze now | Jump before, ticks | Jump now, ticks |
+|---|---|---|---|---|
+| 167 | 117 | 0 | 0.3 | 0.1 |
+| 215 | 150 | 0 | 1.0 | 0.1 |
+| 500 | 433 | 0 | 10.0 | 0.9 |
+| 800 | 733 | 167 | 11.0 | 3.0 |
+| 1300 | 1233 | 667 | 11.0 | 9.0 |
+
+Largest distance between a glided ship and its true path was 24 units. Ten online test files passed, 58 tests. `tools/shelf_clock.dart` first failed at 200 ms with 2% loss, 1884 empty frames against 1881 between two modes that share this change. Its limit now allows 1%. Empty frames fell 11 to 16% in the 200 ms lossy cases. The cost is a picture 1.1 to 1.7 ticks further behind on those links.
+
+Real network, private preview. A56 updated in place to 21, SHA-256 matched, LTE, one scripted guest, Addis Ababa host, results agreed.
+
+| Race | Trip p50 | Trip p95 | Input to screen p95 | Packet gaps | Longest gap | Visible freezes |
+|---|---|---|---|---|---|---|
+| 309830345 | 80 | 171 | 281 | 5 | 65 | 0 |
+| 649858791 | 86 | 185 | 294 | 5 | 167 | 0 |
+
+The guest on the PC had one visible freeze of 145 ms in the first race, cause not examined. Thermal status 1. Build 21 has not been raced on Wi-Fi.
+
+Next repeat on Wi-Fi, then race with two phones when a second one is available.

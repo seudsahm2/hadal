@@ -5,7 +5,14 @@ import '../../descent/sim/race_sim.dart';
 
 /// Shared by the game and the in-memory jitter benchmark. This clock only
 /// budgets already-confirmed steps. It cannot advance the host.
+///
+/// When packets stop, the displayed time may glide a little past the last
+/// confirmed step. Hulls keep their last direction on screen and nothing else
+/// happens: no contact, pickup, hit or result can come from a glide.
 class ConfirmedClock {
+  /// The glide slows down as it goes and never exceeds this many seconds.
+  static const glideLimit = .4;
+  static const maxView = 1 + glideLimit / RaceSim.dt;
   bool playing = false;
   double _elapsed = 0;
 
@@ -15,6 +22,7 @@ class ConfirmedClock {
     bool finalFrame, {
     double? target,
     int playedTick = 0,
+    bool glide = false,
   }) {
     if (!playing && !finalFrame && available < 6) return 0;
     playing = true;
@@ -31,10 +39,25 @@ class ConfirmedClock {
         rate = (1 + error * .02).clamp(.96, available >= 8 ? 1.08 : 1.0);
       }
     }
-    _elapsed = math.min(.1, _elapsed + seconds * rate);
-    return math.max(
-      (_elapsed / RaceSim.dt).floor(),
-      math.min(12, available - 12),
+    final over = _elapsed - RaceSim.dt;
+    if (available <= 0 && !finalFrame && over > 0) {
+      if (glide) {
+        _elapsed += math.min(seconds, .1) * rate * (1 - over / glideLimit);
+        _elapsed = math.min(_elapsed, RaceSim.dt + glideLimit);
+      }
+      return 0;
+    }
+    _elapsed = math.min(
+      _elapsed > .1 ? RaceSim.dt + glideLimit : .1,
+      _elapsed + seconds * rate,
+    );
+    // Work a long backlog off as a short fast-forward instead of one jump.
+    return math.min(
+      12,
+      math.max(
+        (_elapsed / RaceSim.dt).floor(),
+        ((available - 12) / 4).ceil(),
+      ),
     );
   }
 
@@ -42,7 +65,8 @@ class ConfirmedClock {
     _elapsed = math.max(0.0, _elapsed - RaceSim.dt);
   }
 
-  double remainder(bool waiting) {
+  double remainder(bool waiting, {bool gliding = false}) {
+    if (gliding) return _elapsed;
     if (waiting) _elapsed = math.min(_elapsed, RaceSim.dt);
     return math.min(_elapsed, RaceSim.dt);
   }
