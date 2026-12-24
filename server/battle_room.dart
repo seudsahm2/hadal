@@ -139,6 +139,10 @@ class BattleRoom {
     );
     return BattleRoom._(List.unmodifiable(seats), sim);
   }
+
+  /// Race seconds before the host stops waiting. Ships always move forward.
+  /// The slowest of 28 three-lap test races took 160 s, one lap 56 s.
+  static const timeLimit = 180.0;
   final List<String> members;
   final RaceSim sim;
   BattleReplay? _recording;

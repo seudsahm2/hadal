@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hadal/features/multiplayer/data/battle_session.dart';
 
 import '../server/battle_room.dart';
 import '../server/local_battle.dart';
@@ -274,6 +275,7 @@ void main() {
       final peers = [Peer(), Peer()];
       final host = LocalRaceHost.offlineTest(
         peers: peers,
+        course: 431,
         outbox: RaceOutbox(store),
       );
       join(host, peers);
@@ -299,6 +301,7 @@ void main() {
       final peers = [Peer(), Peer()];
       final host = LocalRaceHost.offlineTest(
         peers: peers,
+        course: 431,
         outbox: RaceOutbox(store),
       );
       join(host, peers);
@@ -337,11 +340,100 @@ void main() {
       await host.stop();
     });
 
+    for (final seats in [2, 6]) {
+      test('$seats pilots, the time limit spares those who finished', () async {
+        final store = MemoryStore();
+        final peers = List.generate(seats, (_) => Peer());
+        final host = LocalRaceHost.offlineTest(
+          peers: peers,
+          course: 431,
+          outbox: RaceOutbox(store),
+        );
+        join(host, peers);
+        List? hulls;
+        for (var i = 0; i < 12000; i++) {
+          // One pilot flies clean and boosts. The rest scrape along a wall.
+          for (final (n, p) in peers.indexed) {
+            p.deliver(
+              packet(i, steer: n == 0 ? 0 : 1, buttons: n == 0 ? 1 : 0),
+            );
+          }
+          host.step();
+          hulls = peers.first.sent.last['hulls'] as List?;
+          if (hulls != null && hulls.any((h) => h[15] != null)) break;
+        }
+        final done = [for (final h in hulls!) h[15] != null];
+        expect(done, contains(false));
+        host.timeLimit = 0;
+        host.step();
+        host.step();
+        await pumpEventQueue();
+        final r = store.saved.values.single;
+        expect(r.race['outcome'], 'finished');
+        for (final p in peers) {
+          final seat = p.sent.firstWhere((m) => m['type'] == 'start')['seat'];
+          final saved = (r.race['seats'] as List)[seat];
+          final voids = p.sent.where((m) => m['type'] == 'void');
+          expect(saved['status'], done[seat] ? 'finished' : 'dnf');
+          expect(voids, hasLength(done[seat] ? 0 : 1));
+          // The app already on phones must accept what it is sent.
+          final app = BattleSession();
+          addTearDown(app.dispose);
+          final sim = BattleRoom([
+            for (var i = 0; i < seats; i++) '$i',
+          ], seed: r.race['seed'] as int).sim;
+          for (final m in p.sent) {
+            app.receivePacket(m);
+            if (m['type'] == 'start') app.loaded();
+            for (var n = 0; n < 4 && app.stage == BattleStage.racing; n++) {
+              app.advance(.05, sim, () {});
+            }
+          }
+          for (var n = 0; n < 40 && app.stage == BattleStage.racing; n++) {
+            app.advance(.05, sim, () {});
+          }
+          expect(
+            app.stage,
+            done[seat] ? BattleStage.finished : BattleStage.failed,
+          );
+          if (!done[seat]) expect(app.error, contains('timed out'));
+        }
+        expect(RaceRecord.reproduces(r.race, r.inputs!), isTrue);
+        await host.stop();
+        expect(store.saved, hasLength(1));
+      });
+    }
+
+    test('a race nobody finishes in time is void', () async {
+      final store = MemoryStore();
+      final peers = [Peer(), Peer()];
+      final host = LocalRaceHost.offlineTest(
+        peers: peers,
+        course: 431,
+        outbox: RaceOutbox(store),
+      );
+      join(host, peers);
+      for (var i = 0; i < 600; i++) {
+        host.step();
+      }
+      host.timeLimit = 0;
+      host.step();
+      await pumpEventQueue();
+      final race = store.saved.values.single.race;
+      expect(race['outcome'], 'void');
+      expect(race['reason'], 'timeout');
+      for (final p in peers) {
+        expect(p.sent.last['reason'], 'timeout');
+      }
+      await host.stop();
+    });
+
     test('a race everyone leaves before a finish is void', () async {
       final store = MemoryStore();
       final peers = [Peer(), Peer()];
       final host = LocalRaceHost.offlineTest(
         peers: peers,
+        course: 431,
         outbox: RaceOutbox(store),
       );
       join(host, peers);

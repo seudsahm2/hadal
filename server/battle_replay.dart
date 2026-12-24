@@ -56,8 +56,8 @@ class BattleReplay {
     final room = BattleRoom._seated(seats, seed, laps, saved['combat'] as bool);
     final events = saved['events'] as List;
     var cursor = 0;
-    // The host cancels a race after three minutes.
-    while (!room.finished && room.sim.ticks < 12000) {
+    // The host ends every race within a step of the limit.
+    while (!room.finished && room.sim.time < BattleRoom.timeLimit + 1) {
       while (cursor < events.length && events[cursor][0] == room.sim.ticks) {
         final e = events[cursor++] as List;
         final pilot = seats[e[1] as int];

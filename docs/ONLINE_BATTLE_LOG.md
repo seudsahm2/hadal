@@ -575,3 +575,15 @@ The race on course 1028152355 ended with P2 first in 47.215 s and P1 second in 5
 - Whether a push to `race-host` now rebuilds by itself is unknown until the next release.
 
 Next P03.4. Fix the three-minute deadline that cancels finished pilots, then check a restart of the real service during a race.
+
+## December 24 | P03.4 the time limit keeps finished pilots, local
+
+Local only. The live host still has the earlier rule.
+
+At 180 race seconds the host cancelled the whole race, even for pilots who had finished. It now records the others as lost connection, tells them the race timed out, and ends the race normally. If nobody has finished, the race is still void. Rooms with an app too old for individual departures are cancelled as before. No app or protocol change is needed, because this uses the existing departure path.
+
+The limit is a safety net. Ships always move forward, so idle pilots finish too. Local simulation, slowest finish of any pilot: one lap 50 s with two passive or badly steered pilots and 56 s with six fighting. Three laps 152 s and 160 s. Online races have one lap.
+
+Tests with two and six pilots check the saved result, the message to each pilot, the saved inputs and what the current app shows. They fail without the fix. 48 tests in five files pass, and both replay recordings match. The offline test host now accepts a fixed course, so these results repeat. Real courses stay random.
+
+Next release to the live host during a scripted race. The race in progress must end as cancelled without penalty for both players, be saved as void with the reason restart, and the next race must work.

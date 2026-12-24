@@ -31,9 +31,12 @@ class LocalRaceHost {
     clientNoContextTakeover: true,
     serverNoContextTakeover: true,
   );
-  LocalRaceHost.offlineTest({Iterable<WebSocket> peers = const [], this.outbox})
-    : _tickets = null,
-      previewAccess = '' {
+  LocalRaceHost.offlineTest({
+    this.course,
+    Iterable<WebSocket> peers = const [],
+    this.outbox,
+  }) : _tickets = null,
+       previewAccess = '' {
     for (final peer in peers) {
       _listen('socket-${++_serial}', peer);
     }
@@ -42,12 +45,18 @@ class LocalRaceHost {
     SeatTickets tickets, {
     String access = '',
     this.outbox,
-  }) : _tickets = tickets,
+  }) : course = null,
+       _tickets = tickets,
        previewAccess = access;
 
   /// Where results go. Without one, races are played but not saved.
   final RaceOutbox? outbox;
   final _matches = <BattleRoom, ({String id, String mode})>{};
+
+  /// A fixed seed and time limit make tests repeatable. Real courses are
+  /// always random.
+  final int? course;
+  double timeLimit = BattleRoom.timeLimit;
   final String previewAccess;
   final SeatTickets? _tickets;
   final _clock = Stopwatch();
@@ -535,6 +544,29 @@ class LocalRaceHost {
     }
   }
 
+  /// Pilots who finished in time keep their result. The rest are placed as
+  /// lost, and the race ends normally on the next step.
+  void _expire(BattleRoom room) {
+    if (!room.individualDnf || !room.sim.racers.any((r) => r.finished)) {
+      _end(room, 'timeout');
+      return;
+    }
+    for (final (seat, id) in room.members.indexed) {
+      if (room.sim.racers[seat].finished || !room.participating(id)) continue;
+      _cancelFor(id, 'timeout');
+      _depart(room, id, forfeit: false);
+      _ready.remove(id);
+    }
+  }
+
+  void _cancelFor(String id, String reason) {
+    try {
+      _clients[id]?.add(jsonEncode({'type': 'void', 'reason': reason}));
+    } on StateError {
+      // A closed peer must not affect the other seats.
+    }
+  }
+
   void _end(BattleRoom room, String? reason) {
     if (!_rooms.remove(room)) return;
     final match = _matches.remove(room);
@@ -568,13 +600,7 @@ class LocalRaceHost {
       if (!room.participating(id)) continue;
       _loaded.remove(id);
       if (reason != null || _clients.containsKey(id)) _forgetSeat(id);
-      if (reason != null) {
-        try {
-          _clients[id]?.add(jsonEncode({'type': 'void', 'reason': reason}));
-        } on StateError {
-          // A closed peer must not prevent cancellation for the other seats.
-        }
-      }
+      if (reason != null) _cancelFor(id, reason);
       _ready.remove(id);
     }
   }
@@ -582,7 +608,7 @@ class LocalRaceHost {
   void _start(List<String> seats, {String mode = 'quick'}) {
     final room = BattleRoom(
       seats,
-      seed: math.Random.secure().nextInt(1 << 30),
+      seed: course ?? _random.nextInt(1 << 30),
       fairCombat: seats.every(_combatCapable.contains),
     )..individualDnf = seats.every(_dnfCapable.contains);
     _rooms.add(room);
@@ -668,8 +694,8 @@ class LocalRaceHost {
       }
       if (room.finished) {
         _end(room, null);
-      } else if (room.sim.time > 180) {
-        _end(room, 'timeout');
+      } else if (room.sim.time > timeLimit) {
+        _expire(room);
       }
     }
   }
