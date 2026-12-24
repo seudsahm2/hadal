@@ -1,0 +1,257 @@
+// Explicit development opponent for one Android integration test. Never
+// invoked by the matchmaking service or by the phone. Requires a live guest.
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
+import 'package:hadal/features/descent/sim/race_sim.dart';
+import 'package:hadal/features/descent/sim/race_entities.dart';
+import 'package:hadal/features/multiplayer/data/battle_session.dart';
+import 'package:hadal/features/multiplayer/data/battle_transport.dart';
+import '../server/seat_tickets.dart';
+import 'guest_battle_smoke.dart' show guest;
+
+class _DropOnce extends BattleTransport {
+  _DropOnce() : super(8787);
+  late WebSocket socket;
+  bool dropped = false;
+  @override
+  Future<WebSocket> open(String ticket) async =>
+      socket = await super.open(ticket);
+
+  @override
+  Future<WebSocket> resume(String key, int tick) async {
+    final watch = Stopwatch()..start();
+    try {
+      final next = await super.resume(key, tick);
+      socket = next;
+      stdout.writeln('Resume opened after ${watch.elapsedMilliseconds} ms');
+      return next;
+    } catch (error) {
+      stdout.writeln(
+        'Resume ${error.runtimeType} after ${watch.elapsedMilliseconds} ms',
+      );
+      rethrow;
+    }
+  }
+}
+
+Future<void> main(List<String> args) async {
+  if (BattleTransport.internet) {
+    if (args.length == 1 && args.single == '--private-phone') {
+      final code = stdin.readLineSync()?.trim() ?? '';
+      if (!RegExp(r'^[A-HJ-NP-Z2-9]{6}$').hasMatch(code)) {
+        throw ArgumentError('A private test invite is required on stdin.');
+      }
+      await _runPeer(invite: code);
+      return;
+    }
+    if (args.length == 1 &&
+        const {'--friends', '--friends-recovery'}.contains(args.single)) {
+      final drop = args.single == '--friends-recovery' ? _DropOnce() : null;
+      final suffix = DateTime.now().microsecondsSinceEpoch
+          .toRadixString(36)
+          .substring(5);
+      final first = BattleSession(
+        pilotName: 'MK$suffix',
+        invite: 'create',
+        transport: drop,
+      );
+      BattleSession? second;
+      final created = Completer<String>();
+      await Future.wait([
+        _runPeer(session: first, created: created, drop: drop).whenComplete(() {
+          if (!created.isCompleted) created.complete('');
+        }),
+        created.future.then((code) async {
+          if (code.isEmpty) throw StateError('No room created');
+          second = BattleSession(pilotName: 'OR$suffix', invite: code);
+          await _runPeer(session: second);
+        }),
+      ]);
+      if (drop != null &&
+          (!drop.dropped ||
+              first.recoveries == 0 ||
+              first.order.join(',') != second!.order.join(',') ||
+              first.times.join(',') != second!.times.join(','))) {
+        throw StateError('Recovery or finish agreement missing');
+      }
+      return;
+    }
+    if (args.length == 1 && args.single == '--internet-phone') {
+      await _runPeer();
+      return;
+    }
+    if (args.length != 1 || args.single != '--internet-pair') {
+      throw StateError('Explicit --internet-pair required.');
+    }
+    await Future.wait([_runPeer(), _runPeer()]);
+    return;
+  }
+  if (args.length != 1 || args.single != '--usb-test') {
+    stderr.writeln(
+      'Use --usb-test on a private test host with a consenting test pilot.',
+    );
+    exitCode = 2;
+    return;
+  }
+  await _runPeer();
+}
+
+Future<void> _runPeer({
+  _DropOnce? drop,
+  String invite = '',
+  BattleSession? session,
+  Completer<String>? created,
+}) async {
+  final project = ProjectAuth.local();
+  final client =
+      session ??
+      BattleSession(
+        pilotName: 'Test${math.Random.secure().nextInt(9999999)}',
+        invite: invite,
+      );
+  final token = await guest(project);
+  if (token == null) throw StateError('Test sign-in failed.');
+  try {
+    final clock = Stopwatch()..start();
+    RaceSim? sim;
+    var next = 0;
+    var hits = 0;
+    var gestures = 0;
+    var seenInput = false;
+    var heldActions = 0, presses = 0;
+    var lastRecovery = 0;
+    client.changed = () {
+      if (client.stage == BattleStage.racing) {
+        stdout.writeln(
+          'Seat ${client.seat} tick ${client.received} reconnecting=${client.reconnecting} recoveries=${client.recoveries}',
+        );
+      }
+      stdout.writeln('Test peer: ${client.stage.name} (${client.count} seats)');
+      if (client.stage == BattleStage.queued &&
+          created != null &&
+          client.host) {
+        if (!created.isCompleted) created.complete(client.roomCode);
+        if (client.count == 2) client.startNow();
+      }
+    };
+    await client.join(token);
+    while (clock.elapsed.inSeconds < 240) {
+      await Future<void>.delayed(const Duration(milliseconds: 14));
+      if (client.stage == BattleStage.failed) {
+        stdout.writeln(
+          'Guest recoveries ${client.recoveries}, presses $presses',
+        );
+        stdout.writeln(
+          'Tick ${client.received}, pending ${client.pendingPackets}, played ${sim?.ticks}',
+        );
+        throw StateError(client.error);
+      }
+      if (client.stage == BattleStage.queued && clock.elapsed.inSeconds > 40) {
+        throw TimeoutException('No peer joined.');
+      }
+      if (client.stage == BattleStage.loading && sim == null) {
+        if (session != null) {
+          final suffix = client.pilotName.substring(2);
+          if ((client.names.toList()..sort()).join(',') !=
+                  'MK$suffix,OR$suffix' ||
+              client.names[client.seat] != client.pilotName) {
+            throw StateError('Wrong pilots');
+          }
+          stdout.writeln(
+            'Friend roster verified after ${clock.elapsedMilliseconds} ms',
+          );
+        }
+        if (client.count != 2) {
+          throw StateError('This test requires exactly two pilots.');
+        }
+        sim = RaceSim(
+          seed: client.seed,
+          authoritative: true,
+          fairCombat: client.fairCombat,
+          viewerSeat: client.seat,
+          setups: client.roster,
+          laps: 1,
+        );
+        client.loaded();
+      }
+      final current = sim;
+      if (current == null) continue;
+      if (client.stage == BattleStage.finished) {
+        stdout.writeln(
+          'Guest presses $presses, empty frames ${client.metrics.starvedFrames}',
+        );
+        stdout.writeln(
+          client.metrics
+              .report(client.seed)
+              .split('\n')
+              .where((s) => s.startsWith('Input') || s.startsWith('Packet'))
+              .join(', '),
+        );
+        stdout.writeln(
+          'Peak buffered ticks ${client.metrics.maxBuffered}, '
+          'playback pauses ${client.playbackPauses}, recoveries ${client.recoveries}',
+        );
+        stdout.writeln(
+          'Finish order: ${client.order.map((i) => "P${i + 1}").join(", ")}',
+        );
+        stdout.writeln(
+          'Server times: ${client.times.map((v) => v?.toStringAsFixed(3) ?? "DNF").join(", ")}',
+        );
+        stdout.writeln(
+          'Other controls observed: $seenInput. Move events: $gestures. Combat contacts: $hits.',
+        );
+        return;
+      }
+      if (client.stage != BattleStage.racing) continue;
+      if (drop != null &&
+          !drop.dropped &&
+          !client.reconnecting &&
+          current.ticks >= 480) {
+        drop.dropped = true;
+        stdout.writeln('Closing scripted socket at tick ${current.ticks}');
+        unawaited(drop.socket.close(WebSocketStatus.goingAway));
+      }
+      final now = clock.elapsedMicroseconds;
+      final delta = next == 0 ? 0.016 : math.min(.1, (now - next) * .000001);
+      next = now;
+      final racer = current.viewPilot!;
+      client.steer = math.sin(current.time * 1.2) * .26;
+      // A tap is an edge, not a held control. A delayed confirmation used
+      // to repeat it on every 14 ms poll, even when playback was stalled.
+      final ready =
+          (racer.item != null ? 4 : 0) |
+          (racer.special >= 1 ? 8 : 0) |
+          (racer.boostMeter >= 1 ? 1 : 0);
+      if (!client.reconnecting) {
+        if (lastRecovery != client.recoveries) {
+          lastRecovery = client.recoveries;
+          heldActions = 0;
+        }
+        final pressed = ready & ~heldActions;
+        if (pressed != 0) presses++;
+        client.taps |= pressed;
+        heldActions = ready;
+      }
+      client.advance(delta, current, () {
+        final other = current.racers[1 - client.seat];
+        if (other.steer.abs() > .05 || other.rolling || other.move != null) {
+          seenInput = true;
+        }
+        for (var n = 0; n < current.events.count; n++) {
+          final event = current.events[n];
+          if (event.type == RaceEventType.flightMove) gestures++;
+          if (event.type.name.endsWith('Hit') ||
+              event.type == RaceEventType.dragonBite) {
+            hits++;
+          }
+        }
+      });
+    }
+    throw TimeoutException('USB test did not finish.');
+  } finally {
+    client.dispose();
+    await guest(project, logout: token);
+    stdout.writeln('Development peer signed out.');
+  }
+}

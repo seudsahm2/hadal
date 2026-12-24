@@ -1,0 +1,40 @@
+# Local PostgreSQL only. No credentials, ports or data from an existing instance.
+param([string]$Bin = 'C:\Program Files\PostgreSQL\17\bin')
+$ErrorActionPreference = 'Stop'
+$root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+$parent = [IO.Path]::GetFullPath((Join-Path $root 'build'))
+$work = Join-Path $parent ('guest-test-' + [guid]::NewGuid().ToString('N'))
+$cluster = Join-Path $work 'data'
+$log = Join-Path $work 'pg.log'
+$port = Get-Random -Minimum 50100 -Maximum 63000
+$oldPass = $env:PGPASSWORD
+$running = $false
+New-Item -ItemType Directory -Path $work | Out-Null
+try {
+    $env:PGPASSWORD = [guid]::NewGuid().ToString('N')
+    $pw = Join-Path $work 'bootstrap'
+    Set-Content -LiteralPath $pw -Value $env:PGPASSWORD -Encoding ascii
+    & "$Bin\initdb.exe" -D $cluster -U shelf_test --auth=scram-sha-256 "--pwfile=$pw" -E UTF8 --locale=C --no-sync
+    if ($LASTEXITCODE) { throw 'initdb failed' }
+    Remove-Item -LiteralPath $pw
+    # Avoid passing the calling PowerShell pipeline to the database process.
+    $options = '-D "{0}" -l "{1}" -o "-h 127.0.0.1 -p {2}" -w start' -f $cluster,$log,$port
+    $ctl = Start-Process -FilePath "$Bin\pg_ctl.exe" -ArgumentList $options -WindowStyle Hidden -PassThru
+    $ctl.WaitForExit()
+    if ($ctl.ExitCode) { throw 'Local test database did not start' }
+    $running = $true
+    & "$Bin\psql.exe" -X -h 127.0.0.1 -p $port -U shelf_test -d postgres -w -f (Join-Path $root 'supabase/tests/guest_boundaries.psql')
+    if ($LASTEXITCODE) { throw 'Guest checks failed' }
+} finally {
+    $env:PGPASSWORD = $oldPass
+    if ($running) {
+        & "$Bin\pg_ctl.exe" -D $cluster -m fast -w stop
+        if ($LASTEXITCODE) { throw 'Could not stop temporary PostgreSQL cluster' }
+    }
+    $resolved = (Resolve-Path -LiteralPath $work).Path
+    if ($resolved -eq $work -and (Split-Path -Parent $resolved) -eq $parent -and
+        (Split-Path -Leaf $resolved) -match '^guest-test-[0-9a-f]{32}$' -and
+        !(Test-Path -LiteralPath (Join-Path $cluster 'postmaster.pid'))) {
+        Remove-Item -Recurse -Force -LiteralPath $resolved
+    }
+}
