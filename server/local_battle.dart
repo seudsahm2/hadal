@@ -120,6 +120,9 @@ class LocalRaceHost {
   bool _stopping = false;
   Timer? _timer;
   int get port => _server!.port;
+
+  /// How far each running race is. Tests compare the phones with it.
+  Iterable<int> get raceTicks => _rooms.map((room) => room.sim.ticks);
   Future<void> start({
     int port = 0,
     bool manual = false,

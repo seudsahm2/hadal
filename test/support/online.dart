@@ -10,12 +10,17 @@ import '../../server/local_battle.dart';
 import '../../server/seat_tickets.dart';
 
 Future<void> until(bool Function() done, [String what = '']) async {
+  final caller = StackTrace.current;
   final time = Stopwatch()..start();
   while (!done()) {
-    if (time.elapsed.inSeconds > 12) fail('Timed out: $what');
+    if (time.elapsed.inSeconds > 12) {
+      fail('Timed out: $what\n${_trial?.state}\n$caller');
+    }
     await Future<void>.delayed(const Duration(milliseconds: 4));
   }
 }
+
+Trial? _trial;
 
 /// A real connection to the host on this computer that can break in the ways
 /// a phone's connection does.
@@ -30,16 +35,25 @@ class Line extends BattleTransport {
   int attempts = 0;
   final keys = <String>{};
   WebSocket? socket;
+  final _opened = <WebSocket>[];
 
   /// The network is gone. The host hears of it at once, unless [silent].
   Future<void> drop() async {
     down = true;
-    await socket!.close(WebSocketStatus.goingAway);
+    // Several attempts may have opened, and the phone picked any of them.
+    await Future.wait([
+      for (final s in _opened) s.close(WebSocketStatus.goingAway),
+    ]);
   }
 
   @override
   Future<WebSocket> open(String ticket) async =>
-      socket = await super.open(ticket);
+      _keep(await super.open(ticket));
+
+  WebSocket _keep(WebSocket next) {
+    _opened.add(next);
+    return socket = next;
+  }
 
   @override
   Future<WebSocket> resume(String key) async {
@@ -51,7 +65,7 @@ class Line extends BattleTransport {
       lostReplies--;
       return Completer<WebSocket>().future;
     }
-    return socket = next;
+    return _keep(next);
   }
 }
 
@@ -120,7 +134,7 @@ class Trial {
       SeatTickets((id) async => id),
       course: course,
     );
-    final trial = Trial._(host);
+    final trial = _trial = Trial._(host);
     host.recoveryTrace = trial.log.add;
     await host.start(manual: true);
     addTearDown(() async {
@@ -181,19 +195,43 @@ class Trial {
           // a short silence must not cost the whole fifteen seconds.
           if (p.session.reconnecting) return p.line.down;
           p.paint();
-          return p.session.pendingPackets < 12;
+          final ahead = host.raceTicks.firstOrNull ?? p.session.received;
+          return ahead - p.sim!.ticks < 24;
         }),
         'phones keep up',
       );
     }
   }
 
+  /// Plays to the end. The clock stops there, because the host keeps a seat
+  /// for fifteen seconds and those would pass here in a moment.
   Future<void> finish() async {
-    for (var i = 0; i < 2000; i++) {
-      if (phones.every((p) => p.session.stage == BattleStage.finished)) break;
+    while (!logged('end=')) {
       await play(12);
     }
+    await until(() {
+      for (final p in phones) {
+        p.paint();
+      }
+      return phones.every(
+        (p) => const {
+          BattleStage.finished,
+          BattleStage.failed,
+        }.contains(p.session.stage),
+      );
+    }, 'results');
   }
+
+  /// For a failure message.
+  String get state => [
+    for (final p in phones)
+      '${p.pilot} ${p.session.stage.name} received=${p.session.received} '
+          'played=${p.sim?.ticks} reconnecting=${p.session.reconnecting} '
+          'recoveries=${p.session.recoveries} down=${p.line.down} '
+          'attempts=${p.line.attempts} error=${p.session.error}',
+    'host at ${host.raceTicks}',
+    ...log,
+  ].join('\n');
 
   bool logged(String text) => log.any((line) => line.contains(text));
 }

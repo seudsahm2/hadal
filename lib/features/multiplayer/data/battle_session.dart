@@ -61,8 +61,9 @@ class BattleSession {
   bool get reconnecting => _grace != null;
   bool _rejoining = false;
 
-  /// The seat of a race the pilot left without a connection. The host hears
-  /// it with the next search, or it would put the pilot back into that race.
+  /// The seat of a race the pilot left. The host hears it again with the next
+  /// search. If the first message got lost, it would put the pilot back into
+  /// that race.
   static String? _abandoned;
 
   /// Back in a race that ran on while the app was closed.
@@ -968,9 +969,18 @@ class BattleSession {
     }
   }
 
+  /// Stops listening, but reads on until the connection is closed. Unread
+  /// data makes the system reset the connection, and the last message to the
+  /// host, that this pilot leaves, would be lost with it.
   void _releaseStream() {
-    unawaited(_incoming?.cancel());
+    final incoming = _incoming;
     _incoming = null;
+    if (incoming == null) return;
+    incoming
+      ..onData(null)
+      ..onDone(null)
+      ..onError((_) {});
+    if (incoming.isPaused) incoming.resume();
   }
 
   void fail(String reason) {
@@ -1006,7 +1016,7 @@ class BattleSession {
     if (_disposed) return;
     rivals.reset();
     preview.reset();
-    if (reconnecting) _abandoned = _resumeKey;
+    if (!_final) _abandoned = _resumeKey ?? _abandoned;
     _disposed = true;
     _grace?.cancel();
     _grace = null;

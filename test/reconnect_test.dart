@@ -14,7 +14,7 @@ import 'support/online.dart';
 void agreed(Trial trial) {
   final first = trial.phones.first.session;
   for (final p in trial.phones) {
-    expect(p.session.error, isEmpty);
+    expect(p.session.error, isEmpty, reason: trial.state);
     expect(p.session.stage, BattleStage.finished);
     expect(p.session.order, first.order);
     expect(p.session.times, first.times);
@@ -285,6 +285,25 @@ void main() {
       me.paint();
       return me.session.stage == BattleStage.finished;
     }, 'result');
+    agreed(trial);
+  });
+
+  test('leaving arrives although the race is still streaming in', () async {
+    final trial = await Trial.race(6);
+    for (var gone = 1; gone <= 4; gone++) {
+      final leaver = trial.phones.removeLast();
+      trial.steps(9);
+      leaver.session.forfeit();
+      // The host has not read it yet and keeps sending.
+      trial.steps(30);
+      await until(
+        () => trial.log.where((l) => l.contains('forfeit=true')).length == gone,
+        'forfeit $gone',
+      );
+      await trial.play(30);
+    }
+    expect(trial.logged('detached'), isFalse);
+    await trial.finish();
     agreed(trial);
   });
 
