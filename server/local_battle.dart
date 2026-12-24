@@ -9,6 +9,7 @@ import 'race_record.dart';
 import 'race_store.dart';
 import 'seat_tickets.dart';
 import 'race_timing.dart';
+import 'package:hadal/core/new_uuid.dart';
 import 'package:hadal/features/multiplayer/domain/pilot_name.dart';
 
 // One capability per verified seat. Never accepted for matchmaking or a
@@ -615,7 +616,7 @@ class LocalRaceHost {
     _timing[room] = HostTiming(room.members.length);
     if (outbox != null) {
       room.recordReplay();
-      _matches[room] = (id: RaceRecord.newId(), mode: mode);
+      _matches[room] = (id: newUuid(), mode: mode);
     }
     _loading[room] = _ticks;
     final names = _roster(room.members);

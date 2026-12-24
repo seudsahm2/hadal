@@ -1,0 +1,118 @@
+-- Only run with tools/test_database.ps1 in its new private cluster.
+\ir bootstrap.psql
+\ir ../migrations/001_hadal_schema.sql
+\ir ../migrations/20261218113440_guest_boundaries.sql
+\ir ../migrations/20261221195316_reserve_battle_names.sql
+\ir ../migrations/20261224143118_race_results.sql
+\ir ../migrations/20261224190000_cloud_saves.sql
+insert into auth.users select ('00000000-0000-0000-0000-00000000000' || n)::uuid
+  from generate_series(1, 3) n;
+create function pg_temp.pilot(n integer) returns uuid language sql as
+  $$ select ('00000000-0000-0000-0000-00000000000' || n)::uuid $$;
+create function pg_temp.phone(n integer) returns uuid language sql as
+  $$ select ('00000000-0000-0000-0001-' || lpad(n::text, 12, '0'))::uuid $$;
+
+set role authenticated;
+set request.jwt.claim.role = 'authenticated';
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+do $$
+declare
+  a uuid := gen_random_uuid(); b uuid := gen_random_uuid(); c uuid := gen_random_uuid();
+begin
+  if public.load_progress(pg_temp.phone(1)) <> '{"save":null,"lumen":0}' then raise exception 'new pilot'; end if;
+  if public.save_progress(3, pg_temp.phone(1), a, '{"v":3}') <> 0 then raise exception 'update without a save'; end if;
+  if public.save_progress(0, pg_temp.phone(1), a, '{"v":3,"lumen":1}') <> 1 then raise exception 'first save'; end if;
+  if public.save_progress(0, pg_temp.phone(1), a, '{"v":3,"lumen":1}') <> 1 then raise exception 'first save retry'; end if;
+  if public.save_progress(0, pg_temp.phone(2), b, '{"v":3,"lumen":9}') <> 0 then raise exception 'second phone, first save'; end if;
+  if public.save_progress(1, pg_temp.phone(2), b, '{"v":3,"lumen":2}') <> 2 then raise exception 'second save'; end if;
+  if public.save_progress(1, pg_temp.phone(2), b, '{"v":3,"lumen":2}') <> 2 then raise exception 'second save retry'; end if;
+  if public.save_progress(1, pg_temp.phone(3), c, '{"v":3,"lumen":7}') <> 0 then raise exception 'stale phone'; end if;
+  if public.load_progress(pg_temp.phone(1)) #>> '{save,data,lumen}' <> '2' then raise exception 'stale phone wrote'; end if;
+  -- Phone 1 delivered a save before phone 2 saved on top. Phone 3 never did.
+  if public.load_progress(pg_temp.phone(1)) #>> '{save,delivered}' <> a::text
+    or public.load_progress(pg_temp.phone(2)) #>> '{save,delivered}' <> b::text
+    or public.load_progress(pg_temp.phone(3)) #>> '{save,delivered}' is not null then
+    raise exception 'delivered saves';
+  end if;
+  if public.save_progress(2, pg_temp.phone(3), c, '{"v":3,"lumen":5}', true) <> 3 then raise exception 'replace'; end if;
+  if (select replaced ->> 'lumen' from public.cloud_saves) <> '2' then raise exception 'replaced copy'; end if;
+  if public.save_progress(3, pg_temp.phone(1), a, '{"v":3,"lumen":6}') <> 4 then raise exception 'save after replace'; end if;
+  if (select replaced ->> 'lumen' from public.cloud_saves) <> '2' then raise exception 'replaced copy lost'; end if;
+  for i in 4..40 loop
+    if public.save_progress(i, pg_temp.phone(i), gen_random_uuid(), '{"v":3}') <> i + 1 then
+      raise exception 'many phones';
+    end if;
+  end loop;
+  if (select count(*) from public.cloud_saves, jsonb_object_keys(phones)) <> 20
+    or public.load_progress(pg_temp.phone(40)) #>> '{save,delivered}' is null
+    or public.load_progress(pg_temp.phone(20)) #>> '{save,delivered}' is not null then
+    raise exception 'phone list';
+  end if;
+  begin
+    perform public.save_progress(41, pg_temp.phone(2), b, '[]');
+    raise exception 'list accepted';
+  exception when check_violation then null;
+  end;
+  begin
+    perform public.save_progress(41, pg_temp.phone(2), b, jsonb_build_object('x', repeat('y', 70000)));
+    raise exception 'huge save accepted';
+  exception when check_violation then null;
+  end;
+  begin
+    update public.cloud_saves set revision = 1;
+    raise exception 'direct write';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+-- Another pilot sees nothing and starts at zero.
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000002';
+do $$ begin
+  if exists (select 1 from public.cloud_saves) or public.load_progress(pg_temp.phone(1)) -> 'save' <> 'null' then
+    raise exception 'foreign save visible';
+  end if;
+  if public.save_progress(41, pg_temp.phone(1), gen_random_uuid(), '{}') <> 0 then raise exception 'foreign write'; end if;
+end $$;
+reset role;
+
+insert into public.battle_names values
+  (pg_temp.pilot(1), 'Reef'), (pg_temp.pilot(2), 'Tide'), (pg_temp.pilot(3), 'New1');
+create function pg_temp.save(mode text, outcome text) returns text language sql as $$
+  select public.record_race(gen_random_uuid(), jsonb_strip_nulls(jsonb_build_object('mode', mode,
+    'outcome', outcome, 'reason', case when outcome = 'void' then 'restart' end, 'rules', 1,
+    'seed', 1, 'laps', 1, 'seats', jsonb_agg(case when outcome = 'void'
+      then jsonb_build_object('seat', i, 'pilot', pg_temp.pilot(i + 1), 'ship', 'rov7', 'status', 'void')
+      else jsonb_build_object('seat', i, 'pilot', pg_temp.pilot(i + 1), 'ship', 'rov7',
+        'status', 'finished', 'place', i + 1, 'time', 45 + i, 'lumen', 60 - i * 20) end))),
+    case when outcome = 'finished' then 'inputs' end)
+  from generate_series(0, 1) i $$;
+select pg_temp.save('quick', 'finished'), pg_temp.save('quick', 'finished'),
+  pg_temp.save('private', 'finished'), pg_temp.save('quick', 'void') \gset saved_
+set role authenticated;
+do $$ begin
+  -- Private and void races are not on the card. Private wins still pay.
+  if (select array_agg(row(name, ship, races, wins)::text order by name)
+      from public.pilot_cards(array['reef', 'TIDE', 'New1', 'nobody']))
+    <> array['(New1,,0,0)', '(Reef,rov7,2,2)', '(Tide,rov7,2,0)'] then
+    raise exception 'pilot cards';
+  end if;
+  if public.load_progress(pg_temp.phone(1)) ->> 'lumen' <> '120' then raise exception 'online lumens'; end if;
+  begin
+    perform public.pilot_cards(array_fill('x'::text, array[7]));
+    raise exception 'bulk lookup';
+  exception when invalid_parameter_value then null;
+  end;
+end $$;
+reset role;
+do $$
+declare f text;
+begin
+  foreach f in array array['load_progress(uuid)', 'pilot_cards(text[])',
+    'save_progress(integer,uuid,uuid,jsonb,boolean)'] loop
+    if has_function_privilege('anon', 'public.' || f, 'execute') then raise exception 'anon %', f; end if;
+  end loop;
+end $$;
+delete from auth.users where id = pg_temp.pilot(1);
+do $$ begin
+  if exists (select 1 from public.cloud_saves) then raise exception 'deleted account kept its save'; end if;
+end $$;
+\echo 'Cloud save checks passed'

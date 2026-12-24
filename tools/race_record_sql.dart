@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:hadal/core/new_uuid.dart';
+
 import '../server/battle_room.dart';
 import '../server/race_record.dart';
 
@@ -43,12 +45,12 @@ end \$\$;''');
       race.takeFrame();
     }
     check(
-      RaceRecord.finished(RaceRecord.newId(), race, mode: 'quick'),
+      RaceRecord.finished(newUuid(), race, mode: 'quick'),
       seats > 2 ? seats - 1 : seats,
     );
     check(
       RaceRecord.cancelled(
-        RaceRecord.newId(),
+        newUuid(),
         room(),
         mode: 'private',
         reason: 'loading timeout',

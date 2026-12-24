@@ -151,6 +151,17 @@ class _DevPanelState extends ConsumerState<DevPanel> {
                         ],
                       ),
                       const SizedBox(height: 8),
+                      if (p.developer)
+                        TextButton(
+                          onPressed: () {
+                            ctl.devMakeReal();
+                            _toast('This save now counts as real play');
+                          },
+                          child: Text(
+                            'DEVELOPER SAVE, NOT SAVED ONLINE. TAP TO TREAT IT AS REAL PLAY',
+                            style: HUi.body(12, color: HUi.gold),
+                          ),
+                        ),
                       TextButton(
                         onPressed: () {
                           dev.enabled = false;

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hadal/core/new_uuid.dart';
 import 'package:hadal/features/multiplayer/data/battle_session.dart';
 
 import '../server/battle_room.dart';
@@ -149,7 +150,7 @@ void main() {
     });
 
     test('race IDs are unique version 4 UUIDs', () {
-      final ids = {for (var i = 0; i < 1000; i++) RaceRecord.newId()};
+      final ids = {for (var i = 0; i < 1000; i++) newUuid()};
       expect(ids, hasLength(1000));
       final uuid = RegExp(
         r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',

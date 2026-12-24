@@ -5,6 +5,7 @@ import 'package:hadal/core/dev/dev_mode.dart';
 import 'package:hadal/core/storage/hadal_storage_service.dart';
 import 'package:hadal/features/descent/career/career_data.dart';
 import 'package:hadal/features/descent/render/descent_hud_model.dart';
+import 'package:hadal/features/descent/progress/save_link.dart';
 import 'package:hadal/features/descent/sim/pilot_spec.dart';
 import 'package:hadal/features/descent/sim/race_entities.dart';
 import 'package:hadal/features/descent/sim/race_payout.dart';
@@ -73,7 +74,9 @@ abstract final class LegacyArsenal {
 class DescentProgress {
   const DescentProgress({
     this.rank = 0,
-    this.lumen = 300,
+    this.offlineLumen = 300,
+    this.onlineLumen = 0,
+    this.developer = false,
     this.pearls = 10,
     this.races = 0,
     this.wins = 0,
@@ -94,11 +97,22 @@ class DescentProgress {
     this.claimed = const {},
     this.giftStreak = 0,
     this.giftKey = 0,
+    this.gifts = const {},
   })  : _ownedShips = ownedShips,
         _ownedPilots = ownedPilots;
 
   final int rank;
-  final int lumen;
+
+  /// Earned offline minus everything spent, so it can fall below zero while
+  /// online winnings pay for a purchase. Only [lumen] is ever shown.
+  final int offlineLumen;
+
+  /// Every Lumen the race host has saved for this account. Never edited here.
+  final int onlineLumen;
+  int get lumen => offlineLumen + onlineLumen;
+
+  /// Touched by developer tools. Never leaves this phone.
+  final bool developer;
   final int pearls;
   final int races;
   final int wins;
@@ -113,11 +127,13 @@ class DescentProgress {
   // Saved ownership; the getters add everything while DEV unlock-all is on
   // (never written back, so switching it off restores the real garage).
   final Set<ShipId> _ownedShips;
+  Set<ShipId> get savedShips => _ownedShips;
   Set<ShipId> get ownedShips =>
       DevMode.instance.unlockAll ? {for (final s in ShipSpec.all) s.id} : _ownedShips;
   final Map<ShipId, int> shipClass;
   final Map<ShipId, List<int>> shipLevels;
   final Set<PilotId> _ownedPilots;
+  Set<PilotId> get savedPilots => _ownedPilots;
   Set<PilotId> get ownedPilots =>
       DevMode.instance.unlockAll ? {for (final p in PilotSpec.all) p.id} : _ownedPilots;
   final Map<String, int> stars;
@@ -125,6 +141,10 @@ class DescentProgress {
   final Set<String> claimed;
   final int giftStreak;
   final int giftKey;
+
+  /// Days whose gift was claimed, with the place in the week that was paid.
+  /// Two phones compare them so one day never pays twice.
+  final Map<int, int> gifts;
 
   static const int freeDailyAttempts = 3;
 
@@ -169,6 +189,8 @@ class DescentProgress {
   DescentProgress copyWith({
     int? rank,
     int? lumen,
+    int? onlineLumen,
+    bool? developer,
     int? pearls,
     int? races,
     int? wins,
@@ -190,9 +212,14 @@ class DescentProgress {
     Set<String>? claimed,
     int? giftStreak,
     int? giftKey,
+    Map<int, int>? gifts,
   }) => DescentProgress(
     rank: rank ?? this.rank,
-    lumen: lumen ?? this.lumen,
+    offlineLumen: lumen == null
+        ? offlineLumen
+        : lumen - (onlineLumen ?? this.onlineLumen),
+    onlineLumen: onlineLumen ?? this.onlineLumen,
+    developer: developer ?? this.developer,
     pearls: pearls ?? this.pearls,
     races: races ?? this.races,
     wins: wins ?? this.wins,
@@ -213,11 +240,14 @@ class DescentProgress {
     claimed: claimed ?? this.claimed,
     giftStreak: giftStreak ?? this.giftStreak,
     giftKey: giftKey ?? this.giftKey,
+    gifts: gifts ?? this.gifts,
   );
 
   Map<String, dynamic> toMap() => {
     'rank': rank,
-    'lumen': lumen,
+    'lumen': offlineLumen,
+    'onlineLumen': onlineLumen,
+    'developer': developer,
     'pearls': pearls,
     'races': races,
     'wins': wins,
@@ -229,17 +259,40 @@ class DescentProgress {
     'dailyAttempts': dailyAttempts,
     'dailyBest': dailyBest,
     'introSeen': introSeen,
-    'ownedShips': [for (final s in _ownedShips) s.name],
+    'ownedShips': [for (final s in _ownedShips) s.name]..sort(),
     'shipClass': {for (final e in shipClass.entries) e.key.name: e.value},
     'shipLevels': {for (final e in shipLevels.entries) e.key.name: e.value},
-    'ownedPilots': [for (final p in _ownedPilots) p.name],
+    'ownedPilots': [for (final p in _ownedPilots) p.name]..sort(),
     'stars': stars,
     'stats': stats,
-    'claimed': claimed.toList(),
+    'claimed': claimed.toList()..sort(),
     'giftStreak': giftStreak,
     'giftKey': giftKey,
-    'v': 3,
+    'gifts': {for (final e in gifts.entries) '${e.key}': e.value},
+    'v': version,
   };
+
+  /// What the account keeps. The online balance and the developer mark belong
+  /// to the server and to this phone.
+  Map<String, dynamic> toCloud() => toMap()
+    ..remove('onlineLumen')
+    ..remove('developer');
+
+  /// Nothing earned, spent or claimed yet, so a cloud save can replace it.
+  bool get untouched {
+    const d = DescentProgress();
+    return races == 0 &&
+        giftKey == 0 &&
+        claimed.isEmpty &&
+        offlineLumen == d.offlineLumen &&
+        pearls == d.pearls &&
+        _ownedShips.length == d._ownedShips.length &&
+        _ownedPilots.length == d._ownedPilots.length;
+  }
+
+  /// Raise this whenever a save gains something an older app would drop, such
+  /// as a new ship. Older apps then leave the online save alone.
+  static const version = 3;
 
   factory DescentProgress.fromMap(Map<dynamic, dynamic> m) {
     T byName<T extends Enum>(List<T> values, Object? n, T fallback) =>
@@ -268,7 +321,9 @@ class DescentProgress {
     final pilots = setOf(PilotId.values, m['ownedPilots'], d.ownedPilots);
     return DescentProgress(
       rank: (m['rank'] as int?) ?? 0,
-      lumen: ((m['lumen'] as int?) ?? d.lumen) + refund.$1,
+      offlineLumen: ((m['lumen'] as int?) ?? d.offlineLumen) + refund.$1,
+      onlineLumen: (m['onlineLumen'] as int?) ?? 0,
+      developer: (m['developer'] as bool?) ?? false,
       pearls: ((m['pearls'] as int?) ?? d.pearls) + refund.$2,
       races: (m['races'] as int?) ?? 0,
       wins: (m['wins'] as int?) ?? 0,
@@ -311,6 +366,17 @@ class DescentProgress {
       },
       giftStreak: (m['giftStreak'] as int?) ?? 0,
       giftKey: (m['giftKey'] as int?) ?? 0,
+      gifts: switch (m['gifts']) {
+        final Map days => {
+          for (final e in days.entries) int.parse('${e.key}'): e.value as int,
+        },
+        // Older saves only know the last one.
+        _ => {
+          if (m case {'giftKey': final int day, 'giftStreak': final int n}
+              when day != 0 && n > 0)
+            day: n,
+        },
+      },
     );
   }
 }
@@ -361,6 +427,7 @@ int dailySeed(int key) => (key * 2654435761) & 0x7FFFFFFF;
 
 class DescentProgressController extends Notifier<DescentProgress> {
   static const String _key = 'descent_v2';
+  static const String _replacedKey = 'descent_v2_replaced';
 
   /// 7-day dive gift: (lumen, pearls) per streak day.
   static const List<(int, int)> giftTable = [
@@ -376,12 +443,17 @@ class DescentProgressController extends Notifier<DescentProgress> {
   @override
   DescentProgress build() {
     final raw = HadalStorageService.instance.readMap(_key);
-    final p = raw == null
+    _link = SaveLink.fromMap(raw?['cloud']);
+    var p = raw == null
         ? const DescentProgress()
         : DescentProgress.fromMap(raw);
-    if (raw != null && raw.containsKey('weapons')) {
-      // Persist the Arsenal refund immediately so it can't pay out twice.
-      HadalStorageService.instance.writeMap(_key, p.toMap());
+    // Older saves do not say whether developer tools were used.
+    final unmarked = raw != null && raw['developer'] == null;
+    if (unmarked && DevMode.instance.enabled) p = p.copyWith(developer: true);
+    if (unmarked || (raw?.containsKey('weapons') ?? false)) {
+      // Persist at once: the Arsenal refund must not pay out twice, and the
+      // developer mark must outlive switching the tools off.
+      _write(p);
     }
     return _rollDaily(p);
   }
@@ -392,10 +464,51 @@ class DescentProgressController extends Notifier<DescentProgress> {
     return p.copyWith(dailyKey: k, dailyAttempts: 0, clearDailyBest: true);
   }
 
-  void _save() => HadalStorageService.instance.writeMap(_key, state.toMap());
+  Future<void> _write(DescentProgress p) =>
+      HadalStorageService.instance.writeMap(_key, {
+        ...p.toMap(),
+        'cloud': ?_link?.toMap(),
+      });
+
+  Future<void> _save() => _write(state);
+
+  // ------------------------------------------------------------ cloud save
+
+  SaveLink? _link;
+  SaveLink? get link => _link;
+
+  Future<void> setLink(SaveLink link) {
+    _link = link;
+    return _save();
+  }
+
+  /// Takes a save from the cloud, alone or already combined with this phone.
+  Future<void> adopt(DescentProgress p, SaveLink link) {
+    _link = link;
+    state = _rollDaily(
+      p.copyWith(onlineLumen: state.onlineLumen, developer: false),
+    );
+    if (state.lumen < 0) state = state.copyWith(lumen: 0);
+    return _save();
+  }
+
+  /// Puts this phone's progress aside before the cloud save replaces it.
+  Future<void> keepReplaced() => HadalStorageService.instance.writeMap(
+    _replacedKey,
+    {...state.toMap(), 'replacedAt': DateTime.now().toUtc().toIso8601String()},
+  );
+
+  void setOnlineLumen(int total) {
+    if (total == state.onlineLumen) return;
+    // Winnings only grow, so less means another account: what was bought with
+    // the old one's stays, without a debt.
+    state = state.copyWith(onlineLumen: total);
+    if (state.lumen < 0) state = state.copyWith(lumen: 0);
+    _save();
+  }
 
   void _set(DescentProgress p) {
-    state = p;
+    state = DevMode.instance.unlockAll ? p.copyWith(developer: true) : p;
     _save();
   }
 
@@ -406,6 +519,7 @@ class DescentProgressController extends Notifier<DescentProgress> {
   void devGrantEverything() {
     if (!DevMode.instance.enabled) return;
     _set(state.copyWith(
+      developer: true,
       ownedShips: ShipSpec.all.map((s) => s.id).toSet(),
       ownedPilots: PilotSpec.all.map((p) => p.id).toSet(),
       shipClass: {for (final s in ShipSpec.all) s.id: ShipClass.maxClass},
@@ -416,10 +530,21 @@ class DescentProgressController extends Notifier<DescentProgress> {
     ));
   }
 
+  /// DEV: treat this save as real play again, so it may go to the cloud. The
+  /// account is compared afresh, never merged with what the tools granted.
+  void devMakeReal() {
+    if (!DevMode.instance.enabled) return;
+    DevMode.instance.unlockAll = false;
+    if (_link case final l?) _link = SaveLink(account: l.account, phone: l.phone);
+    _set(state.copyWith(developer: false));
+  }
+
   /// DEV: back to a brand-new player (keeps the dev settings).
   void devReset() {
     if (!DevMode.instance.enabled) return;
-    _set(_rollDaily(const DescentProgress()));
+    _set(
+      _rollDaily(DescentProgress(developer: true, onlineLumen: state.onlineLumen)),
+    );
   }
 
   // ---------------------------------------------------------------- basics
@@ -544,6 +669,12 @@ class DescentProgressController extends Notifier<DescentProgress> {
     return a.pearls;
   }
 
+  /// Two phones apart for longer than two months is as far as this looks.
+  static Map<int, int> _recent(Map<int, int> gifts) {
+    final days = gifts.keys.toList()..sort();
+    return {for (final d in days.reversed.take(60)) d: gifts[d]!};
+  }
+
   GiftReward? claimGift() {
     final today = todayKey();
     if (!state.giftAvailable(today)) return null;
@@ -558,6 +689,7 @@ class DescentProgressController extends Notifier<DescentProgress> {
       state.copyWith(
         giftKey: today,
         giftStreak: streak + 1,
+        gifts: _recent({...state.gifts, today: streak + 1}),
         lumen: state.lumen + l,
         pearls: state.pearls + pr,
       ),

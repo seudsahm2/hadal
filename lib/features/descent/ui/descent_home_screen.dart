@@ -2,6 +2,7 @@ import '../render/frame_policy.dart';
 import '../render/graphics_settings.dart';
 import 'package:hadal/core/ui/tap_gate.dart';
 import 'package:hadal/features/multiplayer/presentation/shelf_battle_screen.dart';
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flame/game.dart';
@@ -10,6 +11,7 @@ import 'package:hadal/core/audio/hadal_audio_engine.dart';
 import 'package:hadal/core/dev/dev_mode.dart';
 import 'package:hadal/features/descent/ui/dev_panel.dart';
 import 'package:hadal/features/descent/progress/descent_progress.dart';
+import 'package:hadal/features/descent/progress/save_sync.dart';
 import 'package:hadal/features/descent/render/descent_game.dart';
 import 'package:hadal/features/descent/sim/pilot_spec.dart';
 import 'package:hadal/features/descent/career/career_data.dart';
@@ -21,6 +23,7 @@ import 'package:hadal/features/descent/ui/descent_race_screen.dart';
 import 'package:hadal/features/descent/ui/hadal_ui.dart';
 import 'package:hadal/features/descent/ui/ship_model_view.dart';
 import 'package:hadal/features/descent/ui/race_factory.dart';
+import 'package:hadal/features/descent/ui/save_panels.dart';
 import 'package:hadal/features/descent/ui/story_screens.dart';
 import 'package:hadal/features/monetization/ads/ad_service.dart';
 import 'package:material_ui/material_ui.dart';
@@ -101,6 +104,10 @@ class _DescentHomeScreenState extends ConsumerState<DescentHomeScreen>
       ),
     );
     if (mounted) {
+      // Brings in what the online races paid.
+      if (screen is ShelfBattleScreen) {
+        unawaited(ref.read(saveSyncProvider.notifier).sync());
+      }
       if (screen is ShelfBattleScreen && result == true) {
         _descend();
         return;
@@ -108,6 +115,7 @@ class _DescentHomeScreenState extends ConsumerState<DescentHomeScreen>
       _attract.resumeEngine();
       _bob.repeat();
       HadalAudioEngine.instance.playMusic(HadalMusic.menu);
+      _offerChoice();
     }
   }
 
@@ -145,7 +153,22 @@ class _DescentHomeScreenState extends ConsumerState<DescentHomeScreen>
   Future<void> _panel(Widget panel) async {
     _attract.pauseEngine();
     await showPanel(context, panel);
-    if (mounted) _attract.resumeEngine();
+    if (!mounted) return;
+    _attract.resumeEngine();
+    _offerChoice();
+  }
+
+  /// Asks once by itself, and only while the home screen is in front. After
+  /// that the stats button carries the reminder.
+  bool _choiceOffered = false;
+  void _offerChoice() {
+    if (_choiceOffered ||
+        ref.read(saveSyncProvider).status != SaveStatus.choose ||
+        !(ModalRoute.of(context)?.isCurrent ?? false)) {
+      return;
+    }
+    _choiceOffered = true;
+    _panel(const SaveChoicePanel());
   }
 
   void _descend() => _push(
@@ -223,6 +246,10 @@ class _DescentHomeScreenState extends ConsumerState<DescentHomeScreen>
   @override
   Widget build(BuildContext context) {
     final p = ref.watch(descentProgressProvider);
+    final choosing =
+        ref.watch(saveSyncProvider.select((s) => s.status)) ==
+        SaveStatus.choose;
+    ref.listen(saveSyncProvider, (_, _) => _offerChoice());
     final pilot = PilotSpec.of(p.pilot);
     final ship = ShipSpec.of(p.ship);
     final cls = p.classOf(p.ship);
@@ -460,6 +487,7 @@ class _DescentHomeScreenState extends ConsumerState<DescentHomeScreen>
                       ),
                       iconBtn(
                         Icons.insights_rounded,
+                        alert: choosing,
                         onTap: () => _panel(const StatsPanel()),
                       ),
                       iconBtn(

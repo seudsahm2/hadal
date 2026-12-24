@@ -601,3 +601,22 @@ The live host now has the new time limit. The limit itself was only triggered in
 The A56 trip was 712 to 724 ms at the median with a fastest path near 500 ms in the four of these races that were read, against 80 ms earlier today. Input to screen was about 770 ms. The guest stayed at 35 ms. Cause: a VPN was active on the phone. Pings to three other services took about 280 ms with little variation, so the detour affects everything, not the race host. Visible freezes were still 0 in those races. Do not compare these races with the earlier LTE results. Check for an active VPN before every phone measurement.
 
 Next P02.4, safe saves across phones, starting with how offline Lumens and the online reward ledger become one balance.
+
+## December 24 | P02.4 saves across phones, local
+
+Local only. Nothing is on the live database, and no app build contains it. The phones in these tests are simulated.
+
+- **Balance.** The shown Lumens are what was earned offline minus everything spent, plus the sum of the online reward ledger. The online part is only read, never uploaded.
+- **Two phones.** Each phone remembers the last save it shared with the account. What both earned and spent since then is added. A gift, achievement, star, series bonus, boss reward or purchase made on both counts once. Purchases always stay, and a balance never goes below zero.
+- **Lost replies.** A save is written down before it is sent and repeated unchanged until its result is known. The database remembers the last save of each of the latest 20 installations, so a phone recognises its save even after another phone saved on top.
+- **Different saves.** An untouched phone takes the account's save. Otherwise the pilot picks one in a panel on the home screen. The other is put aside, on the phone or in the database. There is no screen to bring it back.
+- **Limits.** A save from a newer app is left alone. A save touched by developer tools stays on the phone until the developer panel marks it as real. Play never waits for saving. Failed tries wait 1 to 16 minutes, or run on resume.
+- **Pilot cards.** `pilot_cards` returns name, most used ship, public races and wins for up to six pilots, from races the host saved. The screen comes with P07.4.
+
+Merge tests play through the real game controller, including 60 random upgrade paths compared with one phone doing the same. The new tests, the related app and host tests, and all four database suites pass. No full suite run. Tests found and fixed three faults: an old developer save lost its mark when the tools were switched off, a merge caused one needless upload, and changing both balance parts at once used the old online amount.
+
+The database test script once failed to start while other tests ran. It chose ports from the range Windows hands out and partly reserves. It now uses a free port below that range and prints the database log if it fails. The first failure left no log, so this cause is likely, not proven.
+
+Online winnings appear when the pilot leaves the online screen. If the host has not saved the race by then, they appear at the next sync.
+
+Next apply the migration to the live database with the developer's approval, then check two installations with one real account. P02.3 follows, because a guest account cannot be opened on a second phone yet.

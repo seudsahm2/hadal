@@ -1,7 +1,7 @@
 # Local PostgreSQL only. No credentials, ports or data from an existing instance.
 param(
     [string]$Bin = 'C:\Program Files\PostgreSQL\17\bin',
-    [string[]]$Tests = @('guest_boundaries', 'race_results', 'race_records')
+    [string[]]$Tests = @('guest_boundaries', 'race_results', 'race_records', 'cloud_saves')
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
@@ -9,7 +9,12 @@ $parent = [IO.Path]::GetFullPath((Join-Path $root 'build'))
 $work = Join-Path $parent ('database-test-' + [guid]::NewGuid().ToString('N'))
 $cluster = Join-Path $work 'data'
 $log = Join-Path $work 'pg.log'
-$port = Get-Random -Minimum 50100 -Maximum 63000
+# Below the range Windows gives other programs, and free right now.
+do {
+    $port = Get-Random -Minimum 20000 -Maximum 49000
+    $probe = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $port)
+    try { $probe.Start(); $free = $true } catch { $free = $false } finally { $probe.Stop() }
+} until ($free)
 $oldPass = $env:PGPASSWORD
 $running = $false
 New-Item -ItemType Directory -Path $work | Out-Null
@@ -24,7 +29,10 @@ try {
     $options = '-D "{0}" -l "{1}" -o "-h 127.0.0.1 -p {2}" -w start' -f $cluster,$log,$port
     $ctl = Start-Process -FilePath "$Bin\pg_ctl.exe" -ArgumentList $options -WindowStyle Hidden -PassThru
     $ctl.WaitForExit()
-    if ($ctl.ExitCode) { throw 'Local test database did not start' }
+    if ($ctl.ExitCode) {
+        Get-Content -LiteralPath $log -ErrorAction SilentlyContinue | Write-Host
+        throw 'Local test database did not start'
+    }
     $running = $true
     $records = (Join-Path $work 'records.sql').Replace('\', '/')
     if ($Tests -contains 'race_records') {
