@@ -48,13 +48,16 @@ class RaceCounts {
 /// One title per race for each kind of skill. Hits count instead of accuracy,
 /// because a single volley can land several times.
 enum RaceAward {
-  overtaker('Overtakes'),
-  gunner('Hits landed'),
-  survivor('Hits survived'),
-  escapist('Guardian escapes');
+  overtaker('Overtakes', 'overtake'),
+  gunner('Hits landed', 'hit landed'),
+  survivor('Hits survived', 'hit survived'),
+  escapist('Guardian escapes', 'guardian escape');
 
-  const RaceAward(this.label);
-  final String label;
+  const RaceAward(this.label, this._one);
+  final String label, _one;
+
+  /// Like "1 hit landed" or "3 hits landed".
+  String counted(int n) => '$n ${n == 1 ? _one : label.toLowerCase()}';
 
   int score(RaceCounts c) => switch (this) {
     overtaker => c.passes,

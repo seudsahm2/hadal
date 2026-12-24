@@ -114,7 +114,7 @@ void main() {
         tick < 1200 && game.sim.phase == RacePhase.racing;
         tick++
       ) {
-        for (final jaw in game.sim.dragons) {
+        for (final jaw in game.sim.predators) {
           if ((jaw.y - game.sim.human!.y).abs() < 1500) {
             jaw.stunnedUntil = tick.isEven ? game.sim.time + 4 : 0;
           }

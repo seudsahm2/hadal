@@ -44,7 +44,7 @@ class RaceResults extends StatelessWidget {
             in awards?.winners.entries ??
                 const <MapEntry<RaceAward, List<int>>>[])
           if (seats.contains(s.seat))
-            '${award.score(s.counts![s.seat])} ${award.label.toLowerCase()}',
+            award.counted(award.score(s.counts![s.seat])),
       ],
     ));
   }
@@ -306,7 +306,7 @@ class _Saved extends ConsumerWidget {
   String get _record {
     final time = session.times[session.seat], best = summary.best;
     if (time == null) return 'Finish the race to earn Lumens';
-    if (best == null) return 'Your first time on this course';
+    if (best == null) return 'Your time to beat from now on';
     // Below the shown precision there is no visible gain to announce.
     final gain = best - time;
     return gain >= .0005

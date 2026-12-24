@@ -82,14 +82,18 @@ class CurrencyBar extends StatelessWidget {
   }
 }
 
-Future<void> showPanel(BuildContext context, Widget child) {
+Future<void> showPanel(
+  BuildContext context,
+  Widget child, {
+  double maxWidth = 720,
+}) {
   return showDialog<void>(
     context: context,
     barrierColor: const Color(0xCC000000),
     builder: (_) => Dialog(
       backgroundColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-      child: FitPanel(maxWidth: 720, child: child),
+      child: FitPanel(maxWidth: maxWidth, child: child),
     ),
   );
 }
@@ -133,7 +137,8 @@ class _CloseX extends StatelessWidget {
   }
 }
 
-Widget _closable(Widget panel) => Stack(
+/// Puts a close button on a panel's title bar.
+Widget closable(Widget panel) => Stack(
   clipBehavior: Clip.none,
   children: [
     panel,
@@ -165,7 +170,7 @@ class _AchievementsPanelState extends ConsumerState<AchievementsPanel> {
           ? _AchievementRow(a: items[i], p: p)
           : const SizedBox.shrink(),
     );
-    return _closable(
+    return closable(
       RibbonPanel(
         title: 'ACHIEVEMENTS',
         titleSize: 20,
@@ -382,7 +387,7 @@ class StatsPanel extends ConsumerWidget {
       ('Ships Owned', '${p.ownedShips.length}/${ShipSpec.all.length}'),
       ('Signals Decoded', '${p.fragments}/18'),
     ];
-    return _closable(
+    return closable(
       RibbonPanel(
         title: 'COMPLETION ${p.completion.toStringAsFixed(0)}%',
         titleSize: 22,
@@ -429,7 +434,7 @@ class _GiftPanelState extends ConsumerState<GiftPanel> {
     final p = ref.watch(descentProgressProvider);
     final available = p.giftAvailable(todayKey());
     final day = available ? (p.giftStreak % 7) : ((p.giftStreak - 1) % 7);
-    return _closable(
+    return closable(
       RibbonPanel(
         title: 'DAILY GIFT',
         tone: ChunkyTone.gold,
@@ -789,7 +794,7 @@ class _StorePanelState extends ConsumerState<StorePanel> {
       );
     }
 
-    return _closable(
+    return closable(
       RibbonPanel(
         title: 'STORE',
         titleSize: 20,

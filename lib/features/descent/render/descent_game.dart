@@ -28,6 +28,7 @@ import 'package:hadal/features/descent/render/powerup_fx.dart';
 import 'package:hadal/features/descent/render/ship_model.dart';
 import 'package:hadal/features/descent/sim/descent_tuning.dart';
 import 'package:hadal/features/descent/sim/ocean_course.dart';
+import 'package:hadal/features/descent/sim/predator.dart';
 import 'package:hadal/features/descent/sim/race_entities.dart';
 import 'package:hadal/features/descent/sim/race_sim.dart';
 import 'package:hadal/features/descent/sim/trench_track.dart';
@@ -281,16 +282,16 @@ class DescentGame extends FlameGame with KeyboardEvents {
     final pilot = sim.viewPilot;
     if (pilot == null || sim.phase != RacePhase.racing) return '';
     var warning = '';
-    for (final jaw in sim.dragons) {
+    for (final jaw in sim.predators) {
       final distance = jaw.y - pilot.y;
       if (!jaw.active || distance < 0 || distance > jaw.warningRange(pilot.vy)) continue;
       if (pilot.item == PowerUp.apexTrident && jaw.canAim(pilot, sim.time) &&
           sim.lockTarget(pilot, PowerUp.apexTrident) == null) {
-        return 'CRUSH-JAW    /    FIRE TRIDENT';
+        return '${jaw.name}    /    FIRE TRIDENT';
       }
       warning = jaw.stunnedUntil > sim.time
-          ? 'JAW STUNNED'
-          : 'CRUSH-JAW    /    DODGE ${jaw.side > 0 ? "LEFT" : "RIGHT"}';
+          ? '${jaw.name} STUNNED'
+          : '${jaw.name}    /    DODGE ${jaw.side > 0 ? "LEFT" : "RIGHT"}';
     }
     return warning;
   }
@@ -902,7 +903,7 @@ class DescentGame extends FlameGame with KeyboardEvents {
         case RaceEventType.dragonBite:
           if (mine) _sfx(HadalSfx.dragonSlam);
         case RaceEventType.dragonStagger:
-          if (mine) hud.showToast('JAW STUNNED  +50 LUMEN', DescentColors.gold);
+          if (mine) hud.showToast('GUARDIAN STUNNED  +50 LUMEN', DescentColors.gold);
         case RaceEventType.flightMove:
           final move=FlightMove.values[e.kind];
           final color=move==FlightMove.brake ? const Color(0xffffc081) : const Color(0xff86f7f3);

@@ -6,6 +6,7 @@ import 'package:hadal/features/descent/sim/descent_tuning.dart';
 import 'package:hadal/features/descent/sim/exact_math.dart' as exact;
 import 'package:hadal/features/descent/sim/ocean_course.dart';
 import 'package:hadal/features/descent/sim/pilot_spec.dart';
+import 'package:hadal/features/descent/sim/predator.dart';
 import 'package:hadal/features/descent/sim/ship_spec.dart';
 import 'package:hadal/features/descent/sim/race_entities.dart';
 import 'package:hadal/features/descent/sim/trench_track.dart';
@@ -33,7 +34,7 @@ class RacerSetup {
 /// Given the same seed, racers and input stream it produces identical results.
 class RaceSim {
   // The ambush is shared by the pack, including any weak-point progress.
-  final dragons = <ReefDragon>[];
+  final predators = <Predator>[];
   RaceSim({
     required this.seed,
     this.authoritative = false,
@@ -89,7 +90,7 @@ class RaceSim {
         final mid=(left+right)/2;
         final lane=den.range(19,math.min(99.0,(right-left)/2-94));
         final depth=den.range(floor+77,math.min(roof-85,floor+112));
-        dragons.add(ReefDragon(y, den.sign().toDouble(), mid, depth,
+        predators.add(ReefDragon(y, den.sign().toDouble(), mid, depth,
             lane: lane, phase: den.range(0, math.pi*2),
             swimSpeed: den.range(305,415),runLength:run.toDouble()));
       }
@@ -258,8 +259,8 @@ class RaceSim {
     }
 
     time += dt;
-    for (final jaw in dragons) {
-      jaw.advance(time, dt, racers);
+    for (final p in predators) {
+      p.advance(time, dt, racers);
     }
     if (phase == RacePhase.finished) postFinishTime += dt;
 
@@ -565,37 +566,38 @@ class RaceSim {
     if (track.passages.isNotEmpty) _passage(r);
     if (r.rescueTimer <= 0) {
       _collideWorld(r);
-      for (final jaw in dragons) {
-        if (!jaw.active) continue;
+      for (final p in predators) {
+        if (!p.active) continue;
         final bit = 1 << r.index;
-        final gap = jaw.y - r.y;
-        final before = jaw.prevY - r.prevY;
-        if ((jaw.passed & bit) != 0 || before < 0 || gap > jaw.warningRange(r.vy)) continue;
-        if ((jaw.warned & bit) == 0) {
-          jaw.warned |= bit;
-          if (time >= jaw.stunnedUntil) {
-            events.add(RaceEventType.dragonWarning, r.index, jaw.eyeX, jaw.y);
+        final gap = p.y - r.y;
+        final before = p.prevY - r.prevY;
+        if ((p.passed & bit) != 0 || before < 0 || gap > p.warningRange(r.vy)) continue;
+        if ((p.warned & bit) == 0) {
+          p.warned |= bit;
+          if (time >= p.stunnedUntil) {
+            events.add(RaceEventType.dragonWarning, r.index, p.eyeX, p.y);
           }
         }
         if (gap > 0) continue;
-        jaw.passed |= bit;
-        if (time < jaw.stunnedUntil || jaw.fade < .5) continue;
+        p.passed |= bit;
+        if (time < p.stunnedUntil || !p.armed) continue;
         // Continuous relative crossing, including a boosted sub moving
         // through the oncoming mouth between consecutive simulation ticks.
         final f = (before / math.max(1e-6,before-gap)).clamp(0.0,1.0);
         final x = r.prevX + (r.x-r.prevX)*f, h = r.prevH + (r.h-r.prevH)*f;
-        if ((x-jaw.eyeX).abs()>155 || (h-jaw.height).abs()>110) continue;
-        if (time-jaw.strikeAt > ReefDragon.strikeTime) jaw.strikeAt = time;
-        events.add(RaceEventType.dragonBite, r.index, jaw.eyeX, jaw.y);
+        if (!p.snapsAt(x, h)) continue;
+        p.strike(time);
+        events.add(RaceEventType.dragonBite, r.index, p.eyeX, p.y);
         if (r.breached) continue;
         final evades =
             r.rolling || r.shielded || r.cloakTimer > 0 || _immune(r);
-        if (evades || !jaw.threatens(x,h,f)) {
+        if (evades || !p.catches(x, h, f)) {
           r.escapes++;
         } else {
-          _stun(r, .48, 22);
-          r.vy *= .62;
-          r.vx -= jaw.side * 205;
+          final bite = p.bite;
+          _stun(r, bite.stun, bite.hull);
+          r.vy *= bite.slow;
+          r.vx -= p.side * bite.shove;
         }
       }
     }
@@ -1453,7 +1455,7 @@ class RaceSim {
         // A rival keeps priority. Otherwise a visible throat in the
         // firing cone can take all three bolts from one timed volley.
         final target = lock == null
-            ? dragons.where((jaw) => jaw.canAim(r, time)).firstOrNull
+            ? predators.where((p) => p.canAim(r, time)).firstOrNull
             : null;
         final (ax, ay) = lock == null ? (nx, ny) : _aim(r, lock);
         final volley = _volleys + 1;
@@ -1463,9 +1465,9 @@ class RaceSim {
               PowerUpTuning.tridentSpeed, PowerUpTuning.tridentLife);
           s?.volley = volley;
           if (s != null && target != null) {
-            final flight = (target.y-s.y)/(s.vy+target.swimSpeed);
-            s.vx = (target.xAt(target.age+flight)-s.x+a*106)/flight;
-            s.vh = (target.hAt(target.age+flight)-s.h)/flight;
+            final hit = target.meet(s);
+            s.vx = (hit.x - s.x + a * 106) / hit.flight;
+            s.vh = (hit.h - s.h) / hit.flight;
           }
           if (s != null && lock != null) {
             s
@@ -1764,18 +1766,13 @@ class RaceSim {
       s.y = ny;
       s.h = nh;
 
-      for (final jaw in dragons) {
-        if (!jaw.active || jaw.fade < .5 || time < jaw.stunnedUntil || (jaw.y - s.y).abs() > 35 ||
-            jaw.extension(time) < .5 || (jaw.throatX(time) - s.x).abs() > 48 || (s.h - jaw.height).abs() > 55) {
-          continue;
-        }
+      for (final p in predators) {
+        if (!p.armed || time < p.stunnedUntil || !p.isHitBy(s, time)) continue;
         s.active = false;
         events.add(RaceEventType.shotImpact, s.owner, s.x, s.y, -1, s.type.index);
-        if (++jaw.hits == 3) {
-          jaw.hits = 0;
-          jaw.stunnedUntil = time + 4;
-          owner.lumen += 50;
-          events.add(RaceEventType.dragonStagger, s.owner, jaw.eyeX, jaw.y);
+        if (p.takeHit(time)) {
+          owner.lumen += p.stunReward;
+          events.add(RaceEventType.dragonStagger, s.owner, p.eyeX, p.y);
         }
         break;
       }

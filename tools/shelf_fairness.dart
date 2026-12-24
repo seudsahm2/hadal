@@ -60,7 +60,7 @@ String state(RaceSim sim) => jsonEncode([
     if (s.active) [s.owner, s.target, s.x, s.y, s.h, s.hitMask],
   for (final c in sim.track.caches)
     if (c.cooldown > 0) [c.y, c.cooldown],
-  for (final d in sim.dragons)
+  for (final d in sim.predators)
     [d.y, d.age, d.warned, d.passed, d.hits, d.stunnedUntil],
 ]);
 

@@ -822,8 +822,8 @@ class _Trench3D {
       for(var i=0;i<track.rings.length;i++){
         addLocal(track.rings[i].y,kRing,i);
       }
-      for(var i=0;i<sim.dragons.length;i++){
-        final jaw=sim.dragons[i];
+      for(var i=0;i<sim.predators.length;i++){
+        final jaw=sim.predators[i];
         if(jaw.active && jaw.y+555>cam.y+70 && jaw.y<y1) {
           _add2(jaw.y+72,kCreature,i);
         }
@@ -847,7 +847,7 @@ class _Trench3D {
         }
         if(shelf.environment(canvas,cam,d,sim))continue;
         if(d.kind==kCreature){
-          shelf.dragon(canvas,cam,sim.dragons[d.index],sim.time);
+          shelf.predator(canvas,cam,sim.predators[d.index],sim.time);
         }else{
           _drawObject(canvas,d,alpha,pal);
         }

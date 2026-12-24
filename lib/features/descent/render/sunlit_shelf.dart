@@ -1228,8 +1228,8 @@ class _ShelfOcean {
   }
 
   final guardian = _ReefGuardian();
-  void dragon(Canvas cv, Cam3D c, ReefDragon d, double t) {
-    guardian.draw(cv, c, d, t, paints[4]);
+  void predator(Canvas cv, Cam3D c, Predator p, double t) {
+    if (p is ReefDragon) guardian.draw(cv, c, p, t, paints[4]);
   }
 }
 

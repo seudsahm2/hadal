@@ -3,7 +3,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:hadal/features/descent/sim/ship_spec.dart';
 import 'package:hadal/features/descent/ui/hadal_ui.dart';
-import 'package:hadal/features/descent/ui/meta_panels.dart' show showPanel;
+import 'package:hadal/features/descent/ui/meta_panels.dart'
+    show closable, showPanel;
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -20,7 +21,7 @@ typedef VictoryDetails = ({
 });
 
 Future<void> showVictoryCard(BuildContext context, VictoryDetails details) =>
-    showPanel(context, _ShareCard(details));
+    showPanel(context, _ShareCard(details), maxWidth: 512);
 
 class _ShareCard extends StatefulWidget {
   const _ShareCard(this.details);
@@ -68,30 +69,32 @@ class _ShareCardState extends State<_ShareCard> {
   }
 
   @override
-  Widget build(BuildContext context) => RibbonPanel(
-    title: 'Share your race',
-    titleSize: 24,
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        RepaintBoundary(key: _picture, child: VictoryCard(widget.details)),
-        const SizedBox(height: 10),
-        if (_error case final error?)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(error, style: HUi.body(13, color: HUi.coral)),
+  Widget build(BuildContext context) => closable(
+    RibbonPanel(
+      title: 'Share your race',
+      titleSize: 24,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          RepaintBoundary(key: _picture, child: VictoryCard(widget.details)),
+          const SizedBox(height: 10),
+          if (_error case final error?)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(error, style: HUi.body(13, color: HUi.coral)),
+            ),
+          SizedBox(
+            width: 220,
+            child: ChunkyButton(
+              label: _busy ? 'PREPARING…' : 'SHARE',
+              icon: Icons.share_rounded,
+              height: 46,
+              enabled: !_busy,
+              onTap: _share,
+            ),
           ),
-        SizedBox(
-          width: 220,
-          child: ChunkyButton(
-            label: _busy ? 'PREPARING…' : 'SHARE',
-            icon: Icons.share_rounded,
-            height: 46,
-            enabled: !_busy,
-            onTap: _share,
-          ),
-        ),
-      ],
+        ],
+      ),
     ),
   );
 }

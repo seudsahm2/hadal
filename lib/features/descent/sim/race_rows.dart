@@ -27,17 +27,17 @@ Map<String, List<Object>> raceRows(RaceSim sim) => {
       ],
   ],
   'predators': [
-    for (final d in sim.dragons)
-      if (d.active)
+    for (final p in sim.predators)
+      if (p.active)
         [
-          d.eyeX,
-          d.y,
-          d.height,
-          d.age,
-          d.stunnedUntil,
-          d.strikeAt,
-          d.hits,
-          d.passed,
+          p.eyeX,
+          p.y,
+          p.height,
+          p.age,
+          p.stunnedUntil,
+          p.strikeAt,
+          p.hits,
+          p.passed,
         ],
   ],
   'shots': [

@@ -106,7 +106,7 @@ class BotPilot {
     _knife = false;
 
     // React only after the shared warning. Higher tiers commit sooner.
-    for (final jaw in sim.dragons) {
+    for (final jaw in sim.predators) {
       final gap = jaw.y - r.y;
       if (!jaw.active || gap < 0 || sim.time < jaw.stunnedUntil ||
           gap > jaw.warningRange(r.vy) * (.22 + .15 * tier)) {

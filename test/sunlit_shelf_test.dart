@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hadal/features/descent/sim/ocean_course.dart';
 import 'package:hadal/features/descent/sim/pilot_spec.dart';
+import 'package:hadal/features/descent/sim/predator.dart';
 import 'package:hadal/features/descent/sim/race_entities.dart';
 import 'package:hadal/features/descent/sim/race_sim.dart';
 import 'package:hadal/features/descent/sim/trench_track.dart';
@@ -70,7 +71,7 @@ void main() {
       for (final c in t.caches) {
         expect(t.solidAt(c.x, c.y, c.h), isFalse, reason: 'pickup at ${c.y}');
       }
-      expect(race(OceanId.frostShelf).dragons, isEmpty);
+      expect(race(OceanId.frostShelf).predators, isEmpty);
     },
   );
   test(
@@ -85,7 +86,7 @@ void main() {
         ],
       );
       final t = sim.track, r = sim.human!;
-      expect(sim.dragons.length, 3);
+      expect(sim.predators.length, 3);
       expect(t.gateLabel(t.startY), 'START');
       expect(t.gateLabel(t.startY + t.lapLength), 'LAP 2 / 3');
       expect(t.gateLabel(t.startY + 2 * t.lapLength), 'FINAL LAP');
@@ -320,16 +321,16 @@ void main() {
       );
       final sim = make(), replay = make();
       final t = sim.track;
-      expect(sim.dragons, hasLength(3));
+      expect(sim.predators, hasLength(3));
       for (var i = 0; i < 3; i++) {
-        final d = sim.dragons[i];
-        expect(d.y, replay.dragons[i].y);
-        expect(d.side, replay.dragons[i].side);
+        final d = sim.predators[i] as ReefDragon;
+        expect(d.y, replay.predators[i].y);
+        expect(d.side, replay.predators[i].side);
         expect(t.lapAt(d.y), i + 1);
         expect(t.passageAt(d.y, 700), isNull);
         expect(t.finTop(TrenchTrack.center, d.y), 0);
         final safe = d.midX - d.side * 116;
-        expect(d.threatens(safe, d.height), isFalse);
+        expect(d.catches(safe, d.height, 1), isFalse);
         expect(t.solidAt(safe, d.y, d.height), isFalse);
         depths.add(d.height.round());
         speeds.add(d.swimSpeed.round());
@@ -366,7 +367,7 @@ void main() {
       while (sim.phase == RacePhase.countdown) {
         sim.step();
       }
-      final jaw = sim.dragons.single;
+      final jaw = sim.predators.single as ReefDragon;
       jaw.wokeAt = sim.time - 1;
       jaw.age = 1;
       for (final r in sim.racers) {
@@ -394,7 +395,7 @@ void main() {
     while (sim.phase == RacePhase.countdown) {
       sim.step();
     }
-    final jaw = sim.dragons.single;
+    final jaw = sim.predators.single as ReefDragon;
     final pilot = sim.human!;
     pilot.y = jaw.y - 470;
     jaw.wokeAt = sim.time - 1;
@@ -425,7 +426,7 @@ void main() {
     while (sim.phase == RacePhase.countdown) {
       sim.step();
     }
-    final r = sim.human!, jaw = sim.dragons.single;
+    final r = sim.human!, jaw = sim.predators.single as ReefDragon;
     r.y = jaw.y - 1090;
     r.h = jaw.height;
     r.x = jaw.eyeX;
@@ -458,7 +459,7 @@ void main() {
         while (sim.phase == RacePhase.countdown) {
           sim.step();
         }
-        final d = sim.dragons.single;
+        final d = sim.predators.single;
         d.wokeAt = sim.time - 1;
         d.age = 1;
         for (final r in sim.racers) {
@@ -483,7 +484,7 @@ void main() {
     while (sim.phase == RacePhase.countdown) {
       sim.step();
     }
-    final r = sim.human!, d = sim.dragons.single;
+    final r = sim.human!, d = sim.predators.single as ReefDragon;
     r.y = d.y - 975;
     r.vy = 950;
     var cues = 0, hits = 0;

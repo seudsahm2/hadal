@@ -86,4 +86,9 @@ void main() {
       expect(RaceCounts.parse(bad, 2), isNull);
     }
   });
+
+  test('a single one is not counted as several', () {
+    expect(RaceAward.escapist.counted(1), '1 guardian escape');
+    expect(RaceAward.gunner.counted(3), '3 hits landed');
+  });
 }

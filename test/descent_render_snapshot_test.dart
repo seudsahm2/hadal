@@ -6,6 +6,7 @@ import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hadal/features/descent/render/descent_game.dart';
 import 'package:hadal/features/descent/sim/pilot_spec.dart';
+import 'package:hadal/features/descent/sim/predator.dart';
 import 'package:hadal/features/descent/sim/race_sim.dart';
 
 /// Renders real frames to PNG so visuals can be reviewed without a device.
@@ -149,7 +150,7 @@ void main() {
     );
     game.onGameResize(size);
     await game.onLoad();
-    final sim = game.sim, sub = sim.human!, jaw = sim.dragons.single;
+    final sim = game.sim, sub = sim.human!, jaw = sim.predators.single;
     for (final gap in [490, 230, 80, -115]) {
       for (var i = 0; i < 6000 && sub.y < jaw.y - gap; i++) {
         sim.bots[sub.index].think(sim);
@@ -170,7 +171,7 @@ void main() {
     );
     second.onGameResize(size);
     await second.onLoad();
-    final other = second.sim, animal = other.dragons.single;
+    final other = second.sim, animal = other.predators.single as ReefDragon;
     for (var i = 0; i < 6000 && animal.y - other.human!.y > 650; i++) {
       other.bots[0].think(other);
       second.update(1 / 60);

@@ -281,6 +281,11 @@ void main() {
     await tester.tap(find.byIcon(Icons.ios_share_rounded));
     await tester.pump(const Duration(seconds: 1));
     final card = find.byType(VictoryCard);
+    // The panel fits the picture, with the same margin on both sides.
+    final panel = tester.getRect(find.byType(RibbonPanel));
+    final picture = tester.getRect(card);
+    expect(picture.left - panel.left, closeTo(panel.right - picture.right, 1));
+    expect(picture.left - panel.left, lessThan(24));
     expect(find.descendant(of: card, matching: find.text('DIVER')), findsOne);
     expect(
       find.descendant(of: card, matching: find.textContaining('MARLIN')),
