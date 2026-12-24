@@ -6,7 +6,7 @@ Approved scope · 18 December 2026 · First arena **Sunlit Vortex Shelf** · Exi
 
 **21 December checkpoint** — Use the original HADAL application for new installs. Quick Race stays offline. See [matchmaking](MATCHMAKING.md) and the [adaptive performance plan](ADAPTIVE_PERFORMANCE_PLAN.md). A05 installation verified on build 3. Check [versioning](VERSIONING.md) before distributing updates. Build 3 verified on A56 including Android audio output and offline pause. Next exercise private sharing, rejoining and brief backgrounding on two phones.
 
-Read this section and the latest entry in [the work log](ONLINE_BATTLE_LOG.md) before resuming. Run `python tools/battle_status.py` at the repository root for the current counts, open dependencies and next check. Use the task IDs in code review, tests and work-log entries. Update the affected row and append evidence after each meaningful change. Capture the next action before pausing. The checkboxes are the source of truth. Counts describe tasks, not elapsed work or a release percentage.
+Read this section and the latest entry in [the work log](ONLINE_BATTLE_LOG.md) before resuming. Take tasks in [the build order](ONLINE_BATTLE_ORDER.md). Run `python tools/battle_status.py` at the repository root for the current counts, open dependencies and next check. Use the task IDs in code review, tests and work-log entries. Update the affected row and append evidence after each meaningful change. Capture the next action before pausing. The checkboxes are the source of truth. Counts describe tasks, not elapsed work or a release percentage.
 
 - [ ] Planned
 - [~] In progress or awaiting verification
@@ -40,7 +40,7 @@ Read this section and the latest entry in [the work log](ONLINE_BATTLE_LOG.md) b
 - [x] P02.2 Verify deployed migration history, guest login, provider settings, storage and functions. Record only redacted results.
 - [~] P02.3 Use automatic guest identity and a pilot name. Build 4 reserves unique names for verified guest IDs. Keep Google and Apple optional for later recovery. Support linking, recovery, logout, account deletion and privacy controls. Check reinstall and identity conflicts on two devices.
 - [ ] P02.4 Model public pilot cards separately from private saves, entitlements and balances. Version ship IDs and inventory, merge offline progress once, resolve cross-device conflicts, and test restore.
-- [~] P02.5 Add forward migrations and rollback notes for rooms, seats, completed races, reward ledger and ratings. Test row permissions with outsider, participant, owner and service identities. Client attempts to write rank, inventory or outcomes must fail.
+- [~] P02.5 Races, seats, inputs and reward ledger written and tested in a local PostgreSQL 17, not on the live project yet. Rooms stay in host memory. Rating tables move to P07.1 with the rating rules. Add forward migrations and rollback notes for rooms, seats, completed races, reward ledger and ratings. Test row permissions with outsider, participant, owner and service identities. Client attempts to write rank, inventory or outcomes must fail.
 - [x] P02.6 Verify authenticated sessions and short-lived, single-use seat tickets. Enforce build compatibility, expiry, replay protection and one active seat per account. Test sign-in failure and offline practice.
 
 ## 03 · Race authority

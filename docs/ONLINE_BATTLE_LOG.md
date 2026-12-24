@@ -517,3 +517,19 @@ Visible freezes fell from 11 to 5 with 177 packet gaps against 167 on build 22, 
 The phone reported thermal status 3, severe, after the races. Its effect on frame rate or the radio was not measured.
 
 Next get the developer's opinion, then measure heat and frame times during an online race.
+
+## December 24 | Build order and ground rule
+
+The developer paused the heat and freeze work and asked for the open tasks in the best order. [The build order](ONLINE_BATTLE_ORDER.md) lists all 48 of them in eight stages. The plan keeps the only status marks. `python tools/battle_status.py` reads both, names the current task and fails if an open task is missing from the order. The ground rule on fixing causes instead of symptoms is at the top of [AGENTS.md](../AGENTS.md).
+
+## December 24 | P02.5 race results and rewards, local database
+
+Local PostgreSQL 17 only. Nothing applied to the live project.
+
+`20261224180000_race_results.sql` adds races, race seats, race inputs and a reward ledger. One function, `record_race`, is the only writer. It saves a race with its seats and rewards together or not at all. Only the server role can call it, and that role cannot edit or delete a saved result. Pilots read their own seats, rewards and races, without the seed, inputs or rivals' account IDs.
+
+Two parts of the task changed. Rooms need no table, because a room cannot continue without its host. Rating tables wait for P07.1, because their columns depend on the rating rules.
+
+`./tools/test_database.ps1` replaces `test_guest_boundaries.ps1`. It runs the earlier guest checks and the new race checks, each in its own temporary database. Both pass. Covered: 100 retries, two simultaneous deliveries, the same race with changed rewards or inputs, two to six seats, ties, lost connection, forfeit, void races, an account deleted before the result arrives, 16 malformed results without a partial save, and reads and writes as owner, outsider, signed-out caller and server. The rollback in the migration header was run and the migration applied again.
+
+Next apply the migration to the live project with the developer's approval and check its policies there. Then P03.5, where the race host saves each verified result and retries until the database confirms it.

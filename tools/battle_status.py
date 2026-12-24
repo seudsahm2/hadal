@@ -35,7 +35,32 @@ for flag, label in (("x", "Verified"), ("~", "In progress"), ("!", "Blocked"), (
     if flag in "~!" or "--all" in sys.argv:
         for item in group:
             print("  " + item)
-next_task = next((k for k, (s, _, _) in rows.items() if s == " "), None)
-print("Next planned task", next_task or "none")
+
+# The order file lists tasks only. Their status always comes from the plan.
+stages, listed = [], []
+for line in (docs / "ONLINE_BATTLE_ORDER.md").read_text(encoding="utf-8").splitlines():
+    if m := re.match(r"## Stage (.+)", line):
+        stages.append((m[1], []))
+    elif m := re.match(r"(\d+)\. (P\d\d\.\d+) (.+)", line):
+        if not stages:
+            errors.append(f"{m[2]} is listed before any stage")
+            continue
+        listed.append(m[2])
+        stages[-1][1].append((m[2], m[3]))
+        if int(m[1]) != len(listed):
+            errors.append(f"{m[2]} should be number {len(listed)}")
+        if m[2] not in rows:
+            errors.append(f"{m[2]} is ordered but not in the plan")
+for key in sorted({k for k in listed if listed.count(k) > 1}):
+    errors.append(f"{key} is ordered twice")
+for key, (state, _, _) in rows.items():
+    if state != "x" and key not in listed:
+        errors.append(f"{key} is open but missing from the build order")
+status = {k: s for k, (s, _, _) in rows.items()}
+print("Build order")
+for name, tasks in stages:
+    print(f"  {name}: {sum(status.get(k) == 'x' for k, _ in tasks)}/{len(tasks)}")
+current = next(((n, k, t) for n, tasks in stages for k, t in tasks if status.get(k) in (" ", "~")), None)
+print("Current task", f"{current[1]} {current[2]}" if current else "none")
 if errors:
     sys.exit("\n".join(errors))

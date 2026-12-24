@@ -1,0 +1,235 @@
+-- Only run with tools/test_database.ps1 in its new private cluster.
+\ir bootstrap.psql
+\ir ../migrations/001_hadal_schema.sql
+\ir ../migrations/20261218113440_guest_boundaries.sql
+\ir ../migrations/20261221195316_reserve_battle_names.sql
+\ir ../migrations/20261224180000_race_results.sql
+
+insert into auth.users select ('00000000-0000-0000-0000-00000000000' || n)::uuid
+  from generate_series(1, 7) n;
+
+-- Test helpers. Pilot n, a race of n seats, and an expected refusal.
+create function pg_temp.pilot(n integer) returns uuid language sql as
+  $$ select ('00000000-0000-0000-0000-00000000000' || n)::uuid $$;
+create function pg_temp.race(n integer) returns jsonb language sql as $$
+  select jsonb_build_object('mode', 'quick', 'outcome', 'finished', 'rules', 1,
+    'seed', 42, 'laps', 1, 'seats', jsonb_agg(jsonb_build_object('seat', i,
+      'pilot', pg_temp.pilot(i + 1), 'ship', 'rov7', 'status', 'finished',
+      'place', i + 1, 'time', 45.5 + i, 'lumen', 60 - i * 5) order by i))
+  from generate_series(0, n - 1) i $$;
+create function pg_temp.refused(race jsonb, inputs text, label text) returns void
+language plpgsql as $$
+declare v_before bigint := (select count(*) from public.races);
+begin
+  begin
+    perform public.record_race(gen_random_uuid(), race, inputs);
+  exception when others then
+    if sqlstate !~ '^(22|23)' then raise; end if;
+    if (select count(*) from public.races) <> v_before then
+      raise exception 'partial save: %', label;
+    end if;
+    return;
+  end;
+  raise exception 'accepted: %', label;
+end $$;
+
+-- The host key can save a race, but cannot edit one.
+set role service_role;
+do $$
+declare
+  v_id uuid := '10000000-0000-0000-0000-000000000001';
+  v_race jsonb := pg_temp.race(3);
+begin
+  if public.record_race(v_id, v_race, 'inputs') <> 'saved' then
+    raise exception 'first save';
+  end if;
+  for i in 1..100 loop
+    if public.record_race(v_id, v_race, 'inputs') <> 'duplicate' then
+      raise exception 'retry';
+    end if;
+  end loop;
+  if (select count(*) from public.race_seats) <> 3
+    or (select count(*) from public.race_replays) <> 1
+    or (select array_agg(lumen order by lumen) from public.reward_ledger) <> array[50, 55, 60] then
+    raise exception 'saved rows';
+  end if;
+  begin
+    perform public.record_race(v_id, jsonb_set(v_race, '{seats,0,lumen}', '900'), 'inputs');
+    raise exception 'changed reward accepted';
+  exception when unique_violation then null;
+  end;
+  begin
+    perform public.record_race(v_id, v_race, 'other inputs');
+    raise exception 'changed inputs accepted';
+  exception when unique_violation then null;
+  end;
+  begin
+    update public.reward_ledger set lumen = 1000;
+    raise exception 'host edited a reward';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    delete from public.races;
+    raise exception 'host deleted a race';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+-- Two to six seats, a tie, a lost pilot, a forfeit and a void race.
+do $$
+declare v_race jsonb;
+begin
+  for n in 2..6 loop
+    perform public.record_race(gen_random_uuid(), pg_temp.race(n), 'inputs');
+  end loop;
+  v_race := jsonb_set(pg_temp.race(2), '{seats,1,place}', '1');
+  perform public.record_race(gen_random_uuid(), v_race, 'inputs');
+  v_race := pg_temp.race(3);
+  v_race := jsonb_set(v_race, '{seats,1}',
+    jsonb_build_object('seat', 1, 'pilot', pg_temp.pilot(2), 'ship', 'rov7', 'status', 'dnf'));
+  v_race := jsonb_set(v_race, '{seats,2}',
+    jsonb_build_object('seat', 2, 'pilot', pg_temp.pilot(3), 'ship', 'rov7', 'status', 'forfeit'));
+  perform public.record_race('10000000-0000-0000-0000-000000000002', v_race, 'inputs');
+  if (select count(*) from public.reward_ledger
+      where race_id = '10000000-0000-0000-0000-000000000002') <> 1 then
+    raise exception 'a pilot who left was paid';
+  end if;
+  v_race := '{"mode":"private","outcome":"void","reason":"restart","rules":1,"seed":7,"laps":1}'::jsonb
+    || jsonb_build_object('seats', (select jsonb_agg(jsonb_build_object('seat', i,
+      'pilot', pg_temp.pilot(i + 1), 'ship', 'rov7', 'status', 'void'))
+      from generate_series(0, 1) i));
+  if public.record_race('10000000-0000-0000-0000-000000000003', v_race, null) <> 'saved'
+    or public.record_race('10000000-0000-0000-0000-000000000003', v_race, null) <> 'duplicate' then
+    raise exception 'void race retry';
+  end if;
+  -- Counted in its own statement, which can see the rows saved above.
+  if exists (select 1 from public.reward_ledger
+      where race_id = '10000000-0000-0000-0000-000000000003') then
+    raise exception 'void race';
+  end if;
+  begin
+    perform public.record_race('10000000-0000-0000-0000-000000000003', pg_temp.race(2), 'inputs');
+    raise exception 'void race reopened';
+  exception when unique_violation then null;
+  end;
+
+  perform pg_temp.refused(pg_temp.race(1), 'x', 'one seat');
+  perform pg_temp.refused(pg_temp.race(7), 'x', 'seven seats');
+  perform pg_temp.refused(pg_temp.race(2) - 'seats', 'x', 'no seats');
+  perform pg_temp.refused(pg_temp.race(2) - 'seed', 'x', 'no seed');
+  perform pg_temp.refused(pg_temp.race(2), null, 'no inputs');
+  perform pg_temp.refused(pg_temp.race(2) || '{"mode":"ranked"}', 'x', 'unknown mode');
+  perform pg_temp.refused(pg_temp.race(2) || '{"reason":"restart"}', 'x', 'finished with a void reason');
+  perform pg_temp.refused(jsonb_set(pg_temp.race(2), '{seats,1,seat}', '4'), 'x', 'gap in seats');
+  perform pg_temp.refused(jsonb_set(pg_temp.race(2), '{seats,1,seat}', '0'), 'x', 'same seat twice');
+  perform pg_temp.refused(jsonb_set(pg_temp.race(2), '{seats,1,pilot}',
+    to_jsonb(pg_temp.pilot(1))), 'x', 'same pilot twice');
+  perform pg_temp.refused(jsonb_set(pg_temp.race(2), '{seats,1,lumen}', '1001'), 'x', 'reward too large');
+  perform pg_temp.refused(jsonb_set(pg_temp.race(2), '{seats,1,lumen}', '-5'), 'x', 'negative reward');
+  perform pg_temp.refused(jsonb_set(pg_temp.race(2), '{seats,1,time}', 'null'), 'x', 'finish without time');
+  perform pg_temp.refused(jsonb_set(pg_temp.race(2), '{seats,1,status}', '"dnf"'), 'x', 'lost pilot with a place');
+  perform pg_temp.refused(jsonb_set(pg_temp.race(2), '{seats,1}', jsonb_build_object('seat', 1,
+    'pilot', pg_temp.pilot(2), 'ship', 'rov7', 'status', 'dnf', 'lumen', 10)), 'x', 'paid without finishing');
+  perform pg_temp.refused(pg_temp.race(2) || '{"outcome":"void","reason":"restart"}', null, 'void with places');
+end $$;
+reset role;
+
+-- An account deleted before the result arrives does not cost the others.
+delete from auth.users where id = pg_temp.pilot(6);
+set role service_role;
+do $$ begin
+  if public.record_race('10000000-0000-0000-0000-000000000004', pg_temp.race(6), 'inputs') <> 'saved'
+    or public.record_race('10000000-0000-0000-0000-000000000004', pg_temp.race(6), 'inputs') <> 'duplicate' then
+    raise exception 'deleted account retry';
+  end if;
+  if (select count(*) from public.race_seats
+      where race_id = '10000000-0000-0000-0000-000000000004') <> 6
+    or (select count(*) from public.reward_ledger
+      where race_id = '10000000-0000-0000-0000-000000000004') <> 5 then
+    raise exception 'deleted account';
+  end if;
+end $$;
+reset role;
+
+-- Two simultaneous deliveries. The second waits, then pays nothing.
+create extension dblink;
+\getenv password PGPASSWORD
+select format('host=127.0.0.1 port=%s dbname=%s user=%s password=%s',
+  :'PORT', :'DBNAME', :'USER', :'password') as link \gset
+select format('select public.record_race(%L, %L, %L)',
+  '10000000-0000-0000-0000-000000000005', pg_temp.race(2), 'inputs') as save \gset
+select dblink_connect('one', :'link') as one \gset
+select dblink_connect('two', :'link') as two \gset
+select dblink_exec('one', 'begin') as begun \gset
+select result as first from dblink('one', :'save') as t(result text) \gset
+select dblink_send_query('two', :'save') as sent \gset
+select pg_sleep(0.5) \gset
+select dblink_is_busy('two') as waiting \gset
+select dblink_exec('one', 'commit') as committed \gset
+select result as second from dblink_get_result('two') as t(result text) \gset
+select :'first' = 'saved' and :'waiting' = '1' and :'second' = 'duplicate'
+  and (select count(*) = 2 from public.reward_ledger
+    where race_id = '10000000-0000-0000-0000-000000000005') as passed \gset
+\if :passed
+\else
+  \echo simultaneous delivery failed :first :waiting :second
+  select 1 / 0;
+\endif
+
+-- Pilots read their own rows only and can write nothing.
+set role authenticated;
+set request.jwt.claim.role = 'authenticated';
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000003';
+do $$
+declare v_table text;
+begin
+  if (select count(*) from public.race_seats) = 0
+    or exists (select 1 from public.race_seats where pilot_id <> auth.uid())
+    or (select count(*) from public.reward_ledger) = 0
+    or exists (select 1 from public.reward_ledger where pilot_id <> auth.uid())
+    or (select count(id) from public.races) <> (select count(*) from public.race_seats) then
+    raise exception 'pilot reads';
+  end if;
+  begin
+    perform seed from public.races;
+    raise exception 'seed read';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform 1 from public.race_replays;
+    raise exception 'inputs read';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.record_race(gen_random_uuid(), pg_temp.race(2), 'inputs');
+    raise exception 'pilot saved a race';
+  exception when insufficient_privilege then null;
+  end;
+  foreach v_table in array array['races', 'race_seats', 'race_replays', 'reward_ledger'] loop
+    if has_table_privilege('authenticated', 'public.' || v_table, 'insert,update,delete,truncate')
+      or has_table_privilege('service_role', 'public.' || v_table, 'insert,update,delete,truncate')
+      or has_table_privilege('anon', 'public.' || v_table, 'select,insert,update,delete,truncate') then
+      raise exception 'write access on %', v_table;
+    end if;
+  end loop;
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000007';
+do $$ begin
+  if exists (select 1 from public.race_seats) or exists (select 1 from public.reward_ledger)
+    or (select count(id) from public.races) <> 0 then
+    raise exception 'outsider read';
+  end if;
+end $$;
+reset role;
+do $$ begin
+  if has_function_privilege('anon', 'public.record_race(uuid,jsonb,text)', 'execute') then
+    raise exception 'anonymous save';
+  end if;
+end $$;
+
+-- The documented rollback leaves the earlier tables working.
+drop function public.record_race(uuid, jsonb, text);
+drop table public.reward_ledger, public.race_replays, public.race_seats, public.races;
+\ir ../migrations/20261224180000_race_results.sql
+select count(*) >= 0 as intact from public.battle_names \gset
+\echo 'Race result checks passed'

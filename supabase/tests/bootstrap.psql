@@ -1,0 +1,19 @@
+-- A stand-in for the parts of Supabase the migrations rely on.
+\set ON_ERROR_STOP on
+do $$ begin
+  -- Roles belong to the whole cluster, so a second test database reuses them.
+  if to_regrole('anon') is null then
+    create role anon;
+    create role authenticated;
+    create role service_role bypassrls;
+  end if;
+end $$;
+create schema auth;
+create table auth.users(id uuid primary key);
+create function auth.uid() returns uuid language sql stable as
+  $$ select current_setting('request.jwt.claim.sub',true)::uuid $$;
+create function auth.role() returns text language sql stable as
+  $$ select current_setting('request.jwt.claim.role',true) $$;
+grant usage on schema auth to authenticated, anon, service_role;
+alter default privileges in schema public grant all on tables to authenticated, anon, service_role;
+alter default privileges in schema public grant execute on functions to authenticated, anon, service_role;

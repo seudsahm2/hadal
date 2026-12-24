@@ -1,16 +1,5 @@
--- Only run with tools/test_guest_boundaries.ps1 in its new private cluster.
-\set ON_ERROR_STOP on
-create role anon;
-create role authenticated;
-create role service_role bypassrls;
-create schema auth;
-create table auth.users(id uuid primary key);
-create function auth.uid() returns uuid language sql stable as
-  $$ select current_setting('request.jwt.claim.sub',true)::uuid $$;
-create function auth.role() returns text language sql stable as
-  $$ select current_setting('request.jwt.claim.role',true) $$;
-grant usage on schema auth to authenticated, anon, service_role;
-alter default privileges in schema public grant all on tables to authenticated, anon, service_role;
+-- Only run with tools/test_database.ps1 in its new private cluster.
+\ir bootstrap.psql
 \ir ../migrations/001_hadal_schema.sql
 \ir ../migrations/20261218113440_guest_boundaries.sql
 \ir ../migrations/20261218113440_guest_boundaries.sql

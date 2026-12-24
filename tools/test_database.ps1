@@ -1,9 +1,12 @@
 # Local PostgreSQL only. No credentials, ports or data from an existing instance.
-param([string]$Bin = 'C:\Program Files\PostgreSQL\17\bin')
+param(
+    [string]$Bin = 'C:\Program Files\PostgreSQL\17\bin',
+    [string[]]$Tests = @('guest_boundaries', 'race_results')
+)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $parent = [IO.Path]::GetFullPath((Join-Path $root 'build'))
-$work = Join-Path $parent ('guest-test-' + [guid]::NewGuid().ToString('N'))
+$work = Join-Path $parent ('database-test-' + [guid]::NewGuid().ToString('N'))
 $cluster = Join-Path $work 'data'
 $log = Join-Path $work 'pg.log'
 $port = Get-Random -Minimum 50100 -Maximum 63000
@@ -23,8 +26,12 @@ try {
     $ctl.WaitForExit()
     if ($ctl.ExitCode) { throw 'Local test database did not start' }
     $running = $true
-    & "$Bin\psql.exe" -X -h 127.0.0.1 -p $port -U shelf_test -d postgres -w -f (Join-Path $root 'supabase/tests/guest_boundaries.psql')
-    if ($LASTEXITCODE) { throw 'Guest checks failed' }
+    foreach ($name in $Tests) {
+        & "$Bin\createdb.exe" -h 127.0.0.1 -p $port -U shelf_test -w $name
+        if ($LASTEXITCODE) { throw "Could not create the $name database" }
+        & "$Bin\psql.exe" -X -q -h 127.0.0.1 -p $port -U shelf_test -d $name -w -f (Join-Path $root "supabase/tests/$name.psql")
+        if ($LASTEXITCODE) { throw "$name failed" }
+    }
 } finally {
     $env:PGPASSWORD = $oldPass
     if ($running) {
@@ -33,7 +40,7 @@ try {
     }
     $resolved = (Resolve-Path -LiteralPath $work).Path
     if ($resolved -eq $work -and (Split-Path -Parent $resolved) -eq $parent -and
-        (Split-Path -Leaf $resolved) -match '^guest-test-[0-9a-f]{32}$' -and
+        (Split-Path -Leaf $resolved) -match '^database-test-[0-9a-f]{32}$' -and
         !(Test-Path -LiteralPath (Join-Path $cluster 'postmaster.pid'))) {
         Remove-Item -Recurse -Force -LiteralPath $resolved
     }
