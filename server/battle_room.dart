@@ -1,0 +1,347 @@
+import 'dart:math' as math;
+import 'package:hadal/features/descent/sim/pilot_spec.dart';
+import 'package:hadal/features/descent/sim/race_entities.dart';
+import 'package:hadal/features/descent/sim/race_sim.dart';
+
+part 'battle_replay.dart';
+
+/// Human seats only. The caller binds identities and supplies a monotonic
+/// clock. No wall time, reported rating or client-supplied wait is trusted.
+class BattleQueue {
+  final _joined = <String, int>{};
+  final votes = <String>{};
+  int wait(int ms) => length == 0 ? 0 : ms - _joined.values.first;
+  void vote(String id) {
+    if (length < 2 || !_joined.containsKey(id)) return;
+    if (!votes.add(id)) votes.remove(id);
+  }
+
+  int get length => _joined.length;
+  Iterable<String> get waiting => _joined.keys;
+  bool join(String id, int ms) {
+    if (id.isEmpty || _joined.containsKey(id)) return false;
+    _joined[id] = ms;
+    return true;
+  }
+
+  void cancel(String id) {
+    _joined.remove(id);
+    votes.remove(id);
+    if (length < 2) votes.clear();
+  }
+
+  List<String> take(int ms) {
+    if (length < 2) return const [];
+    final waited = ms - _joined.values.first;
+    if (length < 6 &&
+        votes.length != length &&
+        waited < (length >= 4 ? 4500 : 25000)) {
+      return const [];
+    }
+    final seats = _joined.keys.take(6).toList();
+    seats.forEach(cancel);
+    return seats;
+  }
+}
+
+/// Protocol v1 controls. Coordinates, health, results, and seat IDs are
+/// intentionally absent. One sequence denotes one input sample.
+class _Controls {
+  _Controls(this.seq, this.steer, this.climb, this.buttons, this.move);
+  final int? move;
+  final int seq, buttons;
+  final double steer, climb;
+  static _Controls? parse(Map packet) {
+    if (packet.length != (packet.containsKey('move') ? 6 : 5) ||
+        packet['type'] != 'input') {
+      return null;
+    }
+    final move = packet['move'];
+    if (packet.containsKey('move') &&
+        (move is! int || move < 0 || move >= FlightMove.values.length)) {
+      return null;
+    }
+    final seq = packet['seq'],
+        steer = packet['steer'],
+        climb = packet['climb'],
+        buttons = packet['buttons'];
+    if (seq is! int ||
+        seq < 0 ||
+        seq > 0x7fffffff ||
+        buttons is! int ||
+        buttons < 0 ||
+        buttons > 31 ||
+        steer is! num ||
+        !steer.isFinite ||
+        steer.abs() > 1 ||
+        climb is! num ||
+        !climb.isFinite ||
+        climb.abs() > 1) {
+      return null;
+    }
+    return _Controls(
+      seq,
+      steer.toDouble(),
+      climb.toDouble(),
+      buttons,
+      move as int?,
+    );
+  }
+}
+
+class BattleRoom {
+  BattleRoom._(this.members, this.sim)
+    : _seen = List.filled(members.length, -1),
+      _applied = List.filled(members.length, -1),
+      _appliedAt = List.filled(members.length, -1),
+      _last = List.filled(members.length, -100);
+  factory BattleRoom(
+    List<String> players, {
+    required int seed,
+    int laps = 1,
+    bool fairCombat = true,
+  }) {
+    if (players.length < 2 ||
+        players.length > 6 ||
+        players.toSet().length != players.length ||
+        players.any((id) => id.isEmpty) ||
+        laps < 1 ||
+        laps > 3) {
+      throw ArgumentError('Invalid roster or laps');
+    }
+    final seats = List.of(players)..shuffle(math.Random(seed));
+    return BattleRoom._seated(seats, seed, laps, fairCombat);
+  }
+
+  factory BattleRoom._seated(
+    List<String> seats,
+    int seed,
+    int laps,
+    bool fairCombat,
+  ) {
+    // One standard hull and pilot for this transport prototype. Do not
+    // accidentally apply the client's unlocked equipment or passive perks.
+    final sim = RaceSim(
+      seed: seed,
+      laps: laps,
+      authoritative: true,
+      fairCombat: fairCombat,
+      setups: [
+        for (var i = 0; i < seats.length; i++)
+          RacerSetup(
+            pilot: PilotSpec.nami,
+            callsign: 'P${i + 1}',
+            isHuman: true,
+          ),
+      ],
+    );
+    return BattleRoom._(List.unmodifiable(seats), sim);
+  }
+  final List<String> members;
+  final RaceSim sim;
+  BattleReplay? _recording;
+  BattleReplay recordReplay() {
+    if (_recording != null) return _recording!;
+    if (sim.ticks != 0 || _pending.isNotEmpty || _departed.isNotEmpty) {
+      throw StateError('Register before the first input');
+    }
+    return _recording = BattleReplay._(this);
+  }
+
+  final List<int> _seen, _applied, _appliedAt, _last;
+  final _pending = <int, _Controls>{};
+  final _events = <List<Object>>[];
+  final _steps = <List<num>>[];
+  final _departed = <String>{};
+  final _retirements = <List<Object>>[];
+  bool individualDnf = false;
+  bool participating(String id) =>
+      members.contains(id) && !_departed.contains(id);
+  bool get empty => _departed.length == members.length;
+
+  void depart(String id, {required bool forfeit}) {
+    if (!participating(id) || finished) return;
+    _departed.add(id);
+    final seat = members.indexOf(id);
+    _recording?._add(sim.ticks, seat, null, forfeit);
+    _neutralize(seat);
+    if (sim.racers[seat].finished) return;
+    sim.retirePilot(seat);
+    // Zero-based offset within the next packet, including partial batches.
+    _retirements.add([_steps.length, seat, forfeit]);
+  }
+
+  bool get finished => sim.phase == RacePhase.finished;
+  // Keep sequence history so a resume cannot replay a previously accepted tap.
+  void neutralize(String sender) {
+    final i = members.indexOf(sender);
+    if (i < 0) return;
+    if (!finished) _recording?._add(sim.ticks, i, null, null);
+    _neutralize(i);
+  }
+
+  void _neutralize(int i) {
+    _pending.remove(i);
+    _last[i] = sim.ticks - 15;
+    sim.racers[i]
+      ..steer = 0
+      ..climb = 0
+      ..knifeHeld = false
+      ..boostPressed = false
+      ..rollPressed = false
+      ..itemPressed = false
+      ..specialPressed = false
+      ..requestedMove = null;
+  }
+
+  bool accept(String sender, Map packet) {
+    final seat = members.indexOf(sender);
+    if (!participating(sender) || finished || sim.racers[seat].finished) {
+      return false;
+    }
+    final sample = _Controls.parse(packet);
+    if (sample == null || sample.seq <= _seen[seat]) return false;
+    _recording?._add(sim.ticks, seat, sample, null);
+    final earlier = (_pending[seat]?.buttons ?? 0) & 15;
+    _pending[seat] = _Controls(
+      sample.seq,
+      sample.steer,
+      sample.climb,
+      sample.buttons | earlier,
+      sample.move ?? _pending[seat]?.move,
+    );
+    _seen[seat] = sample.seq;
+    return true;
+  }
+
+  void step() {
+    if (finished) return;
+    for (final r in sim.racers) {
+      final i = r.index, c = _pending.remove(i);
+      if (c != null) {
+        _applied[i] = c.seq;
+        _appliedAt[i] = sim.ticks + 1;
+        _last[i] = sim.ticks;
+        r.steer = c.steer;
+        r.climb = c.climb;
+        r.boostPressed = c.buttons & 1 != 0;
+        r.rollPressed = c.buttons & 2 != 0;
+        r.itemPressed = c.buttons & 4 != 0;
+        r.specialPressed = c.buttons & 8 != 0;
+        r.knifeHeld = c.buttons & 16 != 0;
+        if (c.move != null) r.requestedMove = FlightMove.values[c.move!];
+      } else if (sim.ticks - _last[i] >= 15) {
+        r.steer = 0;
+        r.climb = 0;
+        r.knifeHeld = false;
+      }
+    }
+    // Send actual controls immediately before each step. Reliable ordered
+    // delivery lets a client reproduce cooldowns, ambushes and projectiles.
+    _steps.add([
+      for (final r in sim.racers) ...[
+        r.steer,
+        r.climb,
+        (r.boostPressed ? 1 : 0) |
+            (r.rollPressed ? 2 : 0) |
+            (r.itemPressed ? 4 : 0) |
+            (r.specialPressed ? 8 : 0) |
+            (r.knifeHeld ? 16 : 0),
+        r.requestedMove?.index ?? -1,
+      ],
+    ]);
+    sim.step();
+    for (var i = 0; i < sim.events.count; i++) {
+      final e = sim.events[i];
+      _events.add([
+        sim.ticks,
+        e.type.name,
+        e.racer,
+        e.other,
+        e.kind,
+        e.x,
+        e.y,
+        e.h,
+      ]);
+    }
+  }
+
+  /// Serialize once for the whole room every third tick. No private account
+  /// identifiers leave the server. Only the seat index appears on the wire.
+  Map<String, Object> takeFrame({bool includeTiming = false}) {
+    final events = List.of(_events);
+    _events.clear();
+    final steps = List.of(_steps);
+    _steps.clear();
+    final retirements = List.of(_retirements);
+    _retirements.clear();
+    return {
+      if (retirements.isNotEmpty) 'retired': retirements,
+      'steps': steps,
+      'v': 1,
+      'type': finished ? 'finish' : 'frame',
+      'tick': sim.ticks,
+      'phase': sim.phase.name,
+      'time': sim.time,
+      'countdown': sim.countdown,
+      'ack': List.of(_applied),
+      if (includeTiming) 'ackTick': List.of(_appliedAt),
+      'order': List.of(sim.order),
+      'events': events,
+      'hulls': [
+        for (final r in sim.racers)
+          [
+            r.x,
+            r.y,
+            r.h,
+            r.vx,
+            r.vy,
+            r.vh,
+            r.hull,
+            r.boostMeter,
+            r.boostTimer,
+            r.item?.name,
+            r.special,
+            r.specialTimer,
+            r.aegisTimer,
+            r.rollAngle,
+            r.stunTimer,
+            r.finishTime,
+            r.lapSplits.toList(),
+          ],
+      ],
+      'predators': [
+        for (final d in sim.dragons)
+          if (d.active)
+            [
+              d.eyeX,
+              d.y,
+              d.height,
+              d.age,
+              d.stunnedUntil,
+              d.strikeAt,
+              d.hits,
+              d.passed,
+            ],
+      ],
+      'shots': [
+        for (final s in sim.shots)
+          if (s.active)
+            [s.type.name, s.owner, s.target, s.x, s.y, s.h, s.vx, s.vy, s.vh],
+      ],
+      'caches': [
+        for (var i = 0; i < sim.track.caches.length; i++)
+          if (sim.track.caches[i].cooldown > 0)
+            [i, sim.track.caches[i].cooldown],
+      ],
+      'tethers': [
+        for (final t in sim.tethers)
+          if (t.active) [t.owner, t.target, t.timer, t.net],
+      ],
+      'anchors': [
+        for (final a in sim.anchors)
+          if (a.active) [a.owner, a.x, a.y, a.h, a.age],
+      ],
+    };
+  }
+}

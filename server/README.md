@@ -1,0 +1,85 @@
+# Local race authority
+
+## Private internet preview
+
+For current tests install `build/HADAL-Online-Main.apk` (original package `com.sudotechlabs.hadal`). Open HADAL → Multiplayer. See [the room guide](../docs/MATCHMAKING.md). Run the main entry point with HADAL_SHELF_PREVIEW unset and both dart_defines.json and build/internet.json passed as separate --dart-define-from-file arguments. Sign updates with the matching original application certificate. The old separate Shelf builds below are for regression tests only.
+
+Use the verified ARM64 build `build/HADAL-Online.apk` only on the two trusted test phones. Keep this PC online. If the host and tunnel are stopped, restart both with `./tools/start_shelf_internet.ps1` from the project root. Ctrl+C ends that session. This relies on the local ngrok account, ignored build/internet.json and the private host key in %LOCALAPPDATA%/HadalPreview. Keep that key on this computer. The preview invitation is embedded in the APK and is unsuitable for public distribution. The separate test service listens on loopback 18789. Never forward the USB host on 8787.
+
+On each phone use **Multiplayer → Find Race**. Keep the game open. Each phone needs internet and a distinct guest. A two-pilot race starts after the oldest wait reaches 25 seconds and both phones load. See the departure rules below for live and mixed-version rooms. Start Race remains offline.
+
+## USB development host
+
+This is a development host for [phases 02–04](../docs/ONLINE_BATTLE_PLAN.md). The command-line server checks Supabase sessions and runs the Shelf simulation on loopback. It never persists race results or rewards. Keep it off the public internet.
+
+## Reproduce
+
+From the project root with the Flutter project dependencies resolved, run
+
+```powershell
+python tools/battle_status.py
+flutter test --no-pub test/battle_room_test.dart test/sunlit_shelf_test.dart
+dart --packages=.dart_tool/package_config.json tools/battle_smoke.dart
+dart --packages=.dart_tool/package_config.json tools/guest_battle_smoke.dart
+dart --packages=.dart_tool/package_config.json tools/shelf_client_smoke.dart
+```
+
+The first smoke test opens two through six local WebSocket connections, advances a manual clock and compares first and last frames and control acknowledgements. The second checks admission with simulated identities. The third exercises the same session and simulation code as the Shelf UI at two and six seats, including a delayed load, movement combinations, ordered events, finishing times and a separate disconnect case. All use ephemeral ports and work offline.
+
+Only for an intentional live Auth check, appending `--live-guests` to the second command creates two new anonymous users in the configured Supabase project. It signs out their sessions at the end. The Auth records remain until a separate cleanup. It creates no game profiles, rankings or saved matches. Use the offline version for routine regressions.
+
+For a manual session using the real clock and the project URL and publishable key from the ignored `dart_defines.json`, run
+
+```powershell
+dart --packages=.dart_tool/package_config.json server/local_battle.dart
+```
+
+## Play two or more Android previews over USB
+
+The preview is a private test. Use trusted hardware only. The host checks each guest session with Supabase. Phones need internet for sign-in and a live USB connection to the same development PC for racing. The PC and app must use the same game code. Keep the host on loopback. There is no remote internet endpoint.
+
+1. Build the preview from the project root and install it on each ARM64 phone. Confirm USB debugging on the phones. The preview has its own package, separate from the main app.
+
+```powershell
+$env:HADAL_SHELF_PREVIEW='1'
+flutter build apk --profile --no-pub --target-platform android-arm64 --dart-define-from-file=dart_defines.json -t lib/shelf_preview.dart
+adb devices
+adb -s PHONE1 install -r build/app/outputs/flutter-apk/app-profile.apk
+adb -s PHONE2 install -r build/app/outputs/flutter-apk/app-profile.apk
+./tools/start_shelf_host.ps1 -Devices PHONE1,PHONE2
+```
+
+2. Replace PHONE1 and PHONE2 with device serials from `adb devices`. Keep the host running. Each device should have a distinct pilot. Open **HADAL Shelf → Multiplayer → Find race**. The first pilot waits as long as necessary. A second pilot starts the match when the oldest wait reaches 25 seconds. Rooms start earlier for four or more. There are no automatic bot entries.
+3. All pilots use the ROV-7 with Nami and one lap. Offline ship and lap selections remain independent. The shared countdown waits for every device to finish loading. Updated rooms allow individual departures after the first confirmed packet. Use **Race again** to join a new queue. No progression, ad or rating writes occur on this path.
+4. Stop the host with Ctrl+C after the test. Re-run the script if USB disconnects. Keep **Start race** for offline practice.
+
+For an explicitly scripted integration check only, an operator can run `dart --packages=.dart_tool/package_config.json tools/shelf_test_peer.dart --usb-test` while exactly one consenting tester waits in an isolated room. This uses one new anonymous Auth record and signs out after the race. It never runs as a matchmaking fallback.
+
+## Protocol v1
+
+Use the native Dart `BattleTransport` on a trusted development machine. Both requests require `X-Hadal-Build: shelf-2`. The host accepts no query parameters or browser origins.
+
+1. Send an empty POST to `http://127.0.0.1:8787/ticket` with a Supabase access token as the bearer credential. The host resolves the user through the configured project's HTTPS Auth endpoint.
+2. Use the returned single-use ticket as the bearer credential for `ws://127.0.0.1:8787/battle` within 15 seconds. Issuing a replacement invalidates the earlier ticket. One active connection is allowed per verified pilot on this host. Never pass credentials in URLs or log them.
+3. Wait for `hello` and send the following text message within ten seconds. Each message is a UTF-8 JSON object.
+
+```json
+{"type":"ready","v":1}
+```
+
+The host sends `queued`. Six seats start immediately. Four or five may wait 4.5 seconds for a full grid. Two or three can start after the oldest active entry has waited 25 seconds. A single seat waits for a second person. Closing a queued socket cancels that entry. Race setup sends `start` with a seed, seat index, roster size, simulation frequency and version. Every pilot uses Nami and the ROV-7 for the prototype.
+
+After assignment, prepare the scene and send `{"type":"loaded"}`. Every pilot has up to 60 seconds to load. The host waits for all seats before advancing the countdown. Send controls after assignment. Sequence numbers increase within the assigned seat. Higher samples replace analog inputs while pending taps and the latest optional move are saved for the next tick. The optional integer `move` follows FlightMove order from 0 through 4.
+
+```json
+{"type":"input","seq":1,"steer":0.25,"climb":-0.1,"buttons":2}
+```
+
+Both axes must be finite within −1 to +1. Button bits 1, 2, 4 and 8 mean boost, roll, use and special. Bit 16 holds the knife-edge control. The room drops unknown fields, replayed samples and invalid ranges. It neutralizes held controls after 15 ticks without input. The server takes 60 fixed steps per second, broadcasting one identical frame every three ticks and a final frame when everyone finishes. See `BattleRoom.takeFrame` for the current compact list fields.
+
+## Remaining work
+
+- Add TLS, shared seat reservations across hosts, match IDs, session revocation checks, skill and latency matching, rate limits and bandwidth limits before remote use. Tickets and active seats are currently in memory on one host.
+- The Shelf renderer now replays the confirmed control steps from the seed and reconciles hull state and order every frame. Add prediction, a full recovery snapshot and internet latency testing. Short in-process outages can replay confirmed frames.
+- Individual departures require every ready message to advertise `dnf: 1` and the start message to confirm it. Older rooms and pre-play departures retain cancellation. In live rooms `forfeit` applies only to its sender. Close 4001 signals leave, 4002 an unrecoverable client failure. Recoverable disconnects get 300 neutral ticks. The host sends each retirement in the affected frame as `retired: [[stepOffset, seat, isForfeit]]` with zero-based offsets. Replay applies it before that step. Hull finish time stays null for unplaced seats. Earned times survive subsequent departures. Ranked penalties remain undecided.
+- Keep the deterministic tests and the two-device internet release check distinct. There is no rating or reward settlement in this host.
