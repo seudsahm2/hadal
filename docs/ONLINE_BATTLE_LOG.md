@@ -432,3 +432,17 @@ Real network, private preview. A56 updated in place to 21, SHA-256 matched, LTE,
 The guest on the PC had one visible freeze of 145 ms in the first race, cause not examined. Thermal status 1. Build 21 has not been raced on Wi-Fi.
 
 Next repeat on Wi-Fi, then race with two phones when a second one is available.
+
+## December 24 | P05.1 five races played by hand on build 21
+
+Real network, private preview. The developer played the A56 against the scripted guest through the Addis Ababa host. The network type was not checked, the times match the earlier LTE races. All five races finished with a result.
+
+| Course | Trip p95 | Input to screen p50 / p95 | Packet gaps | Longest gap | Visible freezes |
+|---|---|---|---|---|---|
+| 537420067 | 182 | 236 / 292 | 5 | 95 | 1, 52 ms |
+| 680345800 | 180 | 235 / 293 | 1 | 66 | 0 |
+| 122266402 | 188 | 238 / 290 | 5 | 67 | 0 |
+| 527696332 | 162 | 230 / 276 | 3 | 100 | 1, 66 ms |
+| 463100843 | 207 | 239 / 312 | 4 | 149 | 0 |
+
+Host p95 tick lateness 7.8 ms, worst tick 22.4 ms. No reconnects reported by the guest. Player feedback on steering and hits is pending.
