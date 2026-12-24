@@ -302,3 +302,13 @@ Local only. No APK, phone, internet match or deployment. Host stamps the arrival
 The previous acknowledgement figure counts one control per burst and understates upload stalls. TCP_NODELAY is already set by dart:io on both ends. Repaired the outdated slow-resume fixture in tools/shelf_client_smoke.dart, which lacked finish order fields. Version manifest advanced to 1.1.0-beta.16+17.
 
 Next build 17, restart the internet host with this code and repeat the A56 and S21 race on the old network setup, then with the PC on a separate connection. Change one variable at a time.
+
+## December 24 | P04.6 and P05.1 build 17 and the distance to the tunnel
+
+Private preview only, no production deployment. A56 upgraded in place from 16 to 17, installed SHA-256 matched, first install date kept. Internet host restarted from current source with timing on. The PC now uses its own Wi-Fi connection and the A56 uses LTE, not the shared hotspot.
+
+Two scripted guests on the PC raced through ngrok, course 448153701, no phone in the race. Fastest path 350 ms, trip p50/p95 395/464 ms, input to screen p95 592 ms, 4 freezes with a 176 ms maximum. Host p95 tick lateness 8 ms and encoding 0.3 ms. TCP connect p50 from the PC was 179 ms to the ngrok edge and 9 ms to 1.1.1.1. A client on the same PC crosses that distance twice, which accounts for the floor.
+
+Other connect medians from the PC in ms. Cloudflare tunnel region1 9 and region2 92, Paris 103, London 104, Milan 105, Frankfurt 125, Tel Aviv 154, Mumbai 177, Virginia 181, Cape Town 200, UAE 209. A56 LTE ping to 1.1.1.1 over 100 probes lost 16% with p50 55, p95 387 and max 3835 ms. The race stream is ordered TCP, so one lost packet holds back everything behind it.
+
+Not comparable one to one with the Online 16 S21 race. Both the network and the players changed. Next race the A56 against one scripted guest, then test a closer tunnel.
