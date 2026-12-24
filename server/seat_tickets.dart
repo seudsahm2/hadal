@@ -94,7 +94,7 @@ class SeatTickets {
     return () => timer.elapsedMilliseconds;
   }
 
-  static const build = 'shelf-2';
+  static const build = 'shelf-3';
   static const lifetimeMs = 15000;
   final _random = Random.secure();
   final _tickets = <String, ({String pilot, String name, int until})>{};

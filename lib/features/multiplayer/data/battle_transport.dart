@@ -8,7 +8,7 @@ import 'preview_auth.dart';
 class BattleTransport {
   const BattleTransport(this.port);
   final int port;
-  static const build = 'shelf-2';
+  static const build = 'shelf-3';
   static const host = String.fromEnvironment('SHELF_HOST');
   static const access = String.fromEnvironment('SHELF_ACCESS');
   static const modulus = String.fromEnvironment('SHELF_MODULUS');

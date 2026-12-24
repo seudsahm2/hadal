@@ -216,6 +216,8 @@ abstract final class HullTuning {
 
   static const double scrape = 6.0;
   static const double headOn = 22.0;
+  // Clipping a Shelf passage. Once per passage, on top of the scrape.
+  static const double passage = 22.0;
   static const double vent = 4.0;
   static const double jelly = 10.0;
   static const double creature = 22.0;

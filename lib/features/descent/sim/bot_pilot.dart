@@ -67,6 +67,35 @@ class BotPilot {
     r.knifeHeld = _knife;
   }
 
+  /// The Shelf's pods sit beside the racing line, so an unarmed rival has to
+  /// steer for one. Rookies let two in three go by.
+  bool _seekPod(RaceSim sim, double ly) {
+    final r = racer, track = sim.track;
+    CacheSpot? best;
+    var nearest = double.infinity;
+    for (var i = 0; i < track.caches.length; i++) {
+      final c = track.caches[i];
+      final gap = c.y - ly;
+      if (gap < 30) continue;
+      if (gap > math.max(_lookahead, r.vy * .85)) break;
+      if (c.cooldown > gap / math.max(r.vy, 300)) continue;
+      if (tier == 1 && (i ~/ 2 + r.index) % 3 != 0) continue;
+      final dx = (c.x - r.x).abs();
+      // Skip a pod that would need a harder turn than the hull can make.
+      if (dx > 40 + gap * .38) continue;
+      final cost = dx + gap * .25;
+      if (cost < nearest) {
+        nearest = cost;
+        best = c;
+      }
+    }
+    if (best == null) return false;
+    _targetX = best.x;
+    _targetH = best.h;
+    _lineVx = _lineVh = 0;
+    return true;
+  }
+
   void _plan(RaceSim sim) {
     final r = racer;
     final track = sim.track;
@@ -89,11 +118,22 @@ class BotPilot {
     }
     // Inside a designer set piece: fly the precomputed 3D racing line.
     final course = track.course;
+    // Rivals split across both routes. An Echo leader must stay on the
+    // player's side, or its orb trail runs down the lane nobody is in.
+    final mirrored = r.index.isOdd && sim.mode != RaceMode.echoTrail;
+    // Pods near a passage were placed inside its opening, so a pod line is
+    // also a safe line through.
+    if (course.id == OceanId.sunlitShelf &&
+        sim.mode != RaceMode.echoTrail &&
+        r.item == null &&
+        _seekPod(sim, ly)) {
+      return;
+    }
     // Commit to the gap early, then hold the line until the tail clears it.
     for(final p in track.passages) {
       if(p.y < ly-p.depth-20) continue;
       if(p.y > ly+math.max(840.0,r.vy*.86)) break;
-      final side=r.index.isEven ? -1.0 : 1.0;
+      final side=mirrored ? 1.0 : -1.0;
       _targetX=p.x+side*(p.split ? p.half+72 : 26)+_noise*.3;
       _targetH=math.min(track.lineHAt(p.y),p.top>0?p.top-70:200);
       _lineVx=0;
@@ -112,7 +152,7 @@ class BotPilot {
       _lineVh = (track.lineHAt(aim + 40) - track.lineHAt(aim - 40)) * ff;
       // Commit to a flank before the split. The two lines have the same
       // clearance and converge again before the dragon ambush.
-      if (course.id == OceanId.sunlitShelf && (ly-TrenchTrack.forkY).abs()<1520 && r.index.isOdd) {
+      if (course.id == OceanId.sunlitShelf && (ly-TrenchTrack.forkY).abs()<1520 && mirrored) {
         _targetX=2*TrenchTrack.center-_targetX;
         _lineVx= -_lineVx;
       }

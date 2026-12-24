@@ -872,6 +872,7 @@ class RaceSim {
         r.missedPasses++;
         r.cleanPasses=0;
         _impact(r,side*.88,-.29,side==0 ? (under>extra ? .88:-.88) : 0,r.x,r.y,r.h,wing:side!=0);
+        _damage(r,HullTuning.passage*(r.pilot.perk==PilotPerk.breakwater ? PerkTuning.breakwaterScrape : 1));
         r.vy*=.92;
       }
       if(side!=0) {
