@@ -3,6 +3,7 @@
 \ir ../migrations/001_hadal_schema.sql
 \ir ../migrations/20261218113440_guest_boundaries.sql
 \ir ../migrations/20261224143118_race_results.sql
+\ir ../migrations/20261224194559_race_counts.sql
 insert into auth.users select ('00000000-0000-0000-0000-00000000000' || n)::uuid
   from generate_series(1, 6) n;
 set role service_role;

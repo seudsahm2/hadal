@@ -586,8 +586,12 @@ class RaceSim {
         if ((x-jaw.eyeX).abs()>155 || (h-jaw.height).abs()>110) continue;
         if (time-jaw.strikeAt > ReefDragon.strikeTime) jaw.strikeAt = time;
         events.add(RaceEventType.dragonBite, r.index, jaw.eyeX, jaw.y);
-        if (r.rolling || r.shielded || r.cloakTimer > 0 || _immune(r) || r.breached) continue;
-        if (jaw.threatens(x,h,f)) {
+        if (r.breached) continue;
+        final evades =
+            r.rolling || r.shielded || r.cloakTimer > 0 || _immune(r);
+        if (evades || !jaw.threatens(x,h,f)) {
+          r.escapes++;
+        } else {
           _stun(r, .48, 22);
           r.vy *= .62;
           r.vx -= jaw.side * 205;

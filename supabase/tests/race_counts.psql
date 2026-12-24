@@ -1,0 +1,104 @@
+-- Only run with tools/test_database.ps1 in its new private cluster.
+\ir bootstrap.psql
+\ir ../migrations/001_hadal_schema.sql
+\ir ../migrations/20261218113440_guest_boundaries.sql
+\ir ../migrations/20261221195316_reserve_battle_names.sql
+\ir ../migrations/20261224143118_race_results.sql
+
+insert into auth.users select ('00000000-0000-0000-0000-00000000000' || n)::uuid
+  from generate_series(1, 3) n;
+create function pg_temp.pilot(n integer) returns uuid language sql as
+  $$ select ('00000000-0000-0000-0000-00000000000' || n)::uuid $$;
+create function pg_temp.id(n integer) returns uuid language sql as
+  $$ select ('10000000-0000-0000-0000-00000000000' || n)::uuid $$;
+-- Pilots 1 and 2. Pilot 1 wins in the given time.
+create function pg_temp.race(seconds numeric, stats jsonb) returns jsonb language sql as $$
+  select jsonb_build_object('mode', 'quick', 'outcome', 'finished', 'rules', 1,
+    'seed', 42, 'laps', 1, 'seats', jsonb_agg(jsonb_strip_nulls(jsonb_build_object('seat', i,
+      'pilot', pg_temp.pilot(i + 1), 'ship', 'rov7', 'status', 'finished', 'stats', stats,
+      'place', i + 1, 'time', seconds + i, 'lumen', 60 - i * 20)) order by i))
+  from generate_series(0, 1) i $$;
+
+-- A race from before the counts survives the change, and its late retry
+-- is still recognised as the same race.
+select public.record_race(pg_temp.id(1), pg_temp.race(50, null), 'inputs') as before \gset
+\ir ../migrations/20261224194559_race_counts.sql
+set role service_role;
+do $$
+declare
+  v_stats jsonb := '{"passes":3,"hits":4,"taken":5,"breaches":1,"escapes":2}';
+  v_bad jsonb;
+  v_void jsonb := '{"mode":"quick","outcome":"void","reason":"restart","rules":1,"seed":7,"laps":1}'::jsonb
+    || jsonb_build_object('seats', (select jsonb_agg(jsonb_build_object('seat', i,
+      'pilot', pg_temp.pilot(i + 1), 'ship', 'rov7', 'status', 'void'))
+      from generate_series(0, 1) i));
+begin
+  if public.record_race(pg_temp.id(1), pg_temp.race(50, null), 'inputs') <> 'duplicate' then
+    raise exception 'late retry of an earlier race';
+  end if;
+  if public.record_race(pg_temp.id(2), pg_temp.race(48, v_stats), 'inputs') <> 'saved'
+    or public.record_race(pg_temp.id(2), pg_temp.race(48, v_stats), 'inputs') <> 'duplicate' then
+    raise exception 'race with counts';
+  end if;
+  if (select array[passes, hits, taken, breaches, escapes] from public.race_seats
+      where race_id = pg_temp.id(2) and seat = 0) <> array[3, 4, 5, 1, 2]::smallint[]
+    or (select passes from public.race_seats where race_id = pg_temp.id(1) and seat = 0) is not null then
+    raise exception 'counts';
+  end if;
+  -- A host that was not updated yet still saves its races.
+  if public.record_race(pg_temp.id(3), pg_temp.race(52, null), 'inputs') <> 'saved'
+    or public.record_race(pg_temp.id(4), v_void, null) <> 'saved' then
+    raise exception 'race without counts';
+  end if;
+  foreach v_bad in array array[v_stats - 'hits', v_stats || '{"hits":-1}',
+      v_stats || '{"hits":"many"}', v_stats || '{"hits":99999}'] loop
+    begin
+      perform public.record_race(gen_random_uuid(), pg_temp.race(48, v_bad), 'inputs');
+      raise exception 'accepted: %', v_bad;
+    exception when others then
+      if sqlstate !~ '^(22|23)' then raise; end if;
+    end;
+  end loop;
+  begin
+    perform public.record_race(gen_random_uuid(),
+      jsonb_set(v_void, '{seats,0,stats}', v_stats), null);
+    raise exception 'void race with counts';
+  exception when check_violation then null;
+  end;
+end $$;
+reset role;
+
+set role authenticated;
+set request.jwt.claim.role = 'authenticated';
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+do $$ begin
+  if public.race_summary(pg_temp.id(2)) <> jsonb_build_object('status', 'finished',
+      'lumen', 60, 'balance', 180, 'best', 50, 'races', 3, 'wins', 3) then
+    raise exception 'winner %', public.race_summary(pg_temp.id(2));
+  end if;
+  if public.race_summary(pg_temp.id(1)) ->> 'best' <> '48' then raise exception 'best time'; end if;
+  -- A cancelled race is not a race flown and pays nothing.
+  if public.race_summary(pg_temp.id(4)) - 'best' <> jsonb_build_object('status', 'void',
+      'lumen', 0, 'balance', 180, 'races', 3, 'wins', 3) then raise exception 'void'; end if;
+  if public.race_summary(gen_random_uuid()) is not null then raise exception 'unknown race'; end if;
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000002';
+do $$ begin
+  if public.race_summary(pg_temp.id(2)) <> jsonb_build_object('status', 'finished',
+      'lumen', 40, 'balance', 120, 'best', 51, 'races', 3, 'wins', 0) then
+    raise exception 'second %', public.race_summary(pg_temp.id(2));
+  end if;
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000003';
+do $$ begin
+  if public.race_summary(pg_temp.id(2)) is not null then raise exception 'outsider'; end if;
+end $$;
+reset role;
+do $$ begin
+  if has_function_privilege('anon', 'public.race_summary(uuid)', 'execute')
+    or has_function_privilege('authenticated', 'public.record_race(uuid,jsonb,text)', 'execute')
+    or has_column_privilege('authenticated', 'public.races', 'seed', 'select') then
+    raise exception 'too much access';
+  end if;
+end $$;
+\echo 'Race count checks passed'

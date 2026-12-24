@@ -261,6 +261,9 @@ class Racer {
   int score = 0;
   int specialsUsed = 0;
   int creatureGrazes = 0;
+
+  /// Times the guardian snapped at this ship and missed.
+  int escapes = 0;
   double weaponCooldown = 0;
 
   ShipSpecial get shipSpecial => loadout.ship.special;

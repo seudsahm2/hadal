@@ -50,8 +50,11 @@ class RaceRecord {
       seed: race['seed'] as int,
       laps: race['laps'] as int,
     );
+    // Races saved before the counts existed have none to compare.
+    final counted = (race['seats'] as List).every((s) => s['stats'] != null);
     final again = _race(room, race['mode'] as String, 'finished', [
-      for (var i = 0; i < room.members.length; i++) _seat(room, i),
+      for (var i = 0; i < room.members.length; i++)
+        counted ? _seat(room, i) : (_seat(room, i)..remove('stats')),
     ]);
     return _same(again, race);
   }
@@ -91,6 +94,7 @@ class RaceRecord {
     final time = racer.finishTime;
     return {
       ..._pilot(room, seat),
+      'stats': room.tally.of(room.sim, seat),
       if (time == null)
         'status': room.forfeited(seat) ? 'forfeit' : 'dnf'
       else ...{

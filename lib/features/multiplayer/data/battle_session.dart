@@ -8,6 +8,7 @@ import 'package:hadal/features/descent/sim/pilot_spec.dart';
 import 'package:hadal/features/descent/sim/race_entities.dart';
 import 'package:hadal/features/descent/sim/race_sim.dart';
 import 'package:hadal/features/multiplayer/data/battle_transport.dart';
+import 'package:hadal/features/multiplayer/domain/race_awards.dart';
 import 'finish_ledger.dart';
 import 'race_metrics.dart';
 import 'rival_motion.dart';
@@ -64,6 +65,40 @@ class BattleSession {
   int get pendingPackets => _frames.length;
   String error = '';
   bool nameConflict = false;
+
+  /// The saved race, once the host has announced one.
+  String raceId = '';
+
+  /// What each pilot did, or null when the host does not count it.
+  List<RaceCounts>? counts;
+
+  /// Set by a host that keeps the connection open for another race.
+  bool _staysOpen = false;
+  ({List<int> here, List<int> votes, int left})? _rematch;
+  final _sinceRematch = Stopwatch();
+  Map? _nextRace;
+
+  /// Seats of the finished race that can still race again, and who wants to.
+  List<int> get rematchHere => _rematch?.here ?? const [];
+  List<int> get rematchVotes => _rematch?.votes ?? const [];
+  bool get rematchOpen =>
+      stage == BattleStage.finished &&
+      rematchHere.length >= 2 &&
+      rematchHere.contains(seat);
+  bool get wantsRematch => rematchVotes.contains(seat);
+
+  /// The host has started the race the pilots voted for. See [enterRematch].
+  bool get rematchStarted => _nextRace != null;
+  int get rematchSeconds => math.max(
+    0,
+    ((_rematch?.left ?? 0) - _sinceRematch.elapsedMilliseconds + 999) ~/ 1000,
+  );
+  void voteRematch(bool want) {
+    if (rematchOpen) _tell({'type': 'rematch', 'want': want});
+  }
+
+  /// Waiting for the host to answer on a connection kept from the last race.
+  Completer<bool>? _kept;
   void _nameTaken() {
     nameConflict = true;
     fail('Choose another name to continue. Your room choice is saved.');
@@ -111,8 +146,8 @@ class BattleSession {
       );
     }
     if (!_hidden ||
-        _final ||
-        stage == BattleStage.finished ||
+        (_final && stage != BattleStage.finished) ||
+        (stage == BattleStage.finished && _socket == null) ||
         stage == BattleStage.failed) {
       _away?.cancel();
       _away = null;
@@ -122,7 +157,11 @@ class BattleSession {
     // races have a bounded replay buffer of 100 packets at 20 Hz.
     final lobby = stage == BattleStage.queued && roomCode.isNotEmpty;
     _away ??= Timer(Duration(seconds: lobby ? 90 : 5), () {
-      if (_hidden && !_disposed && !_final) {
+      if (!_hidden || _disposed) return;
+      if (stage == BattleStage.finished) {
+        // A pilot who is away must not hold up a rematch.
+        _hangUp();
+      } else if (!_final) {
         fail('Disconnected while away. Find a race or rejoin your friends.');
       }
     });
@@ -251,26 +290,115 @@ class BattleSession {
   }
 
   void _listen(WebSocket socket) {
-    _socket = socket;
     socket.pingInterval = const Duration(seconds: 8);
-    _incoming = socket.listen(
-      (raw) {
+    _attach(socket, socket.listen(null, cancelOnError: true));
+  }
+
+  void _attach(WebSocket socket, StreamSubscription<dynamic> incoming) {
+    _socket = socket;
+    _incoming = incoming
+      ..onData((raw) {
         if (!identical(_socket, socket) ||
             _disposed ||
-            stage == BattleStage.failed ||
-            _final) {
+            stage == BattleStage.failed) {
           return;
         }
         try {
-          receivePacket(jsonDecode(raw as String) as Map);
+          final packet = jsonDecode(raw as String) as Map;
+          if (_kept?.isCompleted == false && packet['type'] != 'rematch') {
+            // The rematch began before the host read this pilot's request.
+            if (packet['type'] == 'start') stage = BattleStage.queued;
+            _kept!.complete(true);
+          }
+          _final ? _afterRace(packet) : receivePacket(packet);
         } catch (_) {
-          fail('The race stream was interrupted.');
+          _final ? _hangUp() : fail('The race stream was interrupted.');
         }
-      },
-      onError: (Object _) => _lost(socket),
-      onDone: () => _lost(socket),
-      cancelOnError: true,
+      })
+      ..onError((Object _) => _lost(socket))
+      ..onDone(() => _lost(socket));
+  }
+
+  /// Hands an open connection to the next race.
+  (WebSocket, StreamSubscription<dynamic>)? _release() {
+    final socket = _socket, incoming = _incoming;
+    if (socket == null ||
+        incoming == null ||
+        stage != BattleStage.finished ||
+        socket.readyState != WebSocket.open) {
+      return null;
+    }
+    _socket = null;
+    _incoming = null;
+    _rematch = null;
+    return (socket, incoming);
+  }
+
+  /// Looks for another race on the connection of the last one. Saves a new
+  /// ticket and handshake, which a mobile link often drops. False when that
+  /// connection is gone, and [join] has to open a new one.
+  Future<bool> continueFrom(BattleSession last) async {
+    if (_disposed || stage != BattleStage.connecting) return false;
+    final link = last._release();
+    if (link == null) return false;
+    final kept = _kept = Completer<bool>();
+    lobbyEnabled = true;
+    _attach(link.$1, link.$2);
+    _sendReady();
+    final answered = await kept.future.timeout(
+      const Duration(seconds: 4),
+      onTimeout: () => false,
     );
+    _kept = null;
+    if (!answered && !_disposed) _hangUp();
+    return answered;
+  }
+
+  /// Enters the race the host started for the pilots who voted for it.
+  void enterRematch(BattleSession last) {
+    final start = last._nextRace, link = last._release();
+    if (start == null || link == null) {
+      return fail('Disconnected from the race host.');
+    }
+    roomCode = last.roomCode;
+    _focused = last._focused;
+    _hidden = last._hidden;
+    stage = BattleStage.queued;
+    _attach(link.$1, link.$2);
+    receivePacket(start);
+  }
+
+  /// The race is over, so losing this connection costs nothing.
+  void _hangUp() {
+    final socket = _socket;
+    _socket = null;
+    _rematch = null;
+    _releaseStream();
+    socket?.close(4001);
+    if (stage == BattleStage.finished) changed?.call();
+  }
+
+  void _afterRace(Map m) {
+    switch (m['type']) {
+      case 'rematch':
+        List<int> seats(Object? list) => [
+          for (final i in list as List)
+            if (i is int && i >= 0 && i < count) i,
+        ];
+        _rematch = (
+          here: seats(m['here']),
+          votes: seats(m['votes']),
+          left: m['left'] as int,
+        );
+        _sinceRematch
+          ..reset()
+          ..start();
+      case 'start':
+        _nextRace = m;
+      default:
+        return;
+    }
+    if (stage == BattleStage.finished) changed?.call();
   }
 
   void _watchStream() {
@@ -286,8 +414,12 @@ class BattleSession {
   void _lost(WebSocket socket) {
     if (!identical(_socket, socket) ||
         _disposed ||
-        _final ||
         stage == BattleStage.failed) {
+      return;
+    }
+    if (_final) return _hangUp();
+    if (_kept case final kept?) {
+      if (!kept.isCompleted) kept.complete(false);
       return;
     }
     if (stage != BattleStage.racing || _resumeKey == null) {
@@ -353,6 +485,17 @@ class BattleSession {
     }
   }
 
+  void _sendReady() => _send({
+    'type': 'ready',
+    'resume': 1,
+    'dnf': 1,
+    'combat': 1,
+    'rematch': 1,
+    'v': 1,
+    if (pilotName.isNotEmpty) 'name': pilotName,
+    if (invite.isNotEmpty) 'invite': invite,
+  });
+
   /// Consume one ordered host packet from the transport or a local replay.
   void receivePacket(Map m) {
     if (_disposed || _final || stage == BattleStage.failed) return;
@@ -363,15 +506,7 @@ class BattleSession {
         if (!lobbyEnabled && invite.isNotEmpty) {
           return fail('Friend rooms require an updated host.');
         }
-        _send({
-          'type': 'ready',
-          'resume': 1,
-          'dnf': 1,
-          'combat': 1,
-          'v': 1,
-          if (pilotName.isNotEmpty) 'name': pilotName,
-          if (invite.isNotEmpty) 'invite': invite,
-        });
+        _sendReady();
       case 'nameTaken':
         return _nameTaken();
       case 'denied':
@@ -406,6 +541,8 @@ class BattleSession {
         _resumeKey = m['resume'] as String?;
         individualDnf = m['dnf'] == 1;
         fairCombat = m['combat'] == 1;
+        _staysOpen = m['rematch'] == 1;
+        raceId = m['race'] as String? ?? '';
         _timeout(65);
         _stage(BattleStage.loading);
       case 'resumed':
@@ -715,20 +852,22 @@ class BattleSession {
     if (frame['type'] == 'finish') {
       order = standings;
       times = [for (final r in sim.racers) r.finishTime];
-      _reportTiming();
+      counts = RaceCounts.parse(frame['stats'], count);
+      // One small diagnostic per finished race. Hosts may ignore it.
+      _tell({'type': 'timing', 'ms': metrics.timing.summary()});
+      if (!_staysOpen) _hangUp();
       _stage(BattleStage.finished);
-      _socket?.close(4001);
     }
   }
 
-  /// One small diagnostic per finished race. Hosts may ignore it.
-  void _reportTiming() {
+  /// Talks to the host after the race, when a lost message costs nothing.
+  void _tell(Map<String, Object> packet) {
     final socket = _socket;
     if (socket == null || socket.readyState != WebSocket.open) return;
     try {
-      socket.add(jsonEncode({'type': 'timing', 'ms': metrics.timing.summary()}));
+      socket.add(jsonEncode(packet));
     } on StateError {
-      // The result is already confirmed. Losing a diagnostic is harmless.
+      // The result is already confirmed.
     }
   }
 

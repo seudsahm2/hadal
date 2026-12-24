@@ -24,6 +24,16 @@ class _Seat {
 
 typedef _Snapshot = ({int tick, String wire});
 
+/// Pilots of a finished race who are still connected and may race again.
+class _Rematch {
+  _Rematch(this.until);
+  final int until;
+
+  /// Pilot and seat in the finished race, which is how the others know them.
+  final here = <String, int>{};
+  final votes = <String>{};
+}
+
 /// Development-only transport on loopback. The CLI requires tickets by
 /// default. The offline constructor is reserved for local protocol tests.
 class LocalRaceHost {
@@ -65,6 +75,11 @@ class LocalRaceHost {
   final _capable = <String>{};
   final _dnfCapable = <String>{};
   final _combatCapable = <String>{};
+  final _rematchCapable = <String>{};
+  final _rematches = <BattleRoom, _Rematch>{};
+
+  /// Long enough to read the results, short enough to free the connection.
+  static const rematchSeconds = 30;
   final _seats = <String, _Seat>{};
   final _history = <BattleRoom, Queue<_Snapshot>>{};
   // Opt-in diagnostics for the private preview. No identities or keys.
@@ -278,7 +293,10 @@ class LocalRaceHost {
         seat.room,
         'resumed seat=${seat.room.members.indexOf(id)} after=$after through=${history.last.tick} replaced=${old != null}',
       );
-      if (seat.room.finished) _forgetSeat(id);
+      if (seat.room.finished) {
+        _forgetSeat(id);
+        _offerRematch(seat.room, id);
+      }
     } finally {
       seat.upgrading = false;
     }
@@ -326,7 +344,10 @@ class LocalRaceHost {
           if (_tickets != null && message['resume'] == 1) _capable.add(id);
           if (message['dnf'] == 1) _dnfCapable.add(id);
           if (message['combat'] == 1) _combatCapable.add(id);
+          if (message['rematch'] == 1) _rematchCapable.add(id);
           deadline.cancel();
+          // Looking for another race on the same connection.
+          _leaveRematch(id);
           _join(id, message);
         } else if (message['type'] == 'startNow' &&
             _ready.contains(id) &&
@@ -357,6 +378,8 @@ class LocalRaceHost {
             _leave(id, ws, explicit: true);
             ws.close(4001);
           }
+        } else if (message['type'] == 'rematch') {
+          _voteRematch(id, message['want'] == true);
         } else if (message['type'] == 'timing') {
           // Once per finished race, only when the host asked for it.
           final label = _awaiting.remove(id);
@@ -395,8 +418,11 @@ class LocalRaceHost {
     if (requested is String &&
         requested.isNotEmpty &&
         (!validPilotName(requested) ||
-            _names.values.any(
-              (n) => n.toUpperCase() == requested.toUpperCase(),
+            // A pilot who races again still holds the name.
+            _names.entries.any(
+              (n) =>
+                  n.key != id &&
+                  n.value.toUpperCase() == requested.toUpperCase(),
             ))) {
       _clients[id]?.add(jsonEncode({'type': 'nameTaken'}));
       _clients[id]?.close();
@@ -478,6 +504,7 @@ class LocalRaceHost {
       _capable.remove(id);
       _dnfCapable.remove(id);
       _combatCapable.remove(id);
+      _rematchCapable.remove(id);
       _lastVote.remove(id);
       _awaiting.remove(id);
     }
@@ -507,6 +534,8 @@ class LocalRaceHost {
     _capable.remove(id);
     _dnfCapable.remove(id);
     _combatCapable.remove(id);
+    _rematchCapable.remove(id);
+    _leaveRematch(id);
     _names.remove(id);
     _lastVote.remove(id);
     final code = _private.remove(id);
@@ -603,7 +632,76 @@ class LocalRaceHost {
       if (reason != null || _clients.containsKey(id)) _forgetSeat(id);
       if (reason != null) _cancelFor(id, reason);
       _ready.remove(id);
+      if (reason == null) _offerRematch(room, id);
     }
+  }
+
+  /// Also reached by a pilot who reconnects just after the finish.
+  void _offerRematch(BattleRoom room, String id) {
+    if (!_rematchCapable.contains(id) || !_clients.containsKey(id)) return;
+    final offer = _rematches[room] ??= _Rematch(_ticks + rematchSeconds * 60);
+    offer.here[id] = room.members.indexOf(id);
+    // Once everyone is in, one message is enough.
+    _changedRematches.add(room);
+  }
+
+  final _changedRematches = <BattleRoom>{};
+
+  void _voteRematch(String id, bool want) {
+    for (final MapEntry(key: room, value: offer) in _rematches.entries) {
+      if (!offer.here.containsKey(id)) continue;
+      if (want ? offer.votes.add(id) : offer.votes.remove(id)) {
+        _changedRematches.add(room);
+      }
+      return;
+    }
+  }
+
+  void _leaveRematch(String id) {
+    for (final MapEntry(key: room, value: offer) in _rematches.entries) {
+      if (offer.here.remove(id) == null) continue;
+      offer.votes.remove(id);
+      _changedRematches.add(room);
+      return;
+    }
+  }
+
+  /// Starts as soon as everyone still here agrees, or with those who agreed
+  /// when the time is up. The others get their connection closed.
+  void _settleRematches() {
+    for (final MapEntry(key: room, value: offer)
+        in _rematches.entries.toList()) {
+      final over = _ticks >= offer.until;
+      final agreed =
+          offer.votes.length >= 2 &&
+          (over || offer.votes.length == offer.here.length);
+      if (agreed || over || offer.here.isEmpty) {
+        _rematches.remove(room);
+        final seats = agreed ? offer.votes.toList() : const <String>[];
+        for (final id in offer.here.keys) {
+          if (seats.contains(id)) continue;
+          final socket = _clients[id]!;
+          _leave(id, socket);
+          socket.close(WebSocketStatus.normalClosure);
+        }
+        if (agreed) {
+          _ready.addAll(seats);
+          // Rivals who arrange their own race must not climb public records.
+          _start(seats, mode: 'private');
+        }
+      } else if (_changedRematches.contains(room)) {
+        final state = jsonEncode({
+          'type': 'rematch',
+          'here': offer.here.values.toList(),
+          'votes': [for (final id in offer.votes) offer.here[id]],
+          'left': (offer.until - _ticks) * 1000 ~/ 60,
+        });
+        for (final id in offer.here.keys) {
+          _clients[id]?.add(state);
+        }
+      }
+    }
+    _changedRematches.clear();
   }
 
   void _start(List<String> seats, {String mode = 'quick'}) {
@@ -635,6 +733,8 @@ class LocalRaceHost {
           'type': 'start',
           if (room.individualDnf) 'dnf': 1,
           if (room.sim.fairCombat) 'combat': 1,
+          if (_rematchCapable.contains(id)) 'rematch': 1,
+          'race': ?_matches[room]?.id,
           if (_seats.containsKey(id)) 'resume': _seats[id]!.key,
           'seat': i,
           'size': room.members.length,
@@ -699,6 +799,7 @@ class LocalRaceHost {
         _expire(room);
       }
     }
+    _settleRematches();
   }
 
   void stopOnSignal() {

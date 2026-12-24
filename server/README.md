@@ -81,6 +81,10 @@ Both axes must be finite within −1 to +1. Button bits 1, 2, 4 and 8 mean boost
 
 The cloud host saves every race that started through `record_race` in Supabase. See [the migration](../supabase/migrations/20261224143118_race_results.sql). `RaceRecord` builds the result from the host's own simulation under a random race ID. `RaceOutbox` sends it until the database confirms, waiting 1 to 60 seconds between tries, and never blocks a race. The local and ngrok hosts have no outbox and save nothing.
 
+With an outbox, `start` also carries the race ID as `race`. A pilot reads the saved race with `race_summary(race)`, which stays null until the database has it. The `finish` frame carries `stats`, one entry per seat with `passes`, `hits`, `taken`, `breaches` and `escapes`. `RaceTally` counts them from the simulation, so `RaceRecord.reproduces` checks them too.
+
+A client that sends `rematch: 1` in `ready` gets `rematch: 1` in `start` and keeps its connection after the finish. The host then sends `{"type":"rematch","here":[seats],"votes":[seats],"left":ms}` on every change, and the client votes with `{"type":"rematch","want":true}`. The next `start` comes when everyone still here agrees, or after 30 seconds with at least two votes. Rematches are saved as `private`. Everyone else is disconnected after those 30 seconds. Sending `ready` again on the open connection looks for another race.
+
 - Finishers earn the same Lumens as in an offline race. Pilots who left or lost connection earn none. A cancelled race is saved as void with its reason.
 - The outbox lives in memory. A host that crashes before the database confirms loses that result. A normal stop gets eight seconds to deliver.
 - Each finished race keeps its inputs. `RaceRecord.reproduces` replays them and compares the result. Run it away from the host, because it takes longer than a live race can wait.

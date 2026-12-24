@@ -1,0 +1,291 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hadal/core/storage/hadal_storage_service.dart';
+import 'package:hadal/core/ui/tap_gate.dart';
+import 'package:hadal/features/descent/progress/save_sync.dart';
+import 'package:hadal/features/descent/ui/hadal_ui.dart';
+import 'package:hadal/features/multiplayer/data/battle_session.dart';
+import 'package:hadal/features/multiplayer/data/race_rewards.dart';
+import 'package:hadal/features/multiplayer/domain/race_awards.dart';
+import 'package:hadal/features/multiplayer/presentation/shelf_battle_screen.dart';
+import 'package:hadal/features/multiplayer/presentation/victory_card.dart';
+import 'package:material_ui/material_ui.dart';
+
+class _Sync extends SaveSync {
+  int calls = 0;
+  @override
+  SaveState build() => const SaveState(SaveStatus.saved);
+  @override
+  Future<void> sync() async => calls++;
+}
+
+/// A finished session as the host leaves it.
+class _Finished extends BattleSession {
+  _Finished({
+    required int pilots,
+    this.here = const [],
+    this.wants = const [],
+  }) {
+    stage = BattleStage.finished;
+    count = pilots;
+    seat = 1;
+    raceId = 'race';
+    names = ['MARLIN', 'DIVER', 'ORCA_77', 'NAUTILUS_123', 'KELP', 'RAY'];
+    order = [for (var i = 0; i < pilots; i++) i];
+    times = [
+      41,
+      41,
+      41.0001,
+      42.5,
+      null,
+      null,
+    ].take(pilots).map((t) => t?.toDouble()).toList();
+    forfeits.add(5);
+    counts = [
+      for (var i = 0; i < pilots; i++)
+        RaceCounts(
+          passes: i,
+          hits: 6 - i,
+          taken: 3,
+          breaches: i.isEven ? 1 : 0,
+        ),
+    ];
+  }
+  final List<int> here, wants;
+  final sent = <bool>[];
+  @override
+  List<int> get rematchHere => here;
+  @override
+  List<int> get rematchVotes => wants;
+  @override
+  int get rematchSeconds => 21;
+  @override
+  void voteRematch(bool want) => sent.add(want);
+}
+
+void main() {
+  setUpAll(() => HadalStorageService.instance.init());
+  var now = 0;
+  setUp(() => TapGate.testClock = () => now += 1000);
+  tearDown(() => TapGate.testClock = null);
+
+  final picture = GlobalKey();
+  Future<_Sync> open(
+    WidgetTester tester,
+    BattleSession session, {
+    LoadRaceSummary? load,
+    Size size = const Size(780, 360),
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final sync = _Sync();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          raceSummaryProvider.overrideWithValue(load ?? (_) async => null),
+          saveSyncProvider.overrideWith(() => sync),
+        ],
+        child: MaterialApp(
+          home: RepaintBoundary(
+            key: picture,
+            child: ShelfBattleScreen(connect: () async => null),
+          ),
+        ),
+      ),
+    );
+    final dynamic state = tester.state(find.byType(ShelfBattleScreen));
+    state.pilot = 'Diver';
+    state.session = session;
+    tester.element(find.byType(ShelfBattleScreen)).markNeedsBuild();
+    await tester.pump();
+    return sync;
+  }
+
+  // Look at the picture with HADAL_SHOTS=1.
+  Future<void> shot(WidgetTester tester, String name) async {
+    if (Platform.environment['HADAL_SHOTS'] != '1') return;
+    await tester.runAsync(() async {
+      for (final e in find.byType(Image).evaluate()) {
+        await precacheImage((e.widget as Image).image, e);
+      }
+    });
+    await tester.pump();
+    final box =
+        picture.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    await tester.runAsync(() async {
+      final image = await box.toImage(pixelRatio: 2);
+      final png = await image.toByteData(format: ui.ImageByteFormat.png);
+      File(
+        'build/results-$name.png',
+      ).writeAsBytesSync(png!.buffer.asUint8List());
+    });
+  }
+
+  const summary = RaceSummary(
+    lumen: 60,
+    balance: 480,
+    races: 7,
+    wins: 1,
+    best: 41.42,
+  );
+
+  testWidgets('Lumens appear only once the race is saved', (tester) async {
+    var calls = 0;
+    final sync = await open(
+      tester,
+      _Finished(pilots: 6, here: [0, 1, 2], wants: [2]),
+      load: (id) async {
+        expect(id, 'race');
+        return switch (calls++) {
+          0 => null,
+          1 => throw const SocketException('lost'),
+          _ => summary,
+        };
+      },
+    );
+    expect(find.text('Saving your race…'), findsOneWidget);
+    expect(find.textContaining('+'), findsNothing);
+    await tester.pump(const Duration(milliseconds: 1100));
+    expect(sync.calls, 0);
+    expect(find.text('+60'), findsNothing);
+    await tester.pump(const Duration(milliseconds: 1000));
+    await tester.pump();
+    expect(find.text('+60'), findsOneWidget);
+    expect(find.text('New personal best, 0.420 s faster'), findsOneWidget);
+    expect(find.text('1 win in 7 races'), findsOneWidget);
+    expect(sync.calls, 1);
+    await shot(tester, 'saved');
+    // Nothing keeps asking.
+    await tester.pump(const Duration(minutes: 1));
+    expect(calls, 3);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('A long outage is explained and still ends well', (tester) async {
+    RaceSummary? saved;
+    await open(tester, _Finished(pilots: 2), load: (_) async => saved);
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(find.textContaining('even if you leave now'), findsOneWidget);
+    saved = summary;
+    await tester.pump(const Duration(seconds: 16));
+    await tester.pump();
+    expect(find.text('+60'), findsOneWidget);
+  });
+
+  testWidgets('Leaving the results stops the questions', (tester) async {
+    var calls = 0;
+    await open(
+      tester,
+      _Finished(pilots: 2),
+      load: (_) async {
+        calls++;
+        return null;
+      },
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(calls, 1);
+    await tester.tap(find.text('MENU'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(minutes: 2));
+    expect(calls, 1);
+    expect(find.text('FIND RACE'), findsOneWidget);
+  });
+
+  testWidgets('Ties, lost pilots and titles read correctly', (tester) async {
+    for (final size in const [
+      Size(640, 320),
+      Size(780, 360),
+      Size(1024, 768),
+    ]) {
+      await open(tester, _Finished(pilots: 6), size: size);
+      expect(find.text('JOINT VICTORY'), findsOneWidget);
+      expect(
+        tester
+            .widgetList<PlaceMedal>(find.byType(PlaceMedal))
+            .map((m) => m.place),
+        [1, 1, 3, 4],
+      );
+      expect(find.text('41.0000 s'), findsNWidgets(2));
+      expect(find.text('41.0001 s'), findsOneWidget);
+      expect(find.text('DNF'), findsOneWidget);
+      expect(find.text('FORFEIT'), findsOneWidget);
+      // Seats 4 and 5 did not finish, so the best finisher has 3 overtakes.
+      expect(find.text('3  NAUTILUS_123'), findsOneWidget);
+      expect(find.text('None'), findsOneWidget);
+      expect(find.byType(Scrollable), findsNothing);
+      expect(tester.takeException(), isNull);
+      await shot(tester, 'six-${size.width.toInt()}');
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('An older host leaves out what it does not know', (tester) async {
+    await open(
+      tester,
+      _Finished(pilots: 2)
+        ..raceId = ''
+        ..counts = null,
+    );
+    expect(find.text('This server does not save rewards.'), findsOneWidget);
+    expect(find.text('Overtakes'), findsNothing);
+    expect(find.text('REMATCH'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('The rematch button votes and takes the vote back', (
+    tester,
+  ) async {
+    final asks = _Finished(pilots: 3, here: [0, 1, 2], wants: [2]);
+    await open(tester, asks);
+    expect(find.text('1 OF 3 READY  ·  21S'), findsOneWidget);
+    expect(find.byIcon(Icons.replay_rounded), findsNWidgets(2));
+    await tester.tap(find.text('REMATCH'));
+    expect(asks.sent, [true]);
+    final waits = _Finished(pilots: 2, here: [0, 1], wants: [1]);
+    await open(tester, waits);
+    await tester.tap(find.text('WAITING FOR RIVALS'));
+    expect(waits.sent, [false]);
+    await open(tester, _Finished(pilots: 2, here: [1]));
+    expect(find.text('REMATCH'), findsNothing);
+  });
+
+  testWidgets('Private and public results open Join Room directly', (
+    tester,
+  ) async {
+    final s = _Finished(pilots: 3);
+    await open(tester, s, size: const Size(640, 320));
+    for (final private in [true, false]) {
+      s.roomCode = private ? 'M8K2X7' : '';
+      tester.element(find.byType(ShelfBattleScreen)).markNeedsBuild();
+      await tester.pump();
+      expect(find.text(private ? 'NEW ROOM' : 'RACE AGAIN'), findsOneWidget);
+      await tester.tap(find.text('JOIN ROOM'));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Join friends'), findsOneWidget);
+      Navigator.of(tester.element(find.byType(TextFormField))).pop();
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('The shared picture names nobody else', (tester) async {
+    await open(tester, _Finished(pilots: 6));
+    await tester.tap(find.byIcon(Icons.ios_share_rounded));
+    await tester.pump(const Duration(seconds: 1));
+    final card = find.byType(VictoryCard);
+    expect(find.descendant(of: card, matching: find.text('DIVER')), findsOne);
+    expect(
+      find.descendant(of: card, matching: find.textContaining('MARLIN')),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+  });
+}

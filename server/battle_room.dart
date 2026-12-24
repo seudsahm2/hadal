@@ -5,6 +5,8 @@ import 'package:hadal/features/descent/sim/pilot_spec.dart';
 import 'package:hadal/features/descent/sim/race_entities.dart';
 import 'package:hadal/features/descent/sim/race_sim.dart';
 
+import 'race_tally.dart';
+
 part 'battle_replay.dart';
 
 /// Human seats only. The caller binds identities and supplies a monotonic
@@ -93,7 +95,8 @@ class _Controls {
 
 class BattleRoom {
   BattleRoom._(this.members, this.sim)
-    : _seen = List.filled(members.length, -1),
+    : tally = RaceTally(members.length),
+      _seen = List.filled(members.length, -1),
       _applied = List.filled(members.length, -1),
       _appliedAt = List.filled(members.length, -1),
       _last = List.filled(members.length, -100);
@@ -145,6 +148,7 @@ class BattleRoom {
   static const timeLimit = 180.0;
   final List<String> members;
   final RaceSim sim;
+  final RaceTally tally;
   BattleReplay? _recording;
   BattleReplay recordReplay() {
     if (_recording != null) return _recording!;
@@ -259,6 +263,7 @@ class BattleRoom {
       ],
     ]);
     sim.step();
+    tally.observe(sim);
     for (var i = 0; i < sim.events.count; i++) {
       final e = sim.events[i];
       _events.add([
@@ -288,6 +293,10 @@ class BattleRoom {
       'steps': steps,
       'v': 1,
       'type': finished ? 'finish' : 'frame',
+      if (finished)
+        'stats': [
+          for (var i = 0; i < members.length; i++) tally.of(sim, i),
+        ],
       'tick': sim.ticks,
       'phase': sim.phase.name,
       'time': sim.time,
