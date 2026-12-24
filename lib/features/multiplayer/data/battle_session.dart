@@ -45,6 +45,7 @@ class BattleSession {
     }
   }
 
+  static Duration joinRetryDelay = const Duration(milliseconds: 600);
   final int port;
   final BattleTransport _transport;
   String? _resumeKey;
@@ -192,26 +193,46 @@ class BattleSession {
 
   Future<void> join(String token) async {
     if (_disposed || stage != BattleStage.connecting || _socket != null) return;
+    // Mobile links often drop one handshake. Try again with a fresh ticket
+    // before telling the pilot that the host is unavailable.
+    final clock = Stopwatch()..start();
+    for (var attempt = 1; ; attempt++) {
+      if (await _tryJoin(token)) return;
+      if (_disposed || stage != BattleStage.connecting) return;
+      if (attempt >= 3 || clock.elapsed > const Duration(seconds: 15)) break;
+      await Future<void>.delayed(joinRetryDelay * attempt);
+      if (_disposed || stage != BattleStage.connecting) return;
+    }
+    fail('Race host unavailable. Check your connection and try again.');
+  }
 
+  /// False only for a network failure that is worth another attempt.
+  Future<bool> _tryJoin(String token) async {
     try {
       final ticket = await _transport.ticket(token, pilotName: pilotName);
-      if (_disposed || stage != BattleStage.connecting) return;
+      if (_disposed || stage != BattleStage.connecting) return true;
       final socket = await _transport.open(ticket);
       if (_disposed || stage != BattleStage.connecting) {
         await socket.close();
-        return;
+        return true;
       }
       _timeout(12);
       _listen(socket);
+      return true;
     } on TicketDenied catch (e) {
-      if (e.status == 409) return _nameTaken();
+      // The host answered. Repeating the same request cannot help.
+      if (e.status == 409) {
+        _nameTaken();
+        return true;
+      }
       fail(
         e.status == 412
             ? 'Update HADAL to join this race.'
             : 'Seat unavailable. Check your session or close the other game.',
       );
+      return true;
     } catch (_) {
-      fail('Race host unavailable. Check your connection and try again.');
+      return false;
     }
   }
 
