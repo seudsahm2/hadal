@@ -51,28 +51,32 @@ class _DescentSplashScreenState extends State<DescentSplashScreen> {
                 Expanded(
                   child: Center(
                     child: TweenAnimationBuilder<double>(
-                      tween: Tween(begin: 0.6, end: 1),
-                      duration: const Duration(milliseconds: 900),
-                      curve: Curves.elasticOut,
-                      builder: (_, k, child) =>
-                          Transform.scale(scale: k, child: child),
+                      tween: Tween(begin: 0, end: 1),
+                      duration: const Duration(milliseconds: 1100),
+                      curve: Curves.easeOutCubic,
+                      builder: (_, k, child) => Opacity(
+                        opacity: k,
+                        child: Transform.scale(
+                          scale: 0.96 + 0.04 * k,
+                          child: child,
+                        ),
+                      ),
                       child: Container(
-                        width: 220,
-                        height: 220,
+                        width: 200,
+                        height: 200,
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(4),
-                          border: Border.all(color: HUi.gold, width: 4),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: const Color(0x33FFFFFF)),
                           boxShadow: const [
-                            BoxShadow(color: Color(0xAAF59E0B), blurRadius: 40),
                             BoxShadow(
-                              color: Color(0xAA000000),
-                              blurRadius: 16,
-                              offset: Offset(0, 8),
+                              color: Color(0x99000000),
+                              blurRadius: 30,
+                              offset: Offset(0, 14),
                             ),
                           ],
                         ),
                         child: ClipRRect(
-                          borderRadius: BorderRadius.circular(4),
+                          borderRadius: BorderRadius.circular(18),
                           child: Image.asset(
                             'assets/images/hadal_logo.jpg',
                             fit: BoxFit.cover,
@@ -89,22 +93,29 @@ class _DescentSplashScreenState extends State<DescentSplashScreen> {
                     children: [
                       const HText(
                         'HADAL',
-                        size: 84,
-                        stroke: Color(0xFF3B1F00),
+                        size: 72,
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
-                          colors: [Color(0xFFFFF3C4), HUi.gold, HUi.goldDeep],
+                          colors: [Color(0xFFFFF4D6), HUi.gold, HUi.goldDeep],
                         ),
                       ),
-                      const HText('THE LANTERN', size: 24, color: HUi.teal),
-                      const SizedBox(height: 28),
-                      const _LoadingBar(),
-                      const SizedBox(height: 12),
-                      Text(
-                        _tip,
-                        textAlign: TextAlign.center,
-                        style: HUi.body(15, color: HUi.mist),
+                      const SizedBox(height: 6),
+                      const HLabel('THE LANTERN', size: 12, color: HUi.teal),
+                      const SizedBox(height: 34),
+                      const SizedBox(width: 300, child: _LoadingBar()),
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        width: 340,
+                        child: Text(
+                          _tip,
+                          textAlign: TextAlign.center,
+                          style: HUi.body(
+                            12,
+                            color: HUi.mist,
+                            weight: FontWeight.w600,
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -130,32 +141,37 @@ class _LoadingBar extends StatelessWidget {
       builder: (_, k, _) => Column(
         children: [
           Container(
-            height: 26,
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: HUi.ink,
-              borderRadius: BorderRadius.circular(4),
-              border: Border.all(color: HUi.rim, width: 2.5),
-            ),
+            height: 2,
+            color: const Color(0x1FFFFFFF),
             child: Align(
               alignment: Alignment.centerLeft,
               child: FractionallySizedBox(
-                widthFactor: k.clamp(0.04, 1.0),
+                widthFactor: k.clamp(0.02, 1.0),
                 child: Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(4),
-                    gradient: const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Color(0xFFFFF0B8), HUi.gold, HUi.goldDeep],
-                    ),
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(colors: [HUi.goldDeep, HUi.gold]),
+                    boxShadow: [
+                      BoxShadow(color: Color(0x66F2C873), blurRadius: 6),
+                    ],
                   ),
                 ),
               ),
             ),
           ),
-          const SizedBox(height: 8),
-          HText('DIVING… ${(k * 100).round()}%', size: 18),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              const HLabel('DESCENDING', size: 9.5),
+              const Spacer(),
+              Text(
+                '${(k * 100).round()}%',
+                style: HUi.body(
+                  10,
+                  color: HUi.mist,
+                ).copyWith(letterSpacing: 1.5),
+              ),
+            ],
+          ),
         ],
       ),
     );

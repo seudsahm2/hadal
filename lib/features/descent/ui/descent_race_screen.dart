@@ -1,3 +1,6 @@
+import 'package:hadal/core/ui/tap_gate.dart';
+import 'package:hadal/features/multiplayer/data/battle_session.dart';
+import 'dart:ui' as timings show FrameTiming, FramePhase;
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -12,6 +15,7 @@ import 'package:hadal/features/descent/sim/descent_tuning.dart';
 import 'package:hadal/features/descent/progress/descent_progress.dart';
 import 'package:hadal/features/descent/render/descent_game.dart';
 import 'package:hadal/features/descent/render/descent_hud_model.dart';
+import 'package:hadal/features/descent/render/combat_marks.dart';
 import 'package:hadal/features/descent/sim/race_entities.dart';
 import 'package:hadal/features/descent/story/descent_story.dart';
 import 'package:hadal/features/descent/ui/descent_ui_kit.dart';
@@ -24,8 +28,12 @@ import 'package:hadal/features/monetization/ads/ad_service.dart';
 import 'package:hadal/features/profile/presentation/player_profile_controller.dart';
 import 'package:material_ui/material_ui.dart';
 
+part 'shelf_hud.dart';
+
 class DescentRaceScreen extends ConsumerStatefulWidget {
-  const DescentRaceScreen({super.key, required this.config, this.event});
+  const DescentRaceScreen({super.key, required this.config, this.event, this.preview = false, this.battle});
+  final BattleSession? battle;
+  final bool preview;
   final RaceConfig config;
 
   /// Career event being played (null = quick race / daily).
@@ -35,7 +43,7 @@ class DescentRaceScreen extends ConsumerStatefulWidget {
   ConsumerState<DescentRaceScreen> createState() => _DescentRaceScreenState();
 }
 
-class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> {
+class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> with WidgetsBindingObserver {
   late DescentGame _game;
   late RaceConfig _config;
   CareerEvent? _event;
@@ -63,19 +71,63 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _config = widget.config;
     _event = widget.event;
-    _game = DescentGame(config: _config, onRaceComplete: _onComplete);
+    _game = DescentGame(config: _config, onRaceComplete: _onComplete, battle: widget.battle);
+    WidgetsBinding.instance.addTimingsCallback(_measure);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!mounted || _leaving) return;
+    _foreground=state==AppLifecycleState.resumed;
+    _game.resetFrameHistory();
+    _game.metrics.breakWindow();
+    if (_foreground) return;
+    _steerPointer = null;
+    _touch.value = null;
+    _steerValue.value = 0;
+    _climbVis.value = 0;
+    if (!_game.readyForInput.value) return;
+    _game.setSteer(0);
+    _game.setClimb(0);
+    _game.setKnife(false);
+    if (widget.battle == null && !_paused && _game.hud.outcome.value == null) {
+      _togglePause();
+    }
+  }
+
+  bool _foreground=true;
+  @override
+  void didHaveMemoryPressure() => _game.resetFrameHistory(memory:true);
+
+  void _measure(List<timings.FrameTiming> frames) {
+    if(!mounted || !_foreground || _paused || !_game.readyForInput.value ||
+        _game.sim.phase!=RacePhase.racing || _game.hud.outcome.value!=null) {return;}
+    final battle=widget.battle;
+    if(battle!=null && battle.stage!=BattleStage.racing)return;
+    for(final f in frames){
+      final stamp=f.timestampInMicroseconds(timings.FramePhase.vsyncStart);
+      final build=f.buildDuration.inMicroseconds,raster=f.rasterDuration.inMicroseconds;
+      if(_game.adaptive)_game.policy.frame(stamp,build,raster);
+      if(_game.adaptive || battle!=null)_game.metrics.frame(stamp,build,raster);
+    }
+    if(_game.adaptive)_game.metrics.policy=_game.policy;
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _game.saveGraphics();
+    WidgetsBinding.instance.removeTimingsCallback(_measure);
     _touch.dispose();
     _steerValue.dispose();
     super.dispose();
   }
 
   void _onComplete(RaceOutcome o) {
+    if(widget.battle!=null)return;
     final ctrl = ref.read(descentProgressProvider.notifier);
     final e = _event;
     final RaceReward reward;
@@ -149,6 +201,34 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> {
   // ---------------------------------------------------------------- actions
 
   void _togglePause() {
+    if (widget.battle != null) {
+      widget.battle!.neutral();
+      showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Leave the race?'),
+          content: Text(
+            !widget.battle!.individualDnf
+                ? 'The race keeps running. Leaving cancels this test race for everyone.'
+                : widget.battle!.pilotFinished
+                    ? 'Your finish stands. Other pilots can keep racing.'
+                    : 'Leaving forfeits your place. Other pilots can keep racing.',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('STAY')),
+            TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('LEAVE')),
+          ],
+        ),
+      ).then((leave) {
+        if (mounted && leave == true) {
+          widget.battle!.forfeit();
+          _quit();
+        }
+      });
+      return;
+    }
+    _game.resetFrameHistory();
+    _game.metrics.breakWindow();
     setState(() => _paused = !_paused);
     if (_paused) {
       _game.pauseEngine();
@@ -167,12 +247,32 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> {
     await HadalAdService.instance.showInterstitialAd();
   }
 
+  void _restartShelfPreview() {
+    _config = RaceConfig(
+      seed: DateTime.now().microsecondsSinceEpoch & 0x7fffffff,
+      setups: _config.setups,
+      ocean: _config.ocean,
+      laps: _config.laps,
+    );
+    _restart(_config);
+  }
+
   Future<void> _raceAgain() async {
+    if (_leaving || _game.hud.outcome.value == null) return;
+    if (widget.preview) {
+      setState(() {
+        _reward = null;
+        _doubled = false;
+      });
+      _restartShelfPreview();
+      return;
+    }
     await _maybeInterstitial();
+    if (!mounted || _leaving) return;
     final p = ref.read(descentProgressProvider);
     if (_config.isDaily &&
         p.dailyAttempts >= DescentProgress.freeDailyAttempts) {
-      if (mounted) Navigator.of(context).pop();
+      _leave();
       return;
     }
     final e = _event;
@@ -184,27 +284,50 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> {
       _reward = null;
       _doubled = false;
     });
-    _game.restart(next);
+    _restart(next);
+  }
+
+  /// Set once this screen has started leaving; nothing may restart the
+  /// race or pop a second time after that.
+  bool _leaving = false;
+
+  void _leave() {
+    if (_leaving || !mounted) return;
+    _leaving = true;
+    _game.pauseEngine();
+    if (!Navigator.of(context).canPop()) {
+      // The standalone device preview has no route underneath the race.
+      SystemNavigator.pop();
+      return;
+    }
+    Navigator.of(context).pop();
+  }
+
+  void _quit() {
+    if (_leaving) return;
+    _leave();
   }
 
   Future<void> _home() async {
+    if (_leaving) return;
     await _maybeInterstitial();
-    if (mounted) Navigator.of(context).pop();
+    _leave();
   }
 
   /// Career: jump straight into the next event (no dead ends).
   Future<void> _continue() async {
     final e = _event;
-    if (e == null) return;
+    if (e == null || _leaving || _game.hud.outcome.value == null) return;
     final next = Career.next(e);
     final p = ref.read(descentProgressProvider);
     if (next == null ||
         !p.seriesUnlocked(Career.series[next.series - 1]) ||
         !p.eventUnlocked(next)) {
-      if (mounted) Navigator.of(context).pop();
+      _leave();
       return;
     }
     await _maybeInterstitial();
+    if (!mounted || _leaving) return;
     final cfg = RaceFactory.career(next, p);
     setState(() {
       _event = next;
@@ -212,7 +335,16 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> {
       _reward = null;
       _doubled = false;
     });
-    _game.restart(cfg);
+    _restart(cfg);
+  }
+
+  void _restart(RaceConfig config) {
+    if(_game.sim.track.course.id==config.ocean) {
+      _game.restart(config);
+    } else {
+      _game.pauseEngine();
+      _game=DescentGame(config:config,onRaceComplete:_onComplete);
+    }
   }
 
   Future<void> _doubleLumen() async {
@@ -245,14 +377,26 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && hud.outcome.value == null) _togglePause();
-        if (!didPop && hud.outcome.value != null) Navigator.of(context).pop();
+        if (didPop || TapGate.busy || _leaving) return;
+        if (hud.outcome.value == null) {
+          if (TapGate.accept()) _togglePause();
+        } else {
+          TapGate.run(_home);
+        }
       },
       child: Scaffold(
         backgroundColor: Colors.black,
         body: Stack(
+          // All live-race layers may be positioned after countdown.
+          // Never derive the game viewport from a shrinking overlay.
+          fit: StackFit.expand,
           children: [
-            Positioned.fill(child: UnderwaterLens(game: _game, child: GameWidget(game: _game))),
+            Positioned.fill(
+              child: UnderwaterLens(
+                game: _game,
+                child: GameWidget(game: _game, key: ObjectKey(_game)),
+              ),
+            ),
             // DEV: frame timing (UI thread + raster thread graphs).
             if (DevMode.instance.perfOverlay)
               Positioned(
@@ -274,7 +418,11 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> {
             _SteerIndicator(touch: _touch, value: _steerValue),
             SafeArea(
               child: Stack(
+                fit: StackFit.expand,
                 children: [
+                  if(_config.ocean==OceanId.sunlitShelf)
+                    _ShelfHud(_game,_togglePause)
+                  else ...[
                   _TopHud(hud: hud, onPause: _togglePause),
                   Positioned(
                     right: 12,
@@ -302,7 +450,9 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> {
                       pilot: _config.setups.firstWhere((x) => x.isHuman).pilot,
                       special: () {
                         final me = _config.setups.firstWhere((x) => x.isHuman);
-                        return (me.loadout?.ship ?? ShipSpec.of(me.pilot.homeShip)).special;
+                        return (me.loadout?.ship ??
+                                ShipSpec.of(me.pilot.homeShip))
+                            .special;
                       }(),
                       onPress: _game.pressSpecial,
                     ),
@@ -313,7 +463,8 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> {
                     top: 68,
                     child: _ModeLine(hud: hud),
                   ),
-                  _ToastLayer(hud: hud),
+                  ],
+                  _ToastLayer(key:ObjectKey(hud),hud: hud,compact:_config.ocean==OceanId.sunlitShelf),
                   _CountdownLayer(
                     hud: hud,
                     showHints: races < 4 && _event == null,
@@ -332,27 +483,46 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> {
                   reward: _reward,
                   config: _config,
                   event: _event,
-                  onContinue: _continue,
+                  onContinue: () => TapGate.run(_continue),
                   doubled: _doubled,
-                  onAgain: _raceAgain,
-                  onHome: _home,
-                  onDouble: _doubleLumen,
+                  onAgain: () => TapGate.run(_raceAgain),
+                  onHome: () => TapGate.run(_home),
+                  onDouble: () => TapGate.run(_doubleLumen),
                   onChapter: _openChapter,
                 );
               },
             ),
+            if (_config.ocean == OceanId.sunlitShelf)
+              Positioned.fill(child: ValueListenableBuilder<bool>(
+                valueListenable: _game.readyForInput,
+                builder: (_, ready, _) => ready ? const SizedBox.shrink() :
+                  const AbsorbPointer(child: ColoredBox(
+                    color: Color(0xff051c2c),
+                    child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Text('SUNLIT VORTEX SHELF', style: TextStyle(
+                        color: Color(0xff9ae9ee), fontWeight: FontWeight.w800, letterSpacing: 3)),
+                      SizedBox(height: 14),
+                      SizedBox(width: 180,child: LinearProgressIndicator(minHeight: 2)),
+                    ])),
+                  )),
+              )),
             if (_paused)
               _PauseOverlay(
                 onResume: _togglePause,
                 onRestart: () {
+                  if (!_paused) return;
                   _togglePause();
                   setState(() {
                     _reward = null;
                     _doubled = false;
                   });
-                  _game.restart(_config);
+                  if (widget.preview) {
+                    _restartShelfPreview();
+                  } else {
+                    _game.restart(_config);
+                  }
                 },
-                onQuit: () => Navigator.of(context).pop(),
+                onQuit: _quit,
                 title: _event?.title ?? _config.label,
               ),
           ],
@@ -486,6 +656,7 @@ class _TopHud extends StatelessWidget {
             children: [
               GestureDetector(
                 onTap: () {
+                  if (!TapGate.accept()) return;
                   HUi.tap();
                   onPause();
                 },
@@ -708,13 +879,21 @@ class _WeaponButton extends StatelessWidget {
                       : const [Color(0xAA1C3A55), Color(0xAA0B2238)],
                 ),
                 border: Border.all(
-                  color: w != null ? ItemIcon.colorOf(w) : const Color(0x886FE3FF),
+                  color: w != null
+                      ? ItemIcon.colorOf(w)
+                      : const Color(0x886FE3FF),
                   width: w != null ? 3.5 : 2,
                 ),
                 boxShadow: w != null
                     ? [
-                        BoxShadow(color: ItemIcon.colorOf(w).withValues(alpha: 0.6), blurRadius: 20),
-                        BoxShadow(color: ItemIcon.colorOf(w).withValues(alpha: 0.5), offset: const Offset(0, 4)),
+                        BoxShadow(
+                          color: ItemIcon.colorOf(w).withValues(alpha: 0.6),
+                          blurRadius: 20,
+                        ),
+                        BoxShadow(
+                          color: ItemIcon.colorOf(w).withValues(alpha: 0.5),
+                          offset: const Offset(0, 4),
+                        ),
                       ]
                     : null,
               ),
@@ -725,25 +904,12 @@ class _WeaponButton extends StatelessWidget {
                         color: Color(0x886FE3FF),
                         size: 30,
                       )
-                    // The pod pops in (no popup over the course): the slot
-                    // itself shows exactly what you picked, large.
-                    : OverflowBox(
-                        maxWidth: 112,
-                        maxHeight: 112,
-                        child: TweenAnimationBuilder<double>(
-                          key: ValueKey(w),
-                          tween: Tween(begin: 1.7, end: 1),
-                          duration: const Duration(milliseconds: 420),
-                          curve: Curves.elasticOut,
-                          builder: (_, k, child) => Transform.scale(scale: k, child: child),
-                          child: ItemIcon(w, size: 108, spin: true),
-                        ),
-                      ),
+                    : ItemIcon(w, size: 72, animate: true),
               ),
             ),
             const SizedBox(height: 2),
             HText(
-              w == null ? 'GRAB A POD' : 'FIRE!',
+              w == null ? 'GRAB A POD' : ItemIcon.actionLabel(w),
               size: w == null ? 11 : 16,
               color: w == null ? HUi.mist : ItemIcon.colorOf(w),
             ),
@@ -822,7 +988,8 @@ class _SteerPainter extends CustomPainter {
 }
 
 class _ToastLayer extends StatefulWidget {
-  const _ToastLayer({required this.hud});
+  const _ToastLayer({super.key,required this.hud,this.compact=false});
+  final bool compact;
   final DescentHudModel hud;
 
   @override
@@ -866,6 +1033,11 @@ class _ToastLayerState extends State<_ToastLayer> {
   Widget build(BuildContext context) {
     final t = _current;
     final lines = t?.text.split('\n') ?? const <String>[];
+    if(widget.compact){
+      return Positioned(right:14, bottom:124,child:IgnorePointer(child:SizedBox(width:155,
+        child: t==null?null:FittedBox(alignment:Alignment.centerRight,fit:BoxFit.scaleDown,
+        child:HText(lines.first,size:12,color:t.color)))));
+    }
     return Positioned(
       left: 140,
       right: 140,
@@ -930,6 +1102,33 @@ class _CountdownLayer extends StatelessWidget {
         valueListenable: hud.phase,
         builder: (_, phase, _) {
           if (phase != RacePhase.countdown) return const SizedBox.shrink();
+          if (ocean == OceanId.sunlitShelf) {
+            return Align(
+              alignment: const Alignment(0, 0.16),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                ValueListenableBuilder<int>(
+                  valueListenable: hud.countdown,
+                  builder: (_, seconds, _) => Text('$seconds',
+                    style: const TextStyle(fontSize: 52, height: 1.1,
+                      color: Colors.white, fontWeight: FontWeight.w800,
+                      shadows: [Shadow(color: Color(0x99021d34), blurRadius: 10)])),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.56),
+                  padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+                  decoration: BoxDecoration(color: const Color(0xbb021b2c),
+                    borderRadius: BorderRadius.circular(8)),
+                  child: Text(showHints
+                    ? 'Drag to steer. Hold ROLL for combos.'
+                    : 'Hold ROLL to reveal movement combos.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 12, height: 1.35,
+                      color: Color(0xffc0f4f1), fontWeight: FontWeight.w600)),
+                ),
+              ]),
+            );
+          }
           final laps = OceanCourse.of(ocean).laps;
           return Stack(
             children: [
@@ -941,7 +1140,10 @@ class _CountdownLayer extends StatelessWidget {
                   children: [
                     HText(ocean.label, size: 26, color: HUi.gold),
                     const SizedBox(height: 2),
-                    Text(laps > 1 ? '$laps LAPS' : 'ONE LAP TO THE LANTERN', style: HUi.body(13, weight: FontWeight.w800)),
+                    Text(
+                      laps > 1 ? '$laps LAPS' : 'ONE LAP TO THE LANTERN',
+                      style: HUi.body(13, weight: FontWeight.w800),
+                    ),
                   ],
                 ),
               ),
@@ -1212,15 +1414,17 @@ class _ResultsOverlay extends StatelessWidget {
     final stars = r?.stars ?? 0;
     final (title, tone) = e != null
         ? (stars >= 3
-              ? ('PERFECT!', ChunkyTone.gold)
+              ? ('PERFECT', ChunkyTone.gold)
               : stars > 0
               ? (
-                  '${e.mode == RaceMode.race ? ordinal(outcome.place) : 'NICE'}!',
+                  e.mode == RaceMode.race
+                      ? 'FINISHED ${ordinal(outcome.place)}'
+                      : 'CLEARED',
                   ChunkyTone.teal,
                 )
               : ('TRY AGAIN', ChunkyTone.coral))
         : switch (outcome.place) {
-            1 => ('VICTORY!', ChunkyTone.gold),
+            1 => ('VICTORY', ChunkyTone.gold),
             2 => ('2ND PLACE', ChunkyTone.teal),
             3 => ('3RD PLACE', ChunkyTone.steel),
             _ => ('TRY AGAIN', ChunkyTone.coral),
@@ -1240,21 +1444,21 @@ class _ResultsOverlay extends StatelessWidget {
           child: Transform.scale(scale: 0.85 + 0.15 * k, child: child),
         ),
         child: Container(
-          color: const Color(0xD902070D),
+          color: const Color(0xE002070D),
           child: SafeArea(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  flex: 11,
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 8, 16),
-                    children: [
-                      RibbonPanel(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    flex: 11,
+                    child: _FitTop(
+                      child: RibbonPanel(
                         title: title,
                         tone: tone,
-                        titleSize: 34,
-                        padding: const EdgeInsets.fromLTRB(14, 40, 14, 16),
+                        titleSize: 26,
+                        padding: const EdgeInsets.fromLTRB(16, 32, 16, 14),
                         child: Column(
                           children: [
                             if (e != null) ...[
@@ -1333,115 +1537,152 @@ class _ResultsOverlay extends StatelessWidget {
                           ],
                         ),
                       ),
-                    ],
+                    ),
                   ),
-                ),
-                Expanded(
-                  flex: 9,
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(8, 10, 16, 16),
-                    children: [
-                      if (r != null) ...[
-                        const SizedBox(height: 6),
-                        _RewardStrip(
-                          reward: r,
-                          doubled: doubled,
-                          onDouble: onDouble,
-                        ),
-                        const SizedBox(height: 12),
-                        _RankRow(reward: r, config: config, outcome: outcome),
-                        const SizedBox(height: 14),
-                      ],
-                      if (r?.unlockedShip != null) ...[
-                        _UnlockCard(
-                          title: 'NEW SHIP!',
-                          name: r!.unlockedShip!.name,
-                          image: 'assets/images/${r.unlockedShip!.sprite}',
-                          tint: r.unlockedShip!.tintArgb,
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-                      if (r?.unlockedPilot != null) ...[
-                        _UnlockCard(
-                          title: 'NEW PILOT!',
-                          name: r!.unlockedPilot!.name,
-                          image: 'assets/images/${r.unlockedPilot!.sprite}',
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-                      if (r?.unlockedSeries != null) ...[
-                        _UnlockCard(
-                          title: 'SERIES UNLOCKED!',
-                          name: r!.unlockedSeries!.name,
-                          image: r.unlockedSeries!.cover,
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-                      if (e == null)
-                        if (r?.newFragment != null)
-                          _FragmentCard(index: r!.newFragment!)
-                        else
-                          const _NextFragmentTeaser(),
-                      if (r?.newChapter != null) ...[
-                        const SizedBox(height: 12),
-                        ChunkyButton(
-                          label: 'NEW CHAPTER ${r!.newChapter!.number}',
-                          sublabel: r.newChapter!.title,
-                          tone: ChunkyTone.teal,
-                          icon: Icons.auto_stories_rounded,
-                          onTap: () => onChapter(r.newChapter!),
-                        ),
-                      ],
-                      const SizedBox(height: 18),
-                      Row(
-                        children: [
-                          Expanded(
-                            flex: 5,
-                            child: ChunkyButton(
-                              label: 'HOME',
-                              tone: ChunkyTone.steel,
-                              icon: Icons.home_rounded,
-                              height: 66,
-                              onTap: onHome,
+                  const SizedBox(width: 14),
+                  Expanded(
+                    flex: 9,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: _FitTop(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (r != null) ...[
+                                  const SizedBox(height: 6),
+                                  _RewardStrip(
+                                    reward: r,
+                                    doubled: doubled,
+                                    onDouble: onDouble,
+                                  ),
+                                  const SizedBox(height: 12),
+                                  _RankRow(
+                                    reward: r,
+                                    config: config,
+                                    outcome: outcome,
+                                  ),
+                                  const SizedBox(height: 14),
+                                ],
+                                if (r?.unlockedShip != null) ...[
+                                  _UnlockCard(
+                                    title: 'NEW SHIP!',
+                                    name: r!.unlockedShip!.name,
+                                    image:
+                                        'assets/images/${r.unlockedShip!.sprite}',
+                                    tint: r.unlockedShip!.tintArgb,
+                                  ),
+                                  const SizedBox(height: 12),
+                                ],
+                                if (r?.unlockedPilot != null) ...[
+                                  _UnlockCard(
+                                    title: 'NEW PILOT!',
+                                    name: r!.unlockedPilot!.name,
+                                    image:
+                                        'assets/images/${r.unlockedPilot!.sprite}',
+                                  ),
+                                  const SizedBox(height: 12),
+                                ],
+                                if (r?.unlockedSeries != null) ...[
+                                  _UnlockCard(
+                                    title: 'SERIES UNLOCKED!',
+                                    name: r!.unlockedSeries!.name,
+                                    image: r.unlockedSeries!.cover,
+                                  ),
+                                  const SizedBox(height: 12),
+                                ],
+                                if (e == null)
+                                  if (r?.newFragment != null)
+                                    _FragmentCard(index: r!.newFragment!)
+                                  else
+                                    const _NextFragmentTeaser(),
+                                if (r?.newChapter != null) ...[
+                                  const SizedBox(height: 12),
+                                  ChunkyButton(
+                                    label:
+                                        'NEW CHAPTER ${r!.newChapter!.number}',
+                                    sublabel: r.newChapter!.title,
+                                    tone: ChunkyTone.teal,
+                                    icon: Icons.auto_stories_rounded,
+                                    height: 50,
+                                    onTap: () => onChapter(r.newChapter!),
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            flex: 7,
-                            child: ChunkyButton(
-                              label: e != null
-                                  ? 'RETRY'
-                                  : (config.isDaily ? 'RETRY' : 'RACE AGAIN'),
-                              tone: e != null
-                                  ? ChunkyTone.teal
-                                  : ChunkyTone.gold,
-                              icon: Icons.replay_rounded,
-                              height: 66,
-                              onTap: onAgain,
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              flex: 5,
+                              child: ChunkyButton(
+                                label: 'HOME',
+                                tone: ChunkyTone.steel,
+                                icon: Icons.home_rounded,
+                                height: 52,
+                                onTap: onHome,
+                              ),
                             ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              flex: 7,
+                              child: ChunkyButton(
+                                label: e != null
+                                    ? 'RETRY'
+                                    : (config.isDaily ? 'RETRY' : 'RACE AGAIN'),
+                                tone: e != null
+                                    ? ChunkyTone.teal
+                                    : ChunkyTone.gold,
+                                icon: Icons.replay_rounded,
+                                height: 52,
+                                onTap: onAgain,
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (e != null &&
+                            stars > 0 &&
+                            Career.next(e) != null) ...[
+                          const SizedBox(height: 10),
+                          ChunkyButton(
+                            label: 'CONTINUE',
+                            sublabel: 'Next: ${Career.next(e)!.title}',
+                            icon: Icons.skip_next_rounded,
+                            height: 54,
+                            onTap: onContinue,
                           ),
                         ],
-                      ),
-                      if (e != null && stars > 0 && Career.next(e) != null) ...[
-                        const SizedBox(height: 12),
-                        ChunkyButton(
-                          label: 'CONTINUE',
-                          sublabel: 'Next: ${Career.next(e)!.title}',
-                          icon: Icons.skip_next_rounded,
-                          height: 72,
-                          onTap: onContinue,
-                        ),
                       ],
-                    ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// Lays [child] out at the available width and scales it down (anchored to
+/// the top) if it is taller than the space: results never scroll.
+class _FitTop extends StatelessWidget {
+  const _FitTop({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (_, c) => FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.topCenter,
+      child: SizedBox(width: c.maxWidth, child: child),
+    ),
+  );
 }
 
 class _StandingRow extends StatelessWidget {
@@ -1458,20 +1699,23 @@ class _StandingRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final me = entry.isHuman;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: 3),
       child: HSurface(
-        cut: 16,
-        accent: me ? HUi.gold : const Color(0x336FE3FF),
-        padding: const EdgeInsets.fromLTRB(8, 6, 12, 6),
+        cut: 10,
+        accent: me ? HUi.gold : HUi.rim,
+        dim: !me,
+        selected: me,
+        padding: const EdgeInsets.fromLTRB(8, 5, 14, 5),
         child: Row(
           children: [
-            PlaceMedal(place, size: 38),
+            PlaceMedal(place, size: 30),
             const SizedBox(width: 8),
             Opacity(
               opacity: entry.eliminated ? 0.35 : 1,
               child: Image.asset(
                 'assets/images/${entry.ship.sprite}',
-                height: 40,
+                height: 30,
+                width: 48,
                 cacheHeight: 120,
               ),
             ),
@@ -1480,32 +1724,38 @@ class _StandingRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  HText(
-                    entry.callsign,
-                    size: 17,
-                    color: me ? HUi.gold : HUi.white,
-                    align: TextAlign.left,
+                  Text(
+                    entry.callsign.toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: HUi.display(13.5, color: me ? HUi.gold : HUi.white),
                   ),
+                  const SizedBox(height: 2),
                   Text(
                     entry.eliminated
                         ? 'ELIMINATED'
-                        : '${entry.ship.name} · ${entry.pilot.name}',
+                        : '${entry.ship.name}  ·  ${entry.pilot.name}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: HUi.body(
-                      12,
+                      10.5,
                       color: entry.eliminated ? HUi.coral : HUi.mist,
+                      weight: FontWeight.w600,
                     ),
                   ),
                 ],
               ),
             ),
-            HText(
+            Text(
               entry.eliminated
                   ? 'OUT'
                   : (place == 1
                         ? formatRaceTime(entry.time)
                         : '+${gap.toStringAsFixed(2)}'),
-              size: 17,
-              color: me ? HUi.gold : HUi.white,
+              style: HUi.display(
+                14,
+                color: me ? HUi.gold : HUi.white,
+              ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
             ),
           ],
         ),
@@ -1525,10 +1775,11 @@ class _Stat extends StatelessWidget {
     return Expanded(
       child: Column(
         children: [
-          HText(value, size: 28, color: color),
+          Text(value, style: HUi.display(20, color: color)),
+          const SizedBox(height: 2),
           Text(
             label,
-            style: HUi.body(11, color: HUi.mist, weight: FontWeight.w800),
+            style: HUi.body(9, color: HUi.mist).copyWith(letterSpacing: 1.6),
           ),
         ],
       ),
@@ -1551,49 +1802,62 @@ class _RewardStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final amount = doubled ? reward.lumenGain * 2 : reward.lumenGain;
     return SizedBox(
-      height: 68,
+      height: 58,
       child: HSurface(
-        cut: 18,
+        cut: 12,
         accent: HUi.lumen,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
         child: Row(
           children: [
             Image.asset(
               'assets/images/lumen_crystal.png',
-              height: 46,
-              cacheHeight: 140,
+              height: 32,
+              cacheHeight: 100,
             ),
+            const SizedBox(width: 10),
+            Text('+$amount', style: HUi.display(26, color: HUi.lumen)),
             const SizedBox(width: 8),
-            HText('+$amount', size: 34, stroke: const Color(0xFF0B4424)),
-            const SizedBox(width: 6),
-            HText('LUMEN', size: 16, stroke: const Color(0xFF0B4424)),
+            Text(
+              'LUMEN',
+              style: HUi.body(10, color: HUi.mist).copyWith(letterSpacing: 2),
+            ),
             const Spacer(),
             if (!doubled)
               GestureDetector(
                 onTap: () {
+                  if (!TapGate.accept()) return;
                   HUi.tap();
                   onDouble();
                 },
                 child: HPill(
-                  color: HUi.goldDeep,
+                  color: HUi.gold,
                   filled: true,
-                  padding: const EdgeInsets.fromLTRB(12, 6, 14, 6),
-                  child: const Row(
+                  padding: const EdgeInsets.fromLTRB(10, 5, 12, 5),
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(
+                      const Icon(
                         Icons.smart_display_rounded,
-                        color: Colors.white,
-                        size: 26,
+                        color: Color(0xFF231505),
+                        size: 18,
                       ),
-                      SizedBox(width: 4),
-                      HText('×2', size: 22, stroke: HUi.goldLip),
+                      const SizedBox(width: 6),
+                      Text(
+                        'DOUBLE IT',
+                        style: HUi.display(12, color: const Color(0xFF231505)),
+                      ),
                     ],
                   ),
                 ),
               )
             else
-              const HText('DOUBLED!', size: 18, stroke: Color(0xFF0B4424)),
+              Text(
+                'DOUBLED',
+                style: HUi.body(
+                  11,
+                  color: HUi.lumen,
+                ).copyWith(letterSpacing: 2),
+              ),
           ],
         ),
       ),
@@ -2150,7 +2414,9 @@ class _HullBar extends StatelessWidget {
                   margin: const EdgeInsets.only(right: 1.5),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(1.5),
-                    color: i < lit ? color : Colors.white.withValues(alpha: 0.12),
+                    color: i < lit
+                        ? color
+                        : Colors.white.withValues(alpha: 0.12),
                   ),
                 ),
           ],

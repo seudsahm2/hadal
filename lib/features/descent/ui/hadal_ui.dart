@@ -1,3 +1,4 @@
+import 'package:hadal/core/ui/tap_gate.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -16,14 +17,14 @@ abstract final class HUi {
   static const Color ocean = Color(0xFF0E3A5C);
   static const Color oceanDeep = Color(0xFF071E33);
   static const Color night = Color(0xFF030B16);
-  static const Color rim = Color(0xFF5FE6FF);
+  static const Color rim = Color(0xFF7FDCF2);
   static const Color ink = Color(0xFF020812);
   static const Color glass = Color(0xE60A1B2E);
   static const Color glassHi = Color(0xF0112B46);
 
   // Accents
-  static const Color gold = Color(0xFFFFC94A);
-  static const Color goldDeep = Color(0xFFFF8A1F);
+  static const Color gold = Color(0xFFF2C873);
+  static const Color goldDeep = Color(0xFFD9993B);
   static const Color goldLip = Color(0xFF7A3A00);
   static const Color teal = Color(0xFF29E3D0);
   static const Color tealDeep = Color(0xFF0A8FB8);
@@ -36,7 +37,7 @@ abstract final class HUi {
   static const Color steelLip = Color(0xFF07152A);
   static const Color violet = Color(0xFFA77BFF);
   static const Color white = Color(0xFFF4FAFF);
-  static const Color mist = Color(0xFF9DBBD3);
+  static const Color mist = Color(0xFF8FA9BF);
   static const Color lumen = Color(0xFF3CF5B6);
 
   /// Heavy italic racing display face.
@@ -90,7 +91,7 @@ Path slantPath(Size s, {double slant = HUi.slant, double cut = 10}) {
 
 /// Panel outline: rectangle with two diagonal cut corners (top-left and
 /// bottom-right), the signature "blade" panel.
-Path bladePath(Size s, {double cut = 22}) {
+Path bladePath(Size s, {double cut = 14}) {
   return Path()
     ..moveTo(cut, 0)
     ..lineTo(s.width, 0)
@@ -146,7 +147,7 @@ class HText extends StatelessWidget {
         blurRadius: size * 0.12,
       ),
       if (color != HUi.white && color != HUi.mist)
-        Shadow(color: color.withValues(alpha: 0.45), blurRadius: size * 0.5),
+        Shadow(color: color.withValues(alpha: 0.22), blurRadius: size * 0.4),
     ];
     final g =
         gradient ??
@@ -198,24 +199,24 @@ enum ChunkyTone { gold, teal, coral, steel }
 
 (Color, Color, Color) _toneColors(ChunkyTone t) => switch (t) {
   ChunkyTone.gold => (
-    const Color(0xFFFFD86B),
-    const Color(0xFFFF8A1F),
-    const Color(0xFFFFF1C2),
+    const Color(0xFFF7D894),
+    const Color(0xFFCF9440),
+    const Color(0xFFFFF4D8),
   ),
   ChunkyTone.teal => (
-    const Color(0xFF3FF0DC),
-    const Color(0xFF0A86C9),
-    const Color(0xFFC8FFF8),
+    const Color(0xFF52D9D0),
+    const Color(0xFF15708F),
+    const Color(0xFFD2FBF7),
   ),
   ChunkyTone.coral => (
-    const Color(0xFFFF6E7E),
-    const Color(0xFFC0123F),
-    const Color(0xFFFFD0D6),
+    const Color(0xFFF2737F),
+    const Color(0xFFA51D3C),
+    const Color(0xFFFFD6DA),
   ),
   ChunkyTone.steel => (
-    const Color(0xFF24476C),
-    const Color(0xFF0D2440),
-    const Color(0xFF7FD8FF),
+    const Color(0xFF16304A),
+    const Color(0xFF0A1726),
+    const Color(0xFFB4CADB),
   ),
 };
 
@@ -254,7 +255,7 @@ class _ChunkyButtonState extends State<ChunkyButton>
   bool _down = false;
   late final AnimationController _sweep = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 3200),
+    duration: const Duration(milliseconds: 6400),
   );
 
   @override
@@ -273,11 +274,11 @@ class _ChunkyButtonState extends State<ChunkyButton>
   Widget build(BuildContext context) {
     final (a, b, edge) = _toneColors(widget.tone);
     final dark = widget.tone == ChunkyTone.steel;
-    final fs = widget.fontSize ?? widget.height * 0.36;
+    final fs = widget.fontSize ?? widget.height * 0.3;
     final textColor = widget.tone == ChunkyTone.gold
-        ? const Color(0xFF2A1400)
+        ? const Color(0xFF231505)
         : HUi.white;
-    Path shape(Size s) => slantPath(s, cut: widget.height * 0.22);
+    Path shape(Size s) => slantPath(s, slant: 0.12, cut: widget.height * 0.16);
     return Opacity(
       opacity: widget.enabled ? 1 : 0.45,
       child: GestureDetector(
@@ -287,6 +288,7 @@ class _ChunkyButtonState extends State<ChunkyButton>
         onTapUp: widget.enabled
             ? (_) {
                 setState(() => _down = false);
+                if (!TapGate.accept()) return;
                 HapticFeedback.lightImpact();
                 HUi.tap();
                 widget.onTap();
@@ -300,9 +302,7 @@ class _ChunkyButtonState extends State<ChunkyButton>
             child: CustomPaint(
               painter: _GlowPainter(
                 shape,
-                dark
-                    ? HUi.rim.withValues(alpha: 0.25)
-                    : a.withValues(alpha: 0.55),
+                dark ? const Color(0x00000000) : a.withValues(alpha: 0.22),
               ),
               child: ClipPath(
                 clipper: _PathClipper(shape),
@@ -331,7 +331,7 @@ class _ChunkyButtonState extends State<ChunkyButton>
                             gradient: LinearGradient(
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
-                              colors: [Color(0x55FFFFFF), Color(0x00FFFFFF)],
+                              colors: [Color(0x26FFFFFF), Color(0x00FFFFFF)],
                             ),
                           ),
                         ),
@@ -342,8 +342,8 @@ class _ChunkyButtonState extends State<ChunkyButton>
                       animation: _sweep,
                       builder: (_, _) {
                         final t = _sweep.value;
-                        if (t > 0.35) return const SizedBox.shrink();
-                        final x = -1.4 + t / 0.35 * 2.8;
+                        if (t > 0.22) return const SizedBox.shrink();
+                        final x = -1.4 + t / 0.22 * 2.8;
                         return DecoratedBox(
                           decoration: BoxDecoration(
                             gradient: LinearGradient(
@@ -351,7 +351,7 @@ class _ChunkyButtonState extends State<ChunkyButton>
                               end: Alignment(x + 0.35, 1),
                               colors: const [
                                 Color(0x00FFFFFF),
-                                Color(0x70FFFFFF),
+                                Color(0x30FFFFFF),
                                 Color(0x00FFFFFF),
                               ],
                             ),
@@ -362,7 +362,7 @@ class _ChunkyButtonState extends State<ChunkyButton>
                     CustomPaint(
                       painter: _EdgePainter(
                         shape,
-                        edge.withValues(alpha: dark ? 0.55 : 0.9),
+                        edge.withValues(alpha: dark ? 0.32 : 0.75),
                       ),
                     ),
                     Center(
@@ -396,7 +396,8 @@ class _ChunkyButtonState extends State<ChunkyButton>
                                       widget.label.toUpperCase(),
                                       style: HUi.display(fs, color: textColor)
                                           .copyWith(
-                                            letterSpacing: fs * 0.06,
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: fs * 0.14,
                                             shadows: textColor == HUi.white
                                                 ? const [
                                                     Shadow(
@@ -455,13 +456,13 @@ class _EdgePainter extends CustomPainter {
       p,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 3
+        ..strokeWidth = 1.2
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
             color,
-            color.withValues(alpha: color.a * 0.15),
+            color.withValues(alpha: color.a * 0.25),
           ],
         ).createShader(Offset.zero & size),
     );
@@ -479,17 +480,19 @@ class _GlowPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final p = shape(size);
     canvas.drawPath(
-      p.shift(const Offset(0, 5)),
+      p.shift(const Offset(0, 6)),
       Paint()
-        ..color = const Color(0xAA000000)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
+        ..color = const Color(0x8C000000)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12),
     );
-    canvas.drawPath(
-      p,
-      Paint()
-        ..color = color
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14),
-    );
+    if (color.a > 0.01) {
+      canvas.drawPath(
+        p,
+        Paint()
+          ..color = color.withValues(alpha: color.a * 0.7)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 18),
+      );
+    }
   }
 
   @override
@@ -540,6 +543,7 @@ class _RoundModeButtonState extends State<RoundModeButton> {
       onTapCancel: () => setState(() => _down = false),
       onTapUp: (_) {
         setState(() => _down = false);
+        if (!TapGate.accept()) return;
         HapticFeedback.lightImpact();
         HUi.tap();
         widget.onTap();
@@ -559,7 +563,7 @@ class _RoundModeButtonState extends State<RoundModeButton> {
                   child: CustomPaint(
                     painter: _GlowPainter(
                       _hexPath,
-                      HUi.rim.withValues(alpha: _down ? 0.6 : 0.28),
+                      HUi.rim.withValues(alpha: _down ? 0.35 : 0.0),
                     ),
                     child: ClipPath(
                       clipper: const _PathClipper(_hexPath),
@@ -579,7 +583,10 @@ class _RoundModeButtonState extends State<RoundModeButton> {
                           fit: StackFit.expand,
                           children: [
                             CustomPaint(
-                              painter: _EdgePainter(_hexPath, HUi.rim),
+                              painter: _EdgePainter(
+                                _hexPath,
+                                HUi.rim.withValues(alpha: 0.6),
+                              ),
                             ),
                             Padding(
                               padding: EdgeInsets.all(s * 0.2),
@@ -644,7 +651,11 @@ class ResourceChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: onTap,
+      onTap: onTap == null
+          ? null
+          : () {
+              if (TapGate.accept()) onTap!();
+            },
       child: SizedBox(
         height: 38,
         child: ClipPath(
@@ -722,7 +733,7 @@ class RibbonPanel extends StatelessWidget {
     final accent = tone == ChunkyTone.steel ? HUi.rim : a;
     final ts = titleSize * 0.82;
     return CustomPaint(
-      painter: _GlowPainter(bladePath, accent.withValues(alpha: 0.16)),
+      painter: _GlowPainter(bladePath, const Color(0x00000000)),
       child: ClipPath(
         clipper: const _PathClipper(bladePath),
         child: DecoratedBox(
@@ -730,7 +741,7 @@ class RibbonPanel extends StatelessWidget {
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0xF2102A44), Color(0xF20A1A2E), Color(0xF5050E1A)],
+              colors: [Color(0xF50D1E31), Color(0xF7081524), Color(0xFA050C17)],
             ),
           ),
           child: Stack(
@@ -743,7 +754,7 @@ class RibbonPanel extends StatelessWidget {
                       center: const Alignment(-0.9, -1.1),
                       radius: 1.1,
                       colors: [
-                        accent.withValues(alpha: 0.16),
+                        accent.withValues(alpha: 0.07),
                         accent.withValues(alpha: 0),
                       ],
                     ),
@@ -753,8 +764,26 @@ class RibbonPanel extends StatelessWidget {
               Positioned.fill(
                 child: CustomPaint(painter: _BladeEdge(accent, b)),
               ),
+              // Hairline under the title.
+              Positioned(
+                left: 26,
+                right: 26,
+                top: ts + 24,
+                child: Container(
+                  height: 1,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        accent.withValues(alpha: 0.45),
+                        const Color(0x14FFFFFF),
+                        const Color(0x00FFFFFF),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
               Padding(
-                padding: EdgeInsets.only(top: ts + 22),
+                padding: EdgeInsets.only(top: ts + 26),
                 child: Padding(
                   padding: padding.copyWith(top: math.max(6, padding.top - 26)),
                   child: child,
@@ -767,20 +796,14 @@ class RibbonPanel extends StatelessWidget {
                 child: Row(
                   children: [
                     Container(
-                      width: 5,
-                      height: ts * 0.95,
+                      width: 3,
+                      height: ts * 0.9,
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
                           colors: [a, b],
                         ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: a.withValues(alpha: 0.7),
-                            blurRadius: 8,
-                          ),
-                        ],
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -813,14 +836,14 @@ class _BladeEdge extends CustomPainter {
       bladePath(size),
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.5
+        ..strokeWidth = 1.1
         ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            a.withValues(alpha: 0.95),
-            b.withValues(alpha: 0.15),
-            a.withValues(alpha: 0.55),
+            a.withValues(alpha: 0.7),
+            const Color(0x1FFFFFFF),
+            const Color(0x33FFFFFF),
           ],
           stops: const [0.0, 0.55, 1.0],
         ).createShader(Offset.zero & size),
@@ -862,19 +885,11 @@ class StatBar extends StatelessWidget {
                       transform: Matrix4.skewX(-0.3),
                       child: Container(
                         width: w,
-                        height: 10,
+                        height: 6,
                         decoration: BoxDecoration(
                           color: (i + 0.5) / n <= v
-                              ? Color.lerp(color, Colors.white, i / n * 0.35)
-                              : const Color(0x22FFFFFF),
-                          boxShadow: (i + 0.5) / n <= v
-                              ? [
-                                  BoxShadow(
-                                    color: color.withValues(alpha: 0.5),
-                                    blurRadius: 6,
-                                  ),
-                                ]
-                              : null,
+                              ? Color.lerp(color, Colors.white, i / n * 0.25)
+                              : const Color(0x1AFFFFFF),
                         ),
                       ),
                     ),
@@ -1086,11 +1101,11 @@ class HSurface extends StatelessWidget {
         colors ??
         (dim
             ? const [Color(0xCC0A1626), Color(0xCC050C17)]
-            : const [Color(0xF0143352), Color(0xF00A1C31), Color(0xF5060F1C)]);
+            : const [Color(0xEE10243A), Color(0xF0091729), Color(0xF4060E1A)]);
     final body = CustomPaint(
       painter: _GlowPainter(
         shape,
-        accent.withValues(alpha: selected ? 0.55 : (dim ? 0.0 : 0.14)),
+        accent.withValues(alpha: selected ? 0.3 : 0.0),
       ),
       child: ClipPath(
         clipper: _PathClipper(shape),
@@ -1111,7 +1126,9 @@ class HSurface extends StatelessWidget {
                       center: const Alignment(-1, -1.2),
                       radius: 1.3,
                       colors: [
-                        accent.withValues(alpha: dim ? 0.04 : 0.16),
+                        accent.withValues(
+                          alpha: dim ? 0.02 : (selected ? 0.14 : 0.06),
+                        ),
                         accent.withValues(alpha: 0),
                       ],
                     ),
@@ -1123,7 +1140,7 @@ class HSurface extends StatelessWidget {
                   painter: _BladeEdge2(
                     shape,
                     accent.withValues(
-                      alpha: dim ? 0.3 : (selected ? 1.0 : 0.75),
+                      alpha: dim ? 0.22 : (selected ? 0.95 : 0.5),
                     ),
                   ),
                 ),
@@ -1138,6 +1155,7 @@ class HSurface extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () {
+        if (!TapGate.accept()) return;
         HapticFeedback.selectionClick();
         HUi.tap();
         onTap!();
@@ -1157,14 +1175,14 @@ class _BladeEdge2 extends CustomPainter {
       shape(size),
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.2
+        ..strokeWidth = 1.1
         ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
             c,
-            c.withValues(alpha: c.a * 0.12),
-            c.withValues(alpha: c.a * 0.6),
+            c.withValues(alpha: c.a * 0.22),
+            c.withValues(alpha: c.a * 0.45),
           ],
           stops: const [0.0, 0.6, 1.0],
         ).createShader(Offset.zero & size),
@@ -1206,6 +1224,7 @@ class _HIconButtonState extends State<HIconButton> {
       onTapCancel: () => setState(() => _down = false),
       onTapUp: (_) {
         setState(() => _down = false);
+        if (!TapGate.accept()) return;
         HapticFeedback.lightImpact();
         HUi.tap();
         widget.onTap();
@@ -1217,7 +1236,7 @@ class _HIconButtonState extends State<HIconButton> {
           width: widget.size * 1.2,
           height: widget.size,
           child: CustomPaint(
-            painter: _GlowPainter(shape, a.withValues(alpha: 0.3)),
+            painter: _GlowPainter(shape, const Color(0x00000000)),
             child: ClipPath(
               clipper: _PathClipper(shape),
               child: DecoratedBox(
@@ -1227,17 +1246,19 @@ class _HIconButtonState extends State<HIconButton> {
                     end: Alignment.bottomRight,
                     colors: widget.danger
                         ? const [Color(0xFFE0284E), Color(0xFF6A0A22)]
-                        : const [Color(0xFF1C4670), Color(0xFF0A1D33)],
+                        : const [Color(0xF0132A42), Color(0xF0081525)],
                   ),
                 ),
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    CustomPaint(painter: _EdgePainter(shape, a)),
+                    CustomPaint(
+                      painter: _EdgePainter(shape, a.withValues(alpha: 0.7)),
+                    ),
                     Icon(
                       widget.icon,
                       color: HUi.white,
-                      size: widget.size * 0.55,
+                      size: widget.size * 0.48,
                     ),
                   ],
                 ),
@@ -1269,7 +1290,7 @@ class HPill extends StatelessWidget {
     Path shape(Size s) => slantPath(s, cut: math.min(8.0, s.height * 0.3));
     return CustomPaint(
       painter: filled
-          ? _GlowPainter(shape, color.withValues(alpha: 0.35))
+          ? _GlowPainter(shape, color.withValues(alpha: 0.12))
           : null,
       child: ClipPath(
         clipper: _PathClipper(shape),
@@ -1286,7 +1307,9 @@ class HPill extends StatelessWidget {
             ),
           ),
           child: CustomPaint(
-            painter: filled ? null : _EdgePainter(shape, color),
+            painter: filled
+                ? null
+                : _EdgePainter(shape, color.withValues(alpha: 0.75)),
             child: Padding(padding: padding, child: child),
           ),
         ),

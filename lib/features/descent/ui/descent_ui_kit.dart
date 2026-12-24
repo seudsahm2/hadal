@@ -1,9 +1,10 @@
-import 'package:flutter/scheduler.dart' show Ticker;
+import 'package:hadal/core/ui/tap_gate.dart';
+
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hadal/features/descent/render/descent_palette.dart';
 import 'package:hadal/features/descent/render/powerup_fx.dart';
-import 'package:hadal/features/descent/render/ship_model.dart';
+import 'package:hadal/features/descent/render/combat_marks.dart';
 import 'package:hadal/features/descent/sim/race_entities.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -124,6 +125,7 @@ class _DescentButtonState extends State<DescentButton> {
         onTapUp: widget.enabled
             ? (_) {
                 setState(() => _down = false);
+                if (!TapGate.accept()) return;
                 HapticFeedback.selectionClick();
                 widget.onTap();
               }
@@ -200,131 +202,43 @@ class _DescentButtonState extends State<DescentButton> {
   }
 }
 
-/// Power-up icon: the power-up's own device model (the pod's contents),
-/// rendered live by the game's 3D renderer. The role glyph stands in until
-/// the model is loaded (first frame, or if the asset fails).
-class ItemIcon extends StatefulWidget {
-  const ItemIcon(this.item, {super.key, this.size = 40, this.spin = false});
+/// The same silhouette stays face-on on the course, in the slot and in the guide.
+class ItemIcon extends StatelessWidget {
+  const ItemIcon(this.item, {super.key, this.size = 40, this.animate = false});
   final PowerUp item;
   final double size;
+  final bool animate;
 
-  /// Slow turntable spin (HUD); static 3/4 view otherwise (menus, tests).
-  final bool spin;
-
-  /// The model's signature glow colour.
-  static Color colorOf(PowerUp p) => PowerUpFx.glow(p);
-
-  static IconData glyphOf(PowerUp p) => switch (p) {
-    PowerUp.apexTrident => Icons.navigation_rounded,
-    PowerUp.stingerSwarm => Icons.scatter_plot_rounded,
-    PowerUp.helixNova => Icons.flare_rounded,
-    PowerUp.forceAegis => Icons.shield_rounded,
-    PowerUp.anchorVortex => Icons.anchor_rounded,
-    PowerUp.slipwarpSurge => Icons.fast_forward_rounded,
-    PowerUp.sonarDisruptor => Icons.graphic_eq_rounded,
-    PowerUp.pulsenetHook => Icons.phishing_rounded,
+  static String actionLabel(PowerUp item) => switch (item) {
+    PowerUp.apexTrident || PowerUp.stingerSwarm => 'FIRE',
+    PowerUp.helixNova => 'BLAST',
+    PowerUp.forceAegis => 'GUARD',
+    PowerUp.anchorVortex => 'DROP',
+    PowerUp.slipwarpSurge => 'SURGE',
+    PowerUp.sonarDisruptor => 'JAM',
+    PowerUp.pulsenetHook => 'HOOK',
   };
 
-  @override
-  State<ItemIcon> createState() => _ItemIconState();
-}
-
-class _ItemIconState extends State<ItemIcon> with SingleTickerProviderStateMixin {
-  late final Ticker _ticker;
-  final ValueNotifier<double> _time = ValueNotifier(0);
-  ShipModel? _model;
-
-  String get _asset => PowerUpFx.asset(widget.item, PowerUpPart.core);
-
-  void _load() {
-    final asset = _asset;
-    _model = ShipModel.cached(asset);
-    if (_model != null) return;
-    ShipModel.loadAsset(asset).then((m) {
-      if (mounted && _asset == asset) setState(() => _model = m);
-    }, onError: (Object _) {});
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _ticker = createTicker((d) => _time.value = d.inMicroseconds / 1e6);
-    _load();
-    if (widget.spin) _ticker.start();
-  }
-
-  @override
-  void didUpdateWidget(ItemIcon old) {
-    super.didUpdateWidget(old);
-    if (old.item != widget.item) _load();
-    if (widget.spin && !_ticker.isActive) _ticker.start();
-    if (!widget.spin && _ticker.isActive) _ticker.stop();
-  }
-
-  @override
-  void dispose() {
-    _ticker.dispose();
-    _time.dispose();
-    super.dispose();
-  }
+  static Color colorOf(PowerUp p) => PowerUpFx.glow(p);
 
   @override
   Widget build(BuildContext context) {
-    final c = ItemIcon.colorOf(widget.item);
-    final m = _model;
-    if (m == null) {
-      return Icon(
-        ItemIcon.glyphOf(widget.item),
-        size: widget.size * 0.82,
-        color: c,
-        shadows: [Shadow(color: c.withValues(alpha: 0.7), blurRadius: widget.size * 0.25)],
-      );
-    }
-    return SizedBox.square(
-      dimension: widget.size,
-      child: RepaintBoundary(
-        child: CustomPaint(painter: _CapsulePainter(m, _time, c)),
-      ),
+    final icon = RawImage(
+      image: CombatMarks.image(item),
+      width: size,
+      height: size,
+      filterQuality: FilterQuality.medium,
+    );
+    if (!animate) return icon;
+    return TweenAnimationBuilder<double>(
+      key: ValueKey(item),
+      tween: Tween(begin: 0.68, end: 1.0),
+      curve: Curves.easeOutBack,
+      duration: const Duration(milliseconds: 320),
+      builder: (_, scale, child) => Transform.scale(scale: scale, child: child),
+      child: icon,
     );
   }
-}
-
-class _CapsulePainter extends CustomPainter {
-  _CapsulePainter(this.model, this.time, this.glow) : super(repaint: time);
-  final ShipModel model;
-  final ValueNotifier<double> time;
-  final Color glow;
-
-  static final ModelCam _cam = ModelCam();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
-    final s = size.shortestSide;
-    final t = time.value;
-    canvas.drawCircle(
-      size.center(Offset.zero),
-      s * 0.42,
-      Paint()
-        ..color = glow.withValues(alpha: 0.35)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, s * 0.16),
-    );
-    // The device's bounding sphere fills ~92 % of the box.
-    const dist = 130.0, camH = 22.0, radius = 40.0;
-    final focal = s * 0.46 * dist / radius;
-    _cam
-      ..x = 0
-      ..y = -dist
-      ..h = camH
-      ..focal = focal
-      ..cx = size.width / 2
-      ..horizon = size.height / 2 - camH * focal / dist
-      ..near = 1;
-    PowerUpFx.draw(canvas, _cam, model, x: 0, y: 0, h: 0, radius: radius, yaw: 2.5 + t * 0.9, pitch: 0.25, glowAlpha: 1.2, flash: 0.1);
-  }
-
-  @override
-  bool shouldRepaint(_CapsulePainter old) => old.model != model || old.glow != glow;
 }
 
 class LumenChip extends StatelessWidget {

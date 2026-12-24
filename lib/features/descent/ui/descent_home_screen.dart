@@ -1,3 +1,7 @@
+import '../render/frame_policy.dart';
+import '../render/graphics_settings.dart';
+import 'package:hadal/core/ui/tap_gate.dart';
+import 'package:hadal/features/multiplayer/presentation/shelf_battle_screen.dart';
 import 'dart:math' as math;
 
 import 'package:flame/game.dart';
@@ -88,8 +92,8 @@ class _DescentHomeScreenState extends ConsumerState<DescentHomeScreen>
   Future<void> _push(Widget screen) async {
     _attract.pauseEngine();
     _bob.stop();
-    await Navigator.of(context).push(
-      PageRouteBuilder<void>(
+    final result = await Navigator.of(context).push<Object?>(
+      PageRouteBuilder<Object?>(
         pageBuilder: (_, _, _) => screen,
         transitionDuration: const Duration(milliseconds: 380),
         transitionsBuilder: (_, a, _, child) =>
@@ -97,10 +101,45 @@ class _DescentHomeScreenState extends ConsumerState<DescentHomeScreen>
       ),
     );
     if (mounted) {
+      if (screen is ShelfBattleScreen && result == true) {
+        _descend();
+        return;
+      }
       _attract.resumeEngine();
       _bob.repeat();
       HadalAudioEngine.instance.playMusic(HadalMusic.menu);
     }
+  }
+
+  Future<void> _graphics() async {
+    final current=GraphicsSettings.mode;
+    final reports=GraphicsSettings.reports;
+    _attract.pauseEngine();
+    final choice=await showDialog<GraphicsPreference>(
+      context:context,builder:(ctx)=>AlertDialog(
+        backgroundColor:const Color(0xff062233),scrollable:true,
+        title:const Text('Sunlit Shelf graphics',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w800)),
+        content:SizedBox(width:400,child:Column(mainAxisSize:MainAxisSize.min,children:[
+          for(final mode in GraphicsPreference.values)
+            ListTile(
+              dense:true, visualDensity:VisualDensity.compact, contentPadding:EdgeInsets.zero,
+              leading:Icon(current==mode?Icons.radio_button_checked:Icons.radio_button_unchecked,color:const Color(0xff94f5e5)),
+              title:Text(['Auto','Battery Saver','Quality'][mode.index],style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w700)),
+              subtitle:Text(['Balance detail and frame rate as you race.','Aim for 30 world frames per second.','Start with more detail and adapt under load.'][mode.index],style:const TextStyle(color:Colors.white70)),
+              onTap:()=>Navigator.pop(ctx,mode)),
+        ])),
+        actions:[
+          if(reports.isNotEmpty)TextButton(onPressed:()=>showDialog<void>(context:ctx,builder:(dialog)=>AlertDialog(
+            scrollable:true,title:const Text('Recent Shelf races'),
+            content:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              for(final entry in reports)Padding(padding:const EdgeInsets.symmetric(vertical:10),child:Text(entry,style:const TextStyle(fontSize:13))),
+            ]),
+            actions:[TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('CLOSE'))],
+          )),child:const Text('RACE STATS')),
+          TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('CLOSE'))],
+      ));
+    if(mounted)_attract.resumeEngine();
+    if(choice!=null)await GraphicsSettings.select(choice);
   }
 
   Future<void> _panel(Widget panel) async {
@@ -193,51 +232,121 @@ class _DescentHomeScreenState extends ConsumerState<DescentHomeScreen>
     final pilotColor = Color(pilot.colorArgb);
     final giftReady = p.giftAvailable(todayKey());
 
-    Widget topIcon({
-      required Widget child,
-      required String label,
-      VoidCallback? onTap,
+    Widget iconBtn(
+      IconData icon, {
+      required VoidCallback onTap,
       bool alert = false,
-    }) => GestureDetector(
-      onTap: () {
-        HUi.tap();
-        onTap?.call();
-      },
+      Color color = HUi.white,
+    }) => Padding(
+      padding: const EdgeInsets.only(left: 8),
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          SizedBox(
-            height: 38,
-            child: HPill(
-              padding: const EdgeInsets.fromLTRB(10, 3, 14, 3),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(width: 26, height: 26, child: child),
-                  const SizedBox(width: 6),
-                  Text(label, style: HUi.display(15)),
-                ],
-              ),
-            ),
-          ),
+          HIconButton(icon: icon, size: 34, accent: HUi.rim, onTap: onTap),
           if (alert)
             Positioned(
-              right: -4,
-              top: -6,
+              right: 2,
+              top: -2,
               child: Container(
-                width: 20,
-                height: 20,
+                width: 9,
+                height: 9,
                 decoration: BoxDecoration(
-                  color: HUi.coralDeep,
+                  color: HUi.coral,
                   shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 2),
-                ),
-                child: const Center(
-                  child: HText('!', size: 12, strokeWidth: 2),
+                  border: Border.all(color: HUi.night, width: 1.5),
                 ),
               ),
             ),
         ],
+      ),
+    );
+
+    Widget currency(Widget icon, String v, VoidCallback onTap) => Padding(
+      padding: const EdgeInsets.only(left: 8),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          if (!TapGate.accept()) return;
+          HUi.tap();
+          onTap();
+        },
+        child: Container(
+          height: 34,
+          padding: const EdgeInsets.fromLTRB(10, 0, 6, 0),
+          decoration: BoxDecoration(
+            color: const Color(0xB3061220),
+            borderRadius: BorderRadius.circular(3),
+            border: Border.all(color: const Color(0x26FFFFFF)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(width: 18, height: 18, child: Center(child: icon)),
+              const SizedBox(width: 8),
+              Text(v, style: HUi.display(14)),
+              const SizedBox(width: 8),
+              Container(
+                width: 20,
+                height: 20,
+                decoration: BoxDecoration(
+                  color: HUi.gold.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+                child: const Icon(Icons.add_rounded, size: 15, color: HUi.gold),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    Widget navTile(
+      String label,
+      IconData icon,
+      VoidCallback onTap, {
+      bool badge = false,
+    }) => Expanded(
+      child: HSurface(
+        cut: 10,
+        accent: HUi.rim,
+        dim: true,
+        onTap: onTap,
+        child: Stack(
+          children: [
+            Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, color: HUi.white.withValues(alpha: 0.9), size: 20),
+                  const SizedBox(height: 5),
+                  Text(
+                    label,
+                    style: HUi.body(
+                      9.5,
+                      color: HUi.mist,
+                    ).copyWith(letterSpacing: 1.6),
+                  ),
+                ],
+              ),
+            ),
+            if (badge)
+              Positioned(
+                right: 8,
+                top: 7,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: HUi.coral,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                  child: Text('NEW', style: HUi.body(8, color: HUi.white)),
+                ),
+              ),
+          ],
+        ),
       ),
     );
 
@@ -254,12 +363,31 @@ class _DescentHomeScreenState extends ConsumerState<DescentHomeScreen>
                     begin: Alignment.centerLeft,
                     end: Alignment.centerRight,
                     colors: [
-                      Color(0x8803121F),
-                      Color(0x6603121F),
-                      Color(0xCC03121F),
-                      Color(0xE603121F),
+                      Color(0x9903121F),
+                      Color(0x5503121F),
+                      Color(0xB303121F),
+                      Color(0xEB020A14),
                     ],
-                    stops: [0.0, 0.4, 0.62, 1.0],
+                    stops: [0.0, 0.38, 0.6, 1.0],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Color(0xA6020A14),
+                      Color(0x00020A14),
+                      Color(0x00020A14),
+                      Color(0xB3020A14),
+                    ],
+                    stops: [0.0, 0.22, 0.75, 1.0],
                   ),
                 ),
               ),
@@ -267,296 +395,310 @@ class _DescentHomeScreenState extends ConsumerState<DescentHomeScreen>
           ),
           SafeArea(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
+              padding: const EdgeInsets.fromLTRB(18, 10, 18, 14),
               child: Column(
                 children: [
-                  // Top bar: achievements · completion · gift | currencies · shop.
+                  // ------------------------------------------------ top bar
                   Row(
                     children: [
-                      topIcon(
-                        child: const Icon(
-                          Icons.emoji_events_rounded,
-                          color: HUi.gold,
-                          size: 28,
+                      Expanded(child:FittedBox(alignment:Alignment.centerLeft,fit:BoxFit.scaleDown,child:
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _titleTapped,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            const HText(
+                              'HADAL',
+                              size: 26,
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Color(0xFFFFF4D6),
+                                  HUi.gold,
+                                  HUi.goldDeep,
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 3),
+                              child: HLabel(
+                                'THE LANTERN',
+                                size: 9.5,
+                                color: HUi.teal.withValues(alpha: 0.85),
+                              ),
+                            ),
+                          ],
                         ),
-                        label:
-                            '${p.achievementsDone}/${Achievement.all.length}',
-                        alert: p.hasUnclaimed,
-                        onTap: () => _panel(const AchievementsPanel()),
+                      ))),
+
+                      currency(
+                        Image.asset(
+                          'assets/images/lumen_crystal.png',
+                          cacheHeight: 60,
+                        ),
+                        '${p.lumen}',
+                        () => _panel(const StorePanel(initialTab: 2)),
                       ),
-                      const SizedBox(width: 8),
-                      topIcon(
-                        child: const Icon(
-                          Icons.bar_chart_rounded,
-                          color: HUi.lumen,
-                          size: 28,
-                        ),
-                        label: '${p.completion.toStringAsFixed(0)}%',
-                        onTap: () => _panel(const StatsPanel()),
+                      currency(
+                        const PearlIcon(size: 15),
+                        '${p.pearls}',
+                        () => _panel(const StorePanel(initialTab: 1)),
                       ),
-                      const SizedBox(width: 8),
-                      topIcon(
-                        child: const Icon(
-                          Icons.card_giftcard_rounded,
-                          color: HUi.coral,
-                          size: 26,
-                        ),
-                        label: giftReady ? 'GIFT' : 'DAY ${p.giftStreak}',
+                      const SizedBox(width: 6),
+                      iconBtn(
+                        Icons.card_giftcard_rounded,
                         alert: giftReady,
                         onTap: () => _panel(const GiftPanel()),
                       ),
-                      const Spacer(),
-                      topIcon(
-                        child: Image.asset(
-                          'assets/images/lumen_crystal.png',
-                          cacheHeight: 96,
-                        ),
-                        label: '${p.lumen}  +',
-                        onTap: () => _panel(const StorePanel(initialTab: 2)),
+                      iconBtn(
+                        Icons.emoji_events_outlined,
+                        alert: p.hasUnclaimed,
+                        onTap: () => _panel(const AchievementsPanel()),
                       ),
-                      const SizedBox(width: 8),
-                      topIcon(
-                        child: const Center(child: PearlIcon(size: 24)),
-                        label: '${p.pearls}  +',
-                        onTap: () => _panel(const StorePanel(initialTab: 1)),
+                      iconBtn(
+                        Icons.insights_rounded,
+                        onTap: () => _panel(const StatsPanel()),
                       ),
-                      const SizedBox(width: 8),
-                      topIcon(
-                        child: const Icon(
-                          Icons.workspace_premium_rounded,
-                          color: HUi.gold,
-                          size: 26,
-                        ),
-                        label: 'SHOP',
+                      iconBtn(
+                        Icons.storefront_rounded,
                         onTap: () => _panel(const StorePanel()),
                       ),
-                      if (DevMode.instance.enabled) ...[
-                        const SizedBox(width: 8),
-                        topIcon(
-                          child: const Icon(
-                            Icons.developer_mode_rounded,
-                            color: HUi.coral,
-                            size: 26,
-                          ),
-                          label: 'DEV',
+                      Tooltip(message:'Graphics', child:iconBtn(Icons.display_settings_rounded,onTap: _graphics)),
+                      if (DevMode.instance.enabled)
+                        iconBtn(
+                          Icons.developer_mode_rounded,
                           onTap: () async {
                             await _panel(const DevPanel());
                             if (mounted) setState(() {});
                           },
                         ),
-                      ],
                     ],
                   ),
                   Expanded(
                     child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // Left: title + ship showcase.
+                        // -------------------------------------- hero ship
                         Expanded(
-                          flex: 5,
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
+                          flex: 11,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () {
+                              if (TapGate.accept()) _push(const GarageScreen());
+                            },
                             child: Column(
-                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const SizedBox(height: 8),
-                                GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap: _titleTapped,
-                                  child: const HText(
-                                    'HADAL',
-                                    size: 64,
-                                    stroke: Color(0xFF3B1F00),
-                                    gradient: LinearGradient(
-                                      begin: Alignment.topCenter,
-                                      end: Alignment.bottomCenter,
-                                      colors: [
-                                        Color(0xFFFFF3C4),
-                                        HUi.gold,
-                                        HUi.goldDeep,
+                                Expanded(
+                                  child: AnimatedBuilder(
+                                    animation: _bob,
+                                    builder: (_, child) => Transform.translate(
+                                      offset: Offset(
+                                        0,
+                                        math.sin(_bob.value * math.pi * 2) * 5,
+                                      ),
+                                      child: child,
+                                    ),
+                                    child: Stack(
+                                      alignment: Alignment.center,
+                                      children: [
+                                        Positioned(
+                                          bottom: 6,
+                                          child: Container(
+                                            width: 240,
+                                            height: 40,
+                                            decoration: BoxDecoration(
+                                              borderRadius:
+                                                  BorderRadius.circular(200),
+                                              gradient: RadialGradient(
+                                                colors: [
+                                                  pilotColor.withValues(
+                                                    alpha: 0.28,
+                                                  ),
+                                                  pilotColor.withValues(
+                                                    alpha: 0,
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        FittedBox(
+                                          child: SizedBox(
+                                            width: 330,
+                                            height: 200,
+                                            child: ShipModelView(
+                                              ship: ship,
+                                              accent: pilotColor,
+                                            ),
+                                          ),
+                                        ),
                                       ],
                                     ),
                                   ),
                                 ),
-                                const HText(
-                                  'THE LANTERN',
-                                  size: 18,
-                                  color: HUi.teal,
+                                HLabel(
+                                  'PILOT  ·  ${pilot.name.toUpperCase()}',
+                                  size: 9.5,
+                                  color: pilotColor.withValues(alpha: 0.95),
                                 ),
-                                const SizedBox(height: 6),
-                                GestureDetector(
-                                  onTap: () => _push(const GarageScreen()),
-                                  child: Column(
-                                    children: [
-                                      AnimatedBuilder(
-                                        animation: _bob,
-                                        builder: (_, child) =>
-                                            Transform.translate(
-                                              offset: Offset(
-                                                0,
-                                                math.sin(
-                                                      _bob.value * math.pi * 2,
-                                                    ) *
-                                                    6,
-                                              ),
-                                              child: Transform.rotate(
-                                                angle:
-                                                    math.sin(
-                                                      _bob.value * math.pi * 2,
-                                                    ) *
-                                                    0.04,
-                                                child: child,
-                                              ),
-                                            ),
-                                        child: Stack(
-                                          alignment: Alignment.center,
-                                          children: [
-                                            Container(
-                                              width: 150,
-                                              height: 150,
-                                              decoration: BoxDecoration(
-                                                shape: BoxShape.circle,
-                                                gradient: RadialGradient(
-                                                  colors: [
-                                                    pilotColor.withValues(
-                                                      alpha: 0.5,
-                                                    ),
-                                                    pilotColor.withValues(
-                                                      alpha: 0,
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
-                                            SizedBox(
-                                              width: 260,
-                                              height: 160,
-                                              child: ShipModelView(
-                                                ship: ship,
-                                                accent: pilotColor,
-                                              ),
-                                            ),
-                                          ],
+                                const SizedBox(height: 5),
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: HText(
+                                          ship.name,
+                                          size: 28,
+                                          align: TextAlign.left,
                                         ),
                                       ),
-                                      HText(
-                                        '${pilot.name.split(' ').first} · ${ship.name}',
-                                        size: 20,
-                                        color: pilotColor,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    HPill(
+                                      color: HUi.gold,
+                                      padding: const EdgeInsets.fromLTRB(
+                                        8,
+                                        3,
+                                        10,
+                                        3,
                                       ),
-                                      Text(
-                                        '${ShipClass.names[cls]} CLASS  ·  ${ship.special.name}  ·  ${pilot.perk.name}',
+                                      child: Text(
+                                        '${ShipClass.names[cls]} CLASS',
                                         style: HUi.body(
-                                          12,
-                                          color: HUi.mist,
-                                          weight: FontWeight.w900,
-                                        ),
+                                          10,
+                                          color: HUi.gold,
+                                        ).copyWith(letterSpacing: 1.4),
                                       ),
-                                    ],
-                                  ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 5),
+                                Row(
+                                  children: [
+                                    Text(
+                                      '${ship.special.name}  ·  ${pilot.perk.name}',
+                                      style: HUi.body(
+                                        11.5,
+                                        color: HUi.mist,
+                                        weight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Text(
+                                      'GARAGE  ›',
+                                      style: HUi.body(
+                                        10,
+                                        color: HUi.teal,
+                                      ).copyWith(letterSpacing: 1.6),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        // Right: actions.
+                        const SizedBox(width: 20),
+                        // -------------------------------------- menu
                         Expanded(
-                          flex: 4,
+                          flex: 8,
                           child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              ChunkyButton(
-                                label: 'CAREER',
-                                sublabel:
-                                    '★ ${p.totalStars} / ${Career.maxStars}  ·  bosses · new ships',
-                                icon: Icons.flag_rounded,
-                                height: 70,
-                                fontSize: 32,
-                                onTap: () => _push(const CareerScreen()),
-                              ),
-                              const SizedBox(height: 8),
                               Row(
                                 children: [
                                   Expanded(
                                     child: ChunkyButton(
-                                      label: 'QUICK RACE',
-                                      tone: ChunkyTone.teal,
-                                      icon: Icons.bolt_rounded,
-                                      height: 54,
-                                      fontSize: 18,
-                                      onTap: _descend,
+                                      label: 'CAREER',
+                                      sublabel:
+                                          '${p.totalStars} / ${Career.maxStars} stars',
+                                      icon: Icons.flag_rounded,
+                                      height: 64,
+                                      fontSize: 15,
+                                      onTap: () => _push(const CareerScreen()),
                                     ),
                                   ),
-                                  const SizedBox(width: 8),
+                                  const SizedBox(width: 10),
                                   Expanded(
                                     child: ChunkyButton(
-                                      label: 'DAILY',
-                                      sublabel: dailyLeft > 0
-                                          ? '$dailyLeft dives left'
-                                          : 'Watch for +1',
+                                      label: 'MULTIPLAYER',
+                                      sublabel: '2–6 pilots',
+                                      icon: Icons.groups_rounded,
                                       tone: ChunkyTone.teal,
-                                      icon: Icons.today_rounded,
-                                      height: 54,
-                                      fontSize: 18,
-                                      onTap: _daily,
+                                      height: 64,
+                                      fontSize: 13,
+                                      onTap: () =>
+                                          _push(const ShelfBattleScreen()),
                                     ),
                                   ),
                                 ],
                               ),
                               const SizedBox(height: 10),
                               Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceEvenly,
                                 children: [
-                                  RoundModeButton(
-                                    label: 'GARAGE',
-                                    size: 58,
-                                    onTap: () => _push(const GarageScreen()),
-                                    child: const FittedBox(
-                                      child: Icon(
-                                        Icons.build_rounded,
-                                        color: HUi.gold,
-                                        shadows: [
-                                          Shadow(color: HUi.ink, blurRadius: 4),
-                                        ],
-                                      ),
+                                  Expanded(
+                                    child: ChunkyButton(
+                                      label: 'QUICK RACE',
+                                      tone: ChunkyTone.steel,
+                                      icon: Icons.bolt_rounded,
+                                      height: 48,
+                                      fontSize: 13,
+                                      onTap: _descend,
                                     ),
                                   ),
-                                  RoundModeButton(
-                                    label: 'PILOTS',
-                                    size: 58,
-                                    onTap: _pilots,
-                                    child: Image.asset(
-                                      'assets/images/${pilot.sprite}',
-                                      cacheHeight: 200,
-                                    ),
-                                  ),
-                                  RoundModeButton(
-                                    label: 'ARSENAL',
-                                    size: 58,
-                                    onTap: () =>
-                                        _push(const PowerUpGuideScreen()),
-                                    child: Image.asset(
-                                      'assets/images/proj_hydro_shock_nova.png',
-                                      cacheWidth: 200,
-                                    ),
-                                  ),
-                                  RoundModeButton(
-                                    label: 'STORY',
-                                    size: 58,
-                                    badge: newChapter ? 'NEW' : null,
-                                    onTap: () => _push(const StoryScreen()),
-                                    child: const FittedBox(
-                                      child: Icon(
-                                        Icons.auto_stories_rounded,
-                                        color: HUi.gold,
-                                        shadows: [
-                                          Shadow(color: HUi.ink, blurRadius: 4),
-                                        ],
-                                      ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: ChunkyButton(
+                                      label: 'DAILY',
+                                      sublabel: dailyLeft > 0
+                                          ? '$dailyLeft dives left'
+                                          : 'watch for +1',
+                                      tone: ChunkyTone.steel,
+                                      icon: Icons.today_rounded,
+                                      height: 48,
+                                      fontSize: 13,
+                                      onTap: _daily,
                                     ),
                                   ),
                                 ],
+                              ),
+                              const SizedBox(height: 10),
+                              SizedBox(
+                                height: 62,
+                                child: Row(
+                                  children: [
+                                    navTile(
+                                      'GARAGE',
+                                      Icons.tune_rounded,
+                                      () => _push(const GarageScreen()),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    navTile(
+                                      'PILOTS',
+                                      Icons.person_outline_rounded,
+                                      _pilots,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    navTile(
+                                      'POWER-UPS',
+                                      Icons.auto_awesome_outlined,
+                                      () => _push(const PowerUpGuideScreen()),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    navTile(
+                                      'STORY',
+                                      Icons.menu_book_outlined,
+                                      () => _push(const StoryScreen()),
+                                      badge: newChapter,
+                                    ),
+                                  ],
+                                ),
                               ),
                             ],
                           ),
