@@ -124,11 +124,12 @@ abstract final class RaceFactory {
         final boss = RacerSetup(
           pilot: PilotSpec.all[(e.series + 1) % PilotSpec.all.length],
           callsign: e.bossName ?? 'BOSS',
-          botTier: 3,
+          // Bosses grow with the career. The first two are beatable early.
+          botTier: e.series <= 2 ? 2 : 3,
           loadout: ShipLoadout.of(
             ShipSpec.of(e.bossShip ?? ShipId.mako),
             classIndex: e.classIndex,
-            levels: const [5, 5, 5, 5],
+            levels: List.filled(4, (e.series + 2).clamp(2, 5)),
           ),
         );
         setups = [me, boss];
