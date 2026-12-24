@@ -838,6 +838,8 @@ class BattleLaunch extends StatelessWidget {
         ? 'Waiting for the other pilots'
         : connected
         ? 'Preparing the course'
+        : session.waking
+        ? 'Starting the race server. This can take a minute'
         : 'Checking your name and reserving a seat';
     return Material(
       color: const Color(0xff02121e),

@@ -342,3 +342,15 @@ Trip p95 was 1929 ms for the scripted guest on the PC and 1693 ms for the A56. T
 The client now tries a failed connection three times with fresh tickets. Answers from the host are not retried. Three new tests, the room tests and the loopback suite passed. This fix is in source after build 18. `dart compile exe --target-os linux` produced an 8.5 MB host. It has not been run or deployed.
 
 Next run the host in a European data centre and repeat the same A56 race. That needs an account, a cost decision and a private place for the host key.
+
+## December 24 | P04.6 a race host for a data centre
+
+Local work only, nothing deployed. The host can now run in a container (`Dockerfile`, `server/cloud/main.dart`). It reads its settings from the environment, listens on the platform's `PORT` and prints race timing. It holds no private key, because the platform's own HTTPS address replaces the shared tunnel. The PC and ngrok path is unchanged.
+
+The client asks `/health` for an answer before it takes a seat, so a sleeping host has time to start, and the connecting screen says so after 4 s. Eight connection and room tests passed. The Linux build ran in WSL and answered 200 to health and 403 without the access code. The Docker image itself has not been built here.
+
+Simulation, encoding and compression for a full race cost 2.0% of one PC core with two pilots and 2.7% with six, 39 MB peak. Traffic is 8 to 16 KB/s per pilot. Sockets are not included.
+
+The planned platform is AletCloud in Addis Ababa, free app plan, 0.25 CPU and 256 MB. Its docs say apps do not sleep. WebSocket support is not documented. The PC connects to its website in 33 ms, against 109 ms to Frankfurt. Pushes to the `race-host` branch are releases, because the platform rebuilds on every push and that ends live races.
+
+Next create the app, run two scripted guests through it, then build 19 for the A56.

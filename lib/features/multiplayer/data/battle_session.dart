@@ -45,6 +45,8 @@ class BattleSession {
     }
   }
 
+  /// True while a sleeping race host is starting.
+  bool waking = false;
   static Duration joinRetryDelay = const Duration(milliseconds: 600);
   final int port;
   final BattleTransport _transport;
@@ -193,6 +195,18 @@ class BattleSession {
 
   Future<void> join(String token) async {
     if (_disposed || stage != BattleStage.connecting || _socket != null) return;
+    final slow = Timer(const Duration(seconds: 4), () {
+      if (_disposed) return;
+      waking = true;
+      changed?.call();
+    });
+    await _transport.wake();
+    slow.cancel();
+    if (_disposed || stage != BattleStage.connecting) return;
+    if (waking) {
+      waking = false;
+      changed?.call();
+    }
     // Mobile links often drop one handshake. Try again with a fresh ticket
     // before telling the pilot that the host is unavailable.
     final clock = Stopwatch()..start();

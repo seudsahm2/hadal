@@ -14,6 +14,26 @@ class BattleTransport {
   static const modulus = String.fromEnvironment('SHELF_MODULUS');
   static const internet = host != '';
 
+  /// A free cloud host sleeps when idle and needs about a minute to start.
+  /// The first request wakes it, so wait for an answer before taking a seat.
+  Future<void> wake() async {
+    if (!internet) return;
+    final http = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    try {
+      final request = await http.getUrl(
+        Uri(scheme: 'https', host: host, path: '/health'),
+      );
+      final response = await request.close().timeout(
+        const Duration(seconds: 90),
+      );
+      await response.drain<void>().timeout(const Duration(seconds: 5));
+    } catch (_) {
+      // Joining reports the failure if the host is really unavailable.
+    } finally {
+      http.close(force: true);
+    }
+  }
+
   Future<String> ticket(
     String session, {
     String version = build,
@@ -28,7 +48,9 @@ class BattleTransport {
           : await http.post('127.0.0.1', port, '/ticket');
       if (internet) {
         request.headers.set('x-shelf-preview', access);
-        session = sealSession(session, modulus);
+        // Only a shared tunnel needs the extra envelope. A host with its own
+        // HTTPS address receives the session directly.
+        if (modulus.isNotEmpty) session = sealSession(session, modulus);
       }
       request.followRedirects = false;
       request.headers.set('x-hadal-build', version);

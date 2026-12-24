@@ -1,0 +1,6 @@
+# Only the race host goes into the image.
+*
+!server
+!lib/features/descent/sim
+!lib/features/multiplayer/data/race_timing.dart
+!lib/features/multiplayer/domain/pilot_name.dart

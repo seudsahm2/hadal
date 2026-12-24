@@ -7,7 +7,9 @@ import 'package:hadal/features/multiplayer/data/battle_transport.dart';
 class _Flaky extends BattleTransport {
   _Flaky(this.error) : super(1);
   final Object error;
-  int tickets = 0;
+  int tickets = 0, wakes = 0;
+  @override
+  Future<void> wake() async => wakes++;
   @override
   Future<String> ticket(
     String session, {
@@ -29,6 +31,7 @@ void main() {
     final link = _Flaky(const SocketException('lost'));
     final s = BattleSession(transport: link);
     await s.join('x');
+    expect(link.wakes, 1);
     expect(link.tickets, 3);
     expect(s.stage, BattleStage.failed);
     expect(s.error, contains('unavailable'));
@@ -52,6 +55,6 @@ void main() {
     final joining = s.join('x');
     s.dispose();
     await joining;
-    expect(link.tickets, 1);
+    expect(link.tickets, 0);
   });
 }

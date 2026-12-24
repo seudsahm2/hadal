@@ -1,0 +1,41 @@
+import 'dart:io';
+
+import '../local_battle.dart';
+import '../seat_tickets.dart';
+
+/// Private preview on a container platform that terminates HTTPS itself.
+/// Every setting comes from the environment. There is no private key here.
+Future<void> main() async {
+  String need(String key) {
+    final value = Platform.environment[key] ?? '';
+    if (value.isEmpty) throw StateError('Missing $key');
+    return value;
+  }
+
+  final access = need('SHELF_ACCESS');
+  if (access.length < 32) throw StateError('SHELF_ACCESS is too short');
+  final project = ProjectAuth(
+    Uri.parse(need('SUPABASE_URL')),
+    need('SUPABASE_ANON_KEY'),
+  );
+  final clock = Stopwatch()..start();
+  final attempts = <int>[];
+  Future<String?> reserve(String token, String name) async {
+    final now = clock.elapsedMilliseconds;
+    attempts.removeWhere((t) => now - t > 60000);
+    if (attempts.length >= 40) return null;
+    attempts.add(now);
+    return project.reserve(token, name);
+  }
+
+  final host = LocalRaceHost.authenticated(
+    SeatTickets(project.verify, reserve: reserve),
+    access: access,
+  )..timingTrace = stdout.writeln;
+  await host.start(
+    port: int.parse(Platform.environment['PORT'] ?? '10000'),
+    address: InternetAddress.anyIPv4,
+  );
+  host.stopOnSignal();
+  stdout.writeln('HADAL race host ready');
+}

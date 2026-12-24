@@ -84,9 +84,16 @@ class LocalRaceHost {
   bool _stopping = false;
   Timer? _timer;
   int get port => _server!.port;
-  Future<void> start({int port = 0, bool manual = false}) async {
+  Future<void> start({
+    int port = 0,
+    bool manual = false,
+    InternetAddress? address,
+  }) async {
     if (_stopping || _server != null) throw StateError('Use a fresh host');
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
+    final server = await HttpServer.bind(
+      address ?? InternetAddress.loopbackIPv4,
+      port,
+    );
     if (_stopping) {
       await server.close(force: true);
       return;
@@ -136,6 +143,10 @@ class LocalRaceHost {
 
   Future<void> _accept(HttpRequest req) async {
     if (_stopping) return _reply(req, 503);
+    // Wakes a sleeping cloud host and answers its health check.
+    if (req.uri.path == '/health' && req.method != 'POST') {
+      return _reply(req, 200);
+    }
     if (previewAccess.isNotEmpty &&
         (req.headers.value('x-shelf-preview') != previewAccess ||
             req.headers.value('x-forwarded-proto') != 'https' ||
