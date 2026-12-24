@@ -1,0 +1,199 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hadal/features/descent/sim/race_sim.dart';
+import 'package:hadal/features/multiplayer/data/battle_session.dart';
+import 'package:hadal/features/multiplayer/data/battle_transport.dart';
+
+import '../../server/local_battle.dart';
+import '../../server/seat_tickets.dart';
+
+Future<void> until(bool Function() done, [String what = '']) async {
+  final time = Stopwatch()..start();
+  while (!done()) {
+    if (time.elapsed.inSeconds > 12) fail('Timed out: $what');
+    await Future<void>.delayed(const Duration(milliseconds: 4));
+  }
+}
+
+/// A real connection to the host on this computer that can break in the ways
+/// a phone's connection does.
+class Line extends BattleTransport {
+  Line(super.port);
+
+  /// No network at all.
+  bool down = false;
+
+  /// The next attempts reach the host, but the answer never gets back.
+  int lostReplies = 0;
+  int attempts = 0;
+  final keys = <String>{};
+  WebSocket? socket;
+
+  /// The network is gone. The host hears of it at once, unless [silent].
+  Future<void> drop() async {
+    down = true;
+    await socket!.close(WebSocketStatus.goingAway);
+  }
+
+  @override
+  Future<WebSocket> open(String ticket) async =>
+      socket = await super.open(ticket);
+
+  @override
+  Future<WebSocket> resume(String key) async {
+    attempts++;
+    keys.add(key);
+    if (down) throw const SocketException('no network');
+    final next = await super.resume(key);
+    if (lostReplies > 0) {
+      lostReplies--;
+      return Completer<WebSocket>().future;
+    }
+    return socket = next;
+  }
+}
+
+/// One phone: its connection, its session and its own copy of the race.
+class Phone {
+  Phone(int port, this.pilot) : line = Line(port) {
+    session = BattleSession(transport: line);
+  }
+  final String pilot;
+  final Line line;
+  late BattleSession session;
+  RaceSim? sim;
+  final events = <String>[];
+
+  /// How often the phone was asked to play sounds and effects.
+  int effects = 0;
+
+  Future<void> join() => session.join(pilot);
+
+  /// Android closed the app, which cannot say anything any more. The pilot
+  /// opens it again.
+  Future<void> killed() async {
+    final old = session..setActivity(focused: false, hidden: true);
+    addTearDown(old.dispose);
+    await line.drop();
+    session = BattleSession(transport: line..down = false);
+    sim = null;
+  }
+
+  void load() {
+    sim = RaceSim(
+      seed: session.seed,
+      setups: session.roster,
+      authoritative: true,
+      fairCombat: session.fairCombat,
+      viewerSeat: session.seat,
+      laps: 1,
+    );
+    session.loaded();
+  }
+
+  void paint([double seconds = .05]) {
+    final world = sim;
+    if (world == null) return;
+    session.advance(seconds, world, () {
+      effects++;
+      for (var i = 0; i < world.events.count; i++) {
+        final e = world.events[i];
+        events.add('${world.ticks}:${e.type.name}:${e.racer}');
+      }
+    });
+  }
+}
+
+/// A real host with real connections on this computer, and a clock that the
+/// test moves.
+class Trial {
+  Trial._(this.host);
+  final LocalRaceHost host;
+  final phones = <Phone>[];
+  final log = <String>[];
+
+  static Future<Trial> open(int size, {int? course}) async {
+    HttpOverrides.global = null;
+    final host = LocalRaceHost.authenticated(
+      SeatTickets((id) async => id),
+      course: course,
+    );
+    final trial = Trial._(host);
+    host.recoveryTrace = trial.log.add;
+    await host.start(manual: true);
+    addTearDown(() async {
+      for (final p in trial.phones) {
+        p.session.dispose();
+      }
+      await host.stop();
+    });
+    for (var i = 0; i < size; i++) {
+      trial.phones.add(Phone(host.port, 'pilot-$i'));
+    }
+    await Future.wait([for (final p in trial.phones) p.join()]);
+    await until(
+      () => trial.phones.every((p) => p.session.count == size),
+      'everyone in the queue',
+    );
+    // Long enough for a quick race with two pilots to start.
+    trial.steps(1501);
+    await until(
+      () => trial.phones.every((p) => p.session.stage == BattleStage.loading),
+      'race assignment',
+    );
+    return trial;
+  }
+
+  /// A race that already runs.
+  static Future<Trial> race(int size, {int? course}) async {
+    final trial = await open(size, course: course);
+    for (final p in trial.phones) {
+      p.load();
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    await trial.play(30);
+    return trial;
+  }
+
+  void steps(int count) {
+    for (var i = 0; i < count; i++) {
+      host.step();
+    }
+  }
+
+  /// Moves the race on while every phone paints and reads its connection.
+  Future<void> play(int ticks) async {
+    for (var i = 0; i < ticks; i += 6) {
+      steps(6);
+      await Future<void>.delayed(const Duration(milliseconds: 2));
+      for (final p in phones) {
+        p.session.steer = p.session.seat.isEven ? .2 : -.2;
+        if (i % 120 == 0) p.session.taps = 15;
+        p.paint();
+      }
+      // A phone may not fall behind only because the clock runs fast here.
+      await until(
+        () => phones.every((p) {
+          if (p.session.stage != BattleStage.racing) return true;
+          // The race clock here is many times faster than the phone's, so
+          // a short silence must not cost the whole fifteen seconds.
+          if (p.session.reconnecting) return p.line.down;
+          p.paint();
+          return p.session.pendingPackets < 12;
+        }),
+        'phones keep up',
+      );
+    }
+  }
+
+  Future<void> finish() async {
+    for (var i = 0; i < 2000; i++) {
+      if (phones.every((p) => p.session.stage == BattleStage.finished)) break;
+      await play(12);
+    }
+  }
+
+  bool logged(String text) => log.any((line) => line.contains(text));
+}

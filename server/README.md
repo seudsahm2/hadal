@@ -60,7 +60,7 @@ For an explicitly scripted integration check only, an operator can run `dart --p
 Use the native Dart `BattleTransport` on a trusted development machine. Both requests require `X-Hadal-Build` with the value of `raceBuild` in `lib/features/descent/sim/race_rules.dart`. The host accepts no query parameters or browser origins.
 
 1. Send an empty POST to `http://127.0.0.1:8787/ticket` with a Supabase access token as the bearer credential. The host resolves the user through the configured project's HTTPS Auth endpoint.
-2. Use the returned single-use ticket as the bearer credential for `ws://127.0.0.1:8787/battle` within 15 seconds. Issuing a replacement invalidates the earlier ticket. One active connection is allowed per verified pilot on this host. Never pass credentials in URLs or log them.
+2. Use the returned single-use ticket as the bearer credential for `ws://127.0.0.1:8787/battle` within 15 seconds. Issuing a replacement invalidates the earlier ticket. A new connection of the same pilot replaces the earlier one. Never pass credentials in URLs or log them.
 3. Wait for `hello` and send the following text message within ten seconds. Each message is a UTF-8 JSON object.
 
 ```json
@@ -108,6 +108,6 @@ Check the attribution with `dart --packages=.dart_tool/package_config.json tools
 ## Remaining work
 
 - Add TLS, shared seat reservations across hosts, match IDs, session revocation checks, skill and latency matching, rate limits and bandwidth limits before remote use. Tickets and active seats are currently in memory on one host.
-- The Shelf renderer now replays the confirmed control steps from the seed and reconciles hull state and order every frame. Add prediction, a full recovery snapshot and internet latency testing. Short in-process outages can replay confirmed frames.
-- Individual departures require every ready message to advertise `dnf: 1` and the start message to confirm it. Older rooms and pre-play departures retain cancellation. In live rooms `forfeit` applies only to its sender. Close 4001 signals leave, 4002 an unrecoverable client failure. Recoverable disconnects get 300 neutral ticks. The host sends each retirement in the affected frame as `retired: [[stepOffset, seat, isForfeit]]` with zero-based offsets. Replay applies it before that step. Hull finish time stays null for unplaced seats. Earned times survive subsequent departures. Ranked penalties remain undecided.
+- The Shelf renderer now replays the confirmed control steps from the seed and reconciles hull state and order every frame. A pilot who was away gets the confirmed controls of the missed time, or of the whole race. See [the reconnect steps](../docs/MATCHMAKING.md).
+- Individual departures require every ready message to advertise `dnf: 1` and the start message to confirm it. Older rooms and pre-play departures retain cancellation. In live rooms `forfeit` applies only to its sender. Close 4001 signals leave, 4002 an unrecoverable client failure. A lost connection keeps its seat for 15 seconds without controls. The host sends each retirement in the affected frame as `retired: [[stepOffset, seat, isForfeit]]` with zero-based offsets. Replay applies it before that step. Hull finish time stays null for unplaced seats. Earned times survive subsequent departures. Ranked penalties remain undecided.
 - Keep the deterministic tests and the two-device internet release check distinct. There is no rating in this host.

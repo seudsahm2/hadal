@@ -88,8 +88,6 @@ class SeatTickets {
     : _now = nowMs ?? _clock();
   final VerifyPilot verify;
   final NamedPilot? reserve;
-  final _boundNames = <String, String>{};
-  String? nameFor(String id) => _boundNames[id];
   final int Function() _now;
   static int Function() _clock() {
     final timer = Stopwatch()..start();
@@ -100,14 +98,13 @@ class SeatTickets {
   static const lifetimeMs = 15000;
   final _random = Random.secure();
   final _tickets = <String, ({String pilot, String name, int until})>{};
-  final _active = <String>{};
 
   Future<String?> issue(String token, {String name = ''}) async {
     if (token.isEmpty || token.length > 8192) return null;
     final pilot = await (reserve?.call(token, name) ?? verify(token)).timeout(
       const Duration(seconds: 10),
     );
-    if (pilot == null || pilot.isEmpty || _active.contains(pilot)) return null;
+    if (pilot == null || pilot.isEmpty) return null;
     final now = _now();
     _tickets.removeWhere(
       (_, entry) => entry.until <= now || entry.pilot == pilot,
@@ -118,17 +115,10 @@ class SeatTickets {
     return key;
   }
 
-  String? claim(String key) {
+  /// The verified pilot, and the name if the project reserved one.
+  ({String pilot, String? name})? claim(String key) {
     final entry = _tickets.remove(key);
-    if (entry == null || entry.until <= _now() || !_active.add(entry.pilot)) {
-      return null;
-    }
-    if (reserve != null) _boundNames[entry.pilot] = entry.name;
-    return entry.pilot;
-  }
-
-  void release(String pilot) {
-    _active.remove(pilot);
-    _boundNames.remove(pilot);
+    if (entry == null || entry.until <= _now()) return null;
+    return (pilot: entry.pilot, name: reserve == null ? null : entry.name);
   }
 }

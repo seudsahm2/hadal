@@ -164,6 +164,12 @@ class BattleRoom {
   final _pending = <int, _Controls>{};
   final _events = <List<Object>>[];
   final _steps = <List<num>>[];
+  // Every step and departure of the race, so a pilot can return at any time.
+  final _played = <List<num>>[];
+  final _allRetirements = <List<Object>>[];
+
+  /// First and last tick of the newest frame. Pilots have seen no later one.
+  int frameFrom = 0, frameTo = 0;
   // Whether each pilot who left chose to.
   final _departed = <String, bool>{};
   final _retirements = <List<Object>>[];
@@ -183,6 +189,7 @@ class BattleRoom {
     sim.retirePilot(seat);
     // Zero-based offset within the next packet, including partial batches.
     _retirements.add([_steps.length, seat, forfeit]);
+    _allRetirements.add([sim.ticks, seat, forfeit]);
   }
 
   bool get finished => sim.phase == RacePhase.finished;
@@ -252,7 +259,7 @@ class BattleRoom {
     }
     // Send actual controls immediately before each step. Reliable ordered
     // delivery lets a client reproduce cooldowns, ambushes and projectiles.
-    _steps.add([
+    final controls = [
       for (final r in sim.racers) ...[
         r.steer,
         r.climb,
@@ -263,7 +270,9 @@ class BattleRoom {
             (r.knifeHeld ? 16 : 0),
         r.requestedMove?.index ?? -1,
       ],
-    ]);
+    ];
+    _steps.add(controls);
+    _played.add(controls);
     sim.step();
     tally.observe(sim);
     for (var i = 0; i < sim.events.count; i++) {
@@ -281,6 +290,40 @@ class BattleRoom {
     }
   }
 
+  /// The newest accepted control of a pilot. A restarted app continues here.
+  int lastInput(String id) => _seen[members.indexOf(id)];
+
+  /// What a pilot who saw the race up to [after] needs to play it on to
+  /// [through]. The same controls lead to the same race, so nothing else is
+  /// sent. Equal steps in a row are written once, after their number.
+  Map<String, Object> catchUp(int after, int through) {
+    final steps = <List<num>>[];
+    for (var tick = after; tick < through; tick++) {
+      final step = _played[tick];
+      if (steps.isNotEmpty && _sameStep(steps.last, step)) {
+        steps.last[0]++;
+      } else {
+        steps.add([1, ...step]);
+      }
+    }
+    return {
+      'after': after,
+      'through': through,
+      'steps': steps,
+      'retired': [
+        for (final [tick as int, seat, forfeit] in _allRetirements)
+          if (tick >= after && tick < through) [tick - after, seat, forfeit],
+      ],
+    };
+  }
+
+  static bool _sameStep(List<num> counted, List<num> step) {
+    for (var i = 0; i < step.length; i++) {
+      if (counted[i + 1] != step[i]) return false;
+    }
+    return true;
+  }
+
   /// Serialize once for the whole room every third tick. No private account
   /// identifiers leave the server. Only the seat index appears on the wire.
   Map<String, Object> takeFrame({bool includeTiming = false}) {
@@ -290,6 +333,8 @@ class BattleRoom {
     _steps.clear();
     final retirements = List.of(_retirements);
     _retirements.clear();
+    frameFrom = frameTo;
+    frameTo = sim.ticks;
     return {
       if (retirements.isNotEmpty) 'retired': retirements,
       'steps': steps,

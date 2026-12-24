@@ -7,4 +7,4 @@
 const raceRules = 2;
 
 /// Sent with every connection. A host refuses any other build.
-const raceBuild = 'shelf-4.$raceRules';
+const raceBuild = 'shelf-5.$raceRules';

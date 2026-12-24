@@ -55,8 +55,18 @@ class BattleSession {
   final BattleTransport _transport;
   String? _resumeKey;
   Timer? _grace;
+
+  /// How long the host keeps the seat of a pilot who is gone.
+  Duration _hold = const Duration(seconds: 15);
   bool get reconnecting => _grace != null;
-  int? _through;
+  bool _rejoining = false;
+
+  /// The seat of a race the pilot left without a connection. The host hears
+  /// it with the next search, or it would put the pilot back into that race.
+  static String? _abandoned;
+
+  /// Back in a race that ran on while the app was closed.
+  bool returning = false;
   bool _draining = false;
   int recoveries = 0;
   BattleStage stage = BattleStage.connecting;
@@ -130,6 +140,7 @@ class BattleSession {
       metrics.breakWindow();
     }
     _syncActivity();
+    if (reconnecting) unawaited(_rejoin());
   }
 
   void _syncActivity() {
@@ -155,12 +166,20 @@ class BattleSession {
       _away = null;
       return;
     }
-    // Preserve a private lobby while the host sends an invitation. Live
-    // races have a bounded replay buffer of 100 packets at 20 Hz.
+    // Preserve a private lobby while the host sends an invitation.
     final lobby = stage == BattleStage.queued && roomCode.isNotEmpty;
-    _away ??= Timer(Duration(seconds: lobby ? 90 : 5), () {
+    final live =
+        _resumeKey != null &&
+        (stage == BattleStage.racing || stage == BattleStage.loading);
+    if (reconnecting) return;
+    _away ??= Timer(Duration(seconds: lobby ? 90 : (live ? 3 : 5)), () {
+      _away = null;
       if (!_hidden || _disposed) return;
-      if (stage == BattleStage.finished) {
+      if (live && !_final) {
+        // Nobody watches, so do not stream. The seat waits like after a lost
+        // connection, and the race is caught up on return.
+        if (_socket case final socket?) _lost(socket);
+      } else if (stage == BattleStage.finished) {
         // A pilot who is away must not hold up a rematch.
         _hangUp();
       } else if (!_final) {
@@ -406,9 +425,6 @@ class BattleSession {
   void _watchStream() {
     if (_resumeKey == null) return _timeout(8);
     _watchdog?.cancel();
-    // The original five-second deadline already covers the handshake and
-    // missing frames. Don't interrupt a slow replay with another reconnect.
-    if (reconnecting) return;
     final socket = _socket!;
     _watchdog = Timer(const Duration(milliseconds: 1500), () => _lost(socket));
   }
@@ -424,7 +440,8 @@ class BattleSession {
       if (!kept.isCompleted) kept.complete(false);
       return;
     }
-    if (stage != BattleStage.racing || _resumeKey == null) {
+    if (_resumeKey == null ||
+        (stage != BattleStage.racing && stage != BattleStage.loading)) {
       return fail('Disconnected from the race host.');
     }
     _socket = null;
@@ -432,10 +449,10 @@ class BattleSession {
     socket.close();
     _releaseStream();
     _watchdog?.cancel();
-    _through = null;
-    _grace ??= Timer(const Duration(seconds: 5), () {
-      fail('Recovery expired. No race result confirmed.');
-    });
+    _grace ??= Timer(
+      _hold,
+      () => fail('You were away too long. The race went on without you.'),
+    );
     _syncActivity();
     neutral();
     metrics.breakWindow();
@@ -443,26 +460,59 @@ class BattleSession {
     unawaited(_rejoin());
   }
 
+  /// Tries again every second without giving up the tries before it. On a bad
+  /// link one of them may hang for long while the next gets through at once.
   Future<void> _rejoin() async {
-    while (!_disposed && reconnecting && stage == BattleStage.racing) {
-      try {
-        final socket = await _transport.resume(_resumeKey!, _received);
-        if (_disposed || !reconnecting || stage != BattleStage.racing) {
-          await socket.close(4001);
-          return;
-        }
-        _listen(socket);
-        _watchStream();
-        return;
-      } catch (_) {
-        await Future<void>.delayed(const Duration(milliseconds: 300));
-      }
+    bool wanted() =>
+        !_disposed &&
+        !_hidden &&
+        reconnecting &&
+        _socket == null &&
+        stage != BattleStage.failed;
+    if (_rejoining) return;
+    _rejoining = true;
+    while (wanted()) {
+      final refused = Completer<void>();
+      _transport
+          .resume(_resumeKey!)
+          .then(
+            (socket) {
+              if (!wanted()) {
+                socket.close();
+                return;
+              }
+              _listen(socket);
+              // The first one through takes the seat.
+              _send({'type': 'back', 'after': _received});
+              // Long, because a slow link delivers the reply in one piece.
+              _watchdog = Timer(
+                const Duration(seconds: 5),
+                () => _lost(socket),
+              );
+            },
+            onError: (Object e) {
+              if (wanted() && e is WebSocketException) {
+                final status = e.httpStatusCode;
+                if (status == 410) {
+                  fail('This race is over for you. No result recorded.');
+                }
+                if (status == 412) fail('Update HADAL to join this race.');
+              }
+              refused.complete();
+            },
+          );
+      await Future.any([
+        Future<void>.delayed(const Duration(seconds: 1)),
+        refused.future.then(
+          (_) => Future<void>.delayed(const Duration(milliseconds: 300)),
+        ),
+      ]);
     }
+    _rejoining = false;
   }
 
   void _caughtUp() {
-    if (_through != _received) return;
-    _through = null;
+    if (!reconnecting) return;
     _grace?.cancel();
     _grace = null;
     recoveries++;
@@ -496,6 +546,7 @@ class BattleSession {
     'v': 1,
     if (pilotName.isNotEmpty) 'name': pilotName,
     if (invite.isNotEmpty) 'invite': invite,
+    'left': ?_abandoned,
   });
 
   /// Consume one ordered host packet from the transport or a local replay.
@@ -517,6 +568,7 @@ class BattleSession {
         _watchdog?.cancel();
         count = m['count'] as int;
         names = (m['names'] as List?)?.cast<String>() ?? const [];
+        _abandoned = null;
         roomCode = m['room'] as String? ?? '';
         host = m['host'] == true;
         voted = m['voted'] == true;
@@ -526,7 +578,14 @@ class BattleSession {
           ..reset()
           ..start();
         _stage(BattleStage.queued);
+      case 'replaced':
+        fail('Your pilot joined from another phone.');
       case 'start':
+        if (m['back'] == 1 && stage == BattleStage.connecting) {
+          returning = true;
+          _seq = (m['seq'] as int) + 1;
+          stage = BattleStage.queued;
+        }
         count = m['size'] as int;
         names = (m['names'] as List?)?.cast<String>() ?? names;
         seat = m['seat'] as int;
@@ -541,6 +600,7 @@ class BattleSession {
           return fail('Invalid race assignment.');
         }
         _resumeKey = m['resume'] as String?;
+        _hold = Duration(seconds: m['hold'] as int? ?? _hold.inSeconds);
         individualDnf = m['dnf'] == 1;
         fairCombat = m['combat'] == 1;
         _staysOpen = m['rematch'] == 1;
@@ -548,20 +608,34 @@ class BattleSession {
         _timeout(65);
         _stage(BattleStage.loading);
       case 'resumed':
-        final through = m['through'] as int;
-        if (!reconnecting ||
-            _through != null ||
+        final missed = [
+          for (final step in m['steps'] as List)
+            for (var n = step[0] as int; n > 0; n--) (step as List).sublist(1),
+        ];
+        if ((!reconnecting && !returning) ||
             m['v'] != 1 ||
             m['seed'] != seed ||
             m['seat'] != seat ||
             m['after'] != _received ||
-            through < _received ||
-            through - _received > 300 ||
-            m['resume'] is! String) {
+            m['through'] != _received + missed.length ||
+            missed.any((s) => s.length != 4 * count)) {
           return fail('Invalid recovery snapshot.');
         }
-        _resumeKey = m['resume'] as String;
-        _through = through;
+        if (!_retire(m['retired'], missed.length)) return;
+        _received = m['through'] as int;
+        if (missed.isNotEmpty) {
+          _frames.add({
+            'steps': missed,
+            'retired': m['retired'],
+            'tick': _received,
+          });
+        }
+        if (stage == BattleStage.loading) {
+          // The host may have missed that this phone is ready.
+          if (_loaded) _send({'type': 'loaded'});
+          _timeout(65);
+        }
+        _draining = true;
         _caughtUp();
       case 'frame':
       case 'finish':
@@ -571,28 +645,13 @@ class BattleSession {
             steps.isEmpty ||
             steps.length > 3 ||
             m['tick'] != _received + steps.length ||
-            (reconnecting && _through == null) ||
-            _frames.length >= (reconnecting || _draining ? 108 : 100) ||
+            reconnecting ||
+            _frames.length >= 108 ||
             (m['hulls'] as List).length != count ||
             steps.any((s) => s is! List || s.length != 4 * count)) {
           return fail('Race out of sync. Return to the dock and rejoin.');
         }
-        for (final out in (m['retired'] as List? ?? const [])) {
-          if (!individualDnf ||
-              out is! List ||
-              out.length != 3 ||
-              out[0] is! int ||
-              out[0] < 0 ||
-              out[0] >= steps.length ||
-              out[1] is! int ||
-              out[1] < 0 ||
-              out[1] >= count ||
-              out[1] == seat ||
-              out[2] is! bool ||
-              !_retired.add(out[1])) {
-            return fail('Invalid race departure.');
-          }
-        }
+        if (!_retire(m['retired'], steps.length)) return;
         if (!_finishes.accept(m, count, _retired)) {
           return fail('Invalid race results.');
         }
@@ -610,7 +669,6 @@ class BattleSession {
               applied is int &&
                   _focused &&
                   !_hidden &&
-                  !reconnecting &&
                   !_draining &&
                   _incoming?.isPaused != true
               ? applied
@@ -624,12 +682,11 @@ class BattleSession {
           _watchStream();
         }
         if (stage == BattleStage.loading) {
+          returning = false;
           _stage(BattleStage.racing);
         }
-        _caughtUp();
         if (invite == 'create' &&
             !_final &&
-            !reconnecting &&
             _received >= 720 &&
             profilePrivateSocket != null &&
             _socket != null) {
@@ -654,6 +711,28 @@ class BattleSession {
           _ => 'Race cancelled. No result recorded.',
         });
     }
+  }
+
+  /// Checks and remembers who left within the next [steps] steps.
+  bool _retire(Object? departures, int steps) {
+    for (final out in (departures as List? ?? const [])) {
+      if (!individualDnf ||
+          out is! List ||
+          out.length != 3 ||
+          out[0] is! int ||
+          out[0] < 0 ||
+          out[0] >= steps ||
+          out[1] is! int ||
+          out[1] < 0 ||
+          out[1] >= count ||
+          out[1] == seat ||
+          out[2] is! bool ||
+          !_retired.add(out[1])) {
+        fail('Invalid race departure.');
+        return false;
+      }
+    }
+    return true;
   }
 
   bool get courseReady => _loaded;
@@ -687,8 +766,8 @@ class BattleSession {
       _send({
         'type': 'input',
         'seq': _seq,
-        'steer': steer,
-        'climb': climb,
+        'steer': _wire(steer),
+        'climb': _wire(climb),
         'buttons': taps | (knife ? 16 : 0),
         if (move != null) 'move': move!.index,
       });
@@ -696,6 +775,10 @@ class BattleSession {
       move = null;
     }
   }
+
+  /// Finer than a thumb can steer. The host sends each control to everyone,
+  /// and all digits of a double would be most of that traffic.
+  static double _wire(double control) => (control * 1000).round() / 1000;
 
   /// Apply one host-confirmed tick, also used by offline rendering replays.
   static void stepConfirmed(RaceSim sim, List input) {
@@ -748,7 +831,14 @@ class BattleSession {
     );
     if (!_clock.playing) return 0;
     if (_frames.isNotEmpty && budget > 0) metrics.stepped();
-    while (_frames.isNotEmpty && budget-- > 0) {
+    // A long absence is caught up as fast as the phone can, frame by frame.
+    final rush = Stopwatch();
+    if (_draining && available > 60) rush.start();
+    while (_frames.isNotEmpty &&
+        (budget-- > 0 ||
+            (rush.isRunning &&
+                rush.elapsedMilliseconds < 8 &&
+                _received - sim.ticks > 12))) {
       final packet = _frames.first;
       final steps = packet['steps'] as List;
       for (final out in (packet['retired'] as List? ?? const [])) {
@@ -759,13 +849,14 @@ class BattleSession {
       final input = steps[_offset++] as List;
       stepConfirmed(sim, input);
       rivals.observeStep(sim);
-      effects();
+      // Nobody needs to hear what happened while they were away.
+      if (!_draining || _received - sim.ticks <= 60) effects();
       _clock.played();
       if (_offset == steps.length) {
         _offset = 0;
         _frames.removeFirst();
         metrics.played(packet['tick'] as int);
-        _correct(sim, packet);
+        if (packet['hulls'] != null) _correct(sim, packet);
       }
     }
     if (_frames.length <= 20 && _incoming?.isPaused == true) {
@@ -915,6 +1006,7 @@ class BattleSession {
     if (_disposed) return;
     rivals.reset();
     preview.reset();
+    if (reconnecting) _abandoned = _resumeKey;
     _disposed = true;
     _grace?.cancel();
     _grace = null;

@@ -17,6 +17,10 @@ Each release advances the integer build across all stages, including promotions.
 
 Before distribution, record changes and compatibility, run tests and check, build without overriding Flutter version flags, verify the package name, signature and version, then test an upgrade with existing progress. Archive the artifact and SHA-256 under its full version. Use a fresh build number even when reverting a released change. Keep server protocol compatibility separate from marketing versions.
 
+## 1.1.0-beta.26+27
+
+Private Android profile. A lost connection or a closed app can return to its race. Protocol `shelf-5.2`. Requires the matching race host, and that host refuses version 26 and older.
+
 ## 1.1.0-beta.25+26
 
 Private Android profile. The phone computes a race exactly as the host does. Protocol `shelf-4.2`. Requires the matching race host, and that host refuses version 25 and older. The last part of the protocol is the rules number in `lib/features/descent/sim/race_rules.dart`.

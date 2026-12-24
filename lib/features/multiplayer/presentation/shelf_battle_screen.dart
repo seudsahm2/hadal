@@ -268,7 +268,8 @@ class _ShelfBattleScreenState extends State<ShelfBattleScreen>
             BattleLaunch(session: s, onLeave: _exit),
           if (s.reconnecting)
             const Positioned.fill(
-              child: AbsorbPointer(
+              // The pilot must still be able to leave.
+              child: IgnorePointer(
                 child: SafeArea(
                   child: Align(
                     alignment: Alignment(0, -.55),
@@ -803,7 +804,9 @@ class BattleLaunch extends StatelessWidget {
         : connected
         ? 'Diving in'
         : 'Connecting';
-    final note = ready
+    final note = session.returning
+        ? 'Returning to your race'
+        : ready
         ? 'Waiting for the other pilots'
         : connected
         ? 'Preparing the course'

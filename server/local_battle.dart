@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -12,17 +11,20 @@ import 'race_timing.dart';
 import 'package:hadal/core/new_uuid.dart';
 import 'package:hadal/features/multiplayer/domain/pilot_name.dart';
 
-// One capability per verified seat. Never accepted for matchmaking or a
-// different race. The rolling history is shared by the whole room.
+/// One pilot's place in one race. The key opens nothing else. It stays the
+/// same for the whole race, because a reply that carries a new one can get
+/// lost, and the pilot would be locked out.
 class _Seat {
   _Seat(this.room, this.key);
   final BattleRoom room;
-  String key;
-  int? expires;
-  bool upgrading = false;
-}
+  final String key;
 
-typedef _Snapshot = ({int tick, String wire});
+  /// When the race goes on without this pilot, once the connection is gone.
+  int? expires;
+
+  /// Back with a restarted app that still loads the course.
+  bool loading = false;
+}
 
 /// Pilots of a finished race who are still connected and may race again.
 class _Rematch {
@@ -56,8 +58,8 @@ class LocalRaceHost {
     SeatTickets tickets, {
     String access = '',
     this.outbox,
-  }) : course = null,
-       _tickets = tickets,
+    this.course,
+  }) : _tickets = tickets,
        previewAccess = access;
 
   /// Where results go. Without one, races are played but not saved.
@@ -80,8 +82,14 @@ class LocalRaceHost {
 
   /// Long enough to read the results, short enough to free the connection.
   static const rematchSeconds = 30;
+
+  /// How long a pilot can be gone. Outages of six seconds were measured on a
+  /// phone hotspot. The ship drifts on without controls meanwhile.
+  static const holdSeconds = 15;
   final _seats = <String, _Seat>{};
-  final _history = <BattleRoom, Queue<_Snapshot>>{};
+
+  /// The newest frame of each race. Older ones follow from the controls.
+  final _newest = <BattleRoom, String>{};
   // Opt-in diagnostics for the private preview. No identities or keys.
   void Function(String)? recoveryTrace;
 
@@ -207,9 +215,6 @@ class LocalRaceHost {
           return _reply(req, 400);
         }
         if (!validPilotName(name)) return _reply(req, 409);
-        if (_names.values.any((n) => n.toUpperCase() == name.toUpperCase())) {
-          return _reply(req, 409);
-        }
       }
       String? ticket;
       try {
@@ -223,116 +228,127 @@ class LocalRaceHost {
         !WebSocketTransformer.isUpgradeRequest(req)) {
       return _reply(req, 404);
     }
-    final id = gate == null ? 'socket-${++_serial}' : gate.claim(bearer);
-    if (id == null) return _reply(req, 401);
-    late final WebSocket ws;
-    try {
-      ws = await WebSocketTransformer.upgrade(
-        req,
-        compression: _compression,
-        maxPayloadLength: 4096,
-      );
-    } catch (_) {
-      gate?.release(id);
-      rethrow;
-    }
-    _traceUpgrade(req);
-    _listen(id, ws);
+    final pass = gate == null
+        ? (pilot: 'socket-${++_serial}', name: null)
+        : gate.claim(bearer);
+    if (pass == null) return _reply(req, 401);
+    final ws = await _upgrade(req);
+    _replace(pass.pilot);
+    _listen(pass.pilot, ws, name: pass.name);
   }
 
-  Future<void> _resume(HttpRequest req, String key) async {
-    final after = int.tryParse(req.headers.value('x-hadal-tick') ?? '');
-    final id = _seats.keys.where((id) => _seats[id]!.key == key).firstOrNull;
-    if (id == null || after == null || after <= 0 || after % 3 != 0) {
-      return _reply(req, 401);
-    }
-    final seat = _seats[id]!;
-    final history = _history[seat.room];
-    bool valid() =>
-        identical(_seats[id], seat) &&
-        seat.key == key &&
-        (seat.expires == null || _ticks < seat.expires!) &&
-        history != null &&
-        history.isNotEmpty &&
-        after >= history.first.tick - 3 &&
-        after <= history.last.tick;
-    if (seat.upgrading || !valid()) return _reply(req, 409);
-    seat.upgrading = true;
-    try {
-      final ws = await WebSocketTransformer.upgrade(
-        req,
-        compression: _compression,
-        maxPayloadLength: 4096,
-      );
-      if (!valid()) {
-        await ws.close(WebSocketStatus.policyViolation);
-        return;
-      }
-      final old = _clients[id];
-      seat.room.neutralize(id);
-      seat.expires = null;
-      seat.key = _key();
-      _traceUpgrade(req);
-      _listen(id, ws, resumed: true);
-      old?.close();
-      ws.add(
-        jsonEncode({
-          'type': 'resumed',
-          'v': 1,
-          'resume': seat.key,
-          'seat': seat.room.members.indexOf(id),
-          'seed': seat.room.sim.seed,
-          'after': after,
-          'through': history!.last.tick,
-        }),
-      );
-      for (final snapshot in history) {
-        if (snapshot.tick > after) ws.add(snapshot.wire);
-      }
-      _trace(
-        seat.room,
-        'resumed seat=${seat.room.members.indexOf(id)} after=$after through=${history.last.tick} replaced=${old != null}',
-      );
-      if (seat.room.finished) {
-        _forgetSeat(id);
-        _offerRematch(seat.room, id);
-      }
-    } finally {
-      seat.upgrading = false;
-    }
-  }
-
-  void _traceUpgrade(HttpRequest req) {
-    if (recoveryTrace == null) return;
-    final extensions = req.response.headers['sec-websocket-extensions'];
-    recoveryTrace?.call(
-      'socket deflate=${extensions?.join(',').contains('permessage-deflate') == true}',
+  Future<WebSocket> _upgrade(HttpRequest req) async {
+    final ws = await WebSocketTransformer.upgrade(
+      req,
+      compression: _compression,
+      maxPayloadLength: 4096,
     );
+    if (recoveryTrace != null) {
+      final extensions = req.response.headers['sec-websocket-extensions'];
+      recoveryTrace?.call(
+        'socket deflate=${extensions?.join(',').contains('permessage-deflate') == true}',
+      );
+    }
+    return ws;
   }
 
-  void _listen(String id, WebSocket ws, {bool resumed = false}) {
+  /// One connection per pilot, and the newest wins. A phone that lost its
+  /// network cannot say so, and must not wait until the host notices.
+  void _replace(String id) {
+    _ready.remove(id);
+    final old = _clients[id];
+    if (old == null) return;
+    try {
+      old.add(jsonEncode({'type': 'replaced'}));
+    } on StateError {
+      // Already gone.
+    }
+    _leave(id, old);
+    old.close(4003);
+  }
+
+  /// A lost connection comes back. The phone may try several at once, so none
+  /// of them takes the seat before the phone picks one and says so.
+  Future<void> _resume(HttpRequest req, String key) async {
+    final id = _seats.keys.where((id) => _seats[id]!.key == key).firstOrNull;
+    if (id == null) return _reply(req, 410);
+    final seat = _seats[id]!;
+    _listen(id, await _upgrade(req), back: seat);
+  }
+
+  /// Gives the seat to this connection and sends what the pilot missed.
+  bool _return(String id, WebSocket ws, _Seat seat, Object? after) {
+    final room = seat.room;
+    if (!identical(_seats[id], seat) ||
+        after is! int ||
+        after < 0 ||
+        // Frames are never split, so no pilot has seen half of one.
+        (after != room.frameTo && after > room.frameFrom)) {
+      return false;
+    }
+    final old = _clients[id];
+    _clients[id] = ws;
+    if (!identical(old, ws)) old?.close();
+    room.neutralize(id);
+    seat.expires = room.finished ? _ticks + holdSeconds * 60 : null;
+    // Still loading the course: everything follows once it says "loaded".
+    final missed = !seat.loading && after < room.frameTo;
+    ws.add(
+      jsonEncode({
+        'type': 'resumed',
+        'v': 1,
+        'seat': room.members.indexOf(id),
+        'seed': room.sim.seed,
+        ...room.catchUp(after, missed ? room.frameFrom : after),
+      }),
+    );
+    if (missed) ws.add(_newest[room]!);
+    _trace(
+      room,
+      'resumed seat=${room.members.indexOf(id)} after=$after through=${room.frameTo} replaced=${old != null && !identical(old, ws)}',
+    );
+    if (room.finished) _offerRematch(room, id);
+    return true;
+  }
+
+  /// A pilot whose app was closed looks for a race while the old one still
+  /// runs. The seat is known by the pilot's identity, so the race goes on.
+  bool _backToRace(String id) {
+    final seat = _seats[id];
+    if (seat == null || !seat.room.participating(id)) return false;
+    if (seat.room.finished) {
+      _forgetSeat(id);
+      return false;
+    }
+    seat
+      ..expires = null
+      ..loading = true;
+    _loaded.remove(id);
+    _announce(seat.room, id, back: true);
+    return true;
+  }
+
+  void _listen(String id, WebSocket ws, {String? name, _Seat? back}) {
     if (_stopping) {
-      _tickets?.release(id);
       ws.close(WebSocketStatus.goingAway);
       return;
     }
-    _clients[id] = ws;
+    if (back == null) _clients[id] = ws;
     ws.pingInterval = const Duration(seconds: 10);
     final deadline = Timer(const Duration(seconds: 10), () {
-      if (identical(ws, _clients[id]) && !_ready.contains(id)) {
+      if (!identical(ws, _clients[id])) {
+        ws.close(WebSocketStatus.policyViolation);
+      } else if (!_ready.contains(id)) {
         _leave(id, ws);
         ws.close(WebSocketStatus.policyViolation, 'Ready timeout');
       }
     });
-    if (resumed) {
-      deadline.cancel();
-    } else {
+    if (back == null) {
       ws.add(jsonEncode({'type': 'hello', 'v': 1, 'lobby': 1}));
     }
     ws.listen(
       (data) {
-        if (_stopping || !identical(ws, _clients[id])) return;
-        if (data is! String || data.length > 512) return;
+        if (_stopping || data is! String || data.length > 512) return;
         Object? message;
         try {
           message = jsonDecode(data);
@@ -340,7 +356,19 @@ class LocalRaceHost {
           return;
         }
         if (message is! Map) return;
-        if (message['type'] == 'ready' && message['v'] == 1 && _ready.add(id)) {
+        if (!identical(ws, _clients[id])) {
+          if (back != null && message['type'] == 'back') {
+            deadline.cancel();
+            if (!_return(id, ws, back!, message['after'])) ws.close(4004);
+            back = null;
+          }
+          return;
+        }
+        if (message['type'] == 'ready' &&
+            message['v'] == 1 &&
+            !_ready.contains(id)) {
+          _abandon(id, ws, message['left']);
+          _ready.add(id);
           if (_tickets != null && message['resume'] == 1) _capable.add(id);
           if (message['dnf'] == 1) _dnfCapable.add(id);
           if (message['combat'] == 1) _combatCapable.add(id);
@@ -348,7 +376,7 @@ class LocalRaceHost {
           deadline.cancel();
           // Looking for another race on the same connection.
           _leaveRematch(id);
-          _join(id, message);
+          if (!_backToRace(id)) _join(id, message, name);
         } else if (message['type'] == 'startNow' &&
             _ready.contains(id) &&
             _ticks - (_lastVote[id] ?? -60) >= 12) {
@@ -367,6 +395,9 @@ class LocalRaceHost {
             _queue.vote(id);
             _notifyQueue();
           }
+        } else if (message['type'] == 'loaded' && _seats[id]?.loading == true) {
+          _loaded.add(id);
+          _return(id, ws, _seats[id]!..loading = false, 0);
         } else if (message['type'] == 'loaded' &&
             _loading.keys.any((room) => room.members.contains(id))) {
           _loaded.add(id);
@@ -413,8 +444,8 @@ class LocalRaceHost {
     );
   }
 
-  void _join(String id, Map message) {
-    final requested = _tickets?.nameFor(id) ?? message['name'];
+  void _join(String id, Map message, String? reserved) {
+    final requested = reserved ?? message['name'];
     if (requested is String &&
         requested.isNotEmpty &&
         (!validPilotName(requested) ||
@@ -495,11 +526,10 @@ class LocalRaceHost {
     final room = _seats.remove(id)?.room;
     if (room != null &&
         !room.members.any((member) => _seats[member]?.room == room)) {
-      _history.remove(room);
+      _newest.remove(room);
     }
     if (!_clients.containsKey(id)) {
       _names.remove(id);
-      _tickets?.release(id);
       _ready.remove(id);
       _capable.remove(id);
       _dnfCapable.remove(id);
@@ -519,18 +549,23 @@ class LocalRaceHost {
     if (seat != null &&
         !explicit &&
         socket.closeCode != 4001 &&
-        socket.closeCode != 4002 &&
-        _rooms.contains(seat.room) &&
-        seat.room.sim.ticks >= 3) {
+        socket.closeCode != 4002) {
+      _leaveRematch(id);
+      if (seat.room.finished) {
+        // The result may not have arrived, so the seat waits a while longer.
+        seat.expires ??= _ticks + holdSeconds * 60;
+        return;
+      }
       seat.room.neutralize(id);
       _timing[seat.room]?.detach(seat.room.members.indexOf(id));
-      seat.expires = _ticks + 300;
+      seat.expires = _ticks + holdSeconds * 60;
       _trace(
         seat.room,
         'detached seat=${seat.room.members.indexOf(id)} expires=${seat.expires}',
       );
       return;
     }
+    if (seat != null && seat.room.finished) _forgetSeat(id);
     _capable.remove(id);
     _dnfCapable.remove(id);
     _combatCapable.remove(id);
@@ -547,7 +582,6 @@ class LocalRaceHost {
         _notifyQueue(code);
       }
     }
-    _tickets?.release(id);
     final before = _queue.length;
     _queue.cancel(id);
     if (_queue.length != before) _notifyQueue();
@@ -557,6 +591,20 @@ class LocalRaceHost {
         _depart(room, id, forfeit: explicit || socket.closeCode == 4001);
       }
     }
+  }
+
+  /// A pilot who left a race while the connection was gone, and now looks for
+  /// another. The new connection has no part in how the old race ends.
+  void _abandon(String id, WebSocket ws, Object? key) {
+    final seat = _seats[id];
+    if (seat == null || seat.key != key) return;
+    _clients.remove(id);
+    if (seat.room.finished) {
+      _forgetSeat(id);
+    } else {
+      _depart(seat.room, id, forfeit: true);
+    }
+    _clients[id] = ws;
   }
 
   void _depart(BattleRoom room, String id, {required bool forfeit}) {
@@ -629,10 +677,20 @@ class LocalRaceHost {
     for (final id in room.members) {
       if (!room.participating(id)) continue;
       _loaded.remove(id);
-      if (reason != null || _clients.containsKey(id)) _forgetSeat(id);
-      if (reason != null) _cancelFor(id, reason);
       _ready.remove(id);
-      if (reason == null) _offerRematch(room, id);
+      if (reason != null) {
+        _forgetSeat(id);
+        _cancelFor(id, reason);
+        continue;
+      }
+      // Loading the course again. The result follows once that is done.
+      if (_seats[id] case final seat?) {
+        if (seat.loading) continue;
+        // Nobody knows yet whether the result arrived. A connection can be
+        // gone for many seconds before the host hears of it.
+        seat.expires ??= _ticks + holdSeconds * 60;
+      }
+      _offerRematch(room, id);
     }
   }
 
@@ -717,34 +775,42 @@ class LocalRaceHost {
       _matches[room] = (id: newUuid(), mode: mode);
     }
     _loading[room] = _ticks;
-    final names = _roster(room.members);
     _trace(
       room,
-      'start seats=${names.length} capable=${room.members.where(_capable.contains).length}',
+      'start seats=${seats.length} capable=${room.members.where(_capable.contains).length}',
     );
     for (var i = 0; i < room.members.length; i++) {
       final id = room.members[i];
+      _forgetSeat(id);
       if (_capable.contains(id)) {
         _seats[id] = _Seat(room, _key());
-        _history.putIfAbsent(room, Queue<_Snapshot>.new);
       }
-      _clients[room.members[i]]?.add(
-        jsonEncode({
-          'type': 'start',
-          if (room.individualDnf) 'dnf': 1,
-          if (room.sim.fairCombat) 'combat': 1,
-          if (_rematchCapable.contains(id)) 'rematch': 1,
-          'race': ?_matches[room]?.id,
-          if (_seats.containsKey(id)) 'resume': _seats[id]!.key,
-          'seat': i,
-          'size': room.members.length,
-          'names': names,
-          'seed': room.sim.seed,
-          'hz': 60,
-          'v': 1,
-        }),
-      );
+      _announce(room, id);
     }
+  }
+
+  /// Tells a pilot which race and seat they have.
+  void _announce(BattleRoom room, String id, {bool back = false}) {
+    _clients[id]?.add(
+      jsonEncode({
+        'type': 'start',
+        if (room.individualDnf) 'dnf': 1,
+        if (room.sim.fairCombat) 'combat': 1,
+        if (_rematchCapable.contains(id)) 'rematch': 1,
+        'race': ?_matches[room]?.id,
+        if (_seats[id] case final seat?) ...{
+          'resume': seat.key,
+          'hold': holdSeconds,
+        },
+        if (back) ...{'back': 1, 'seq': room.lastInput(id)},
+        'seat': room.members.indexOf(id),
+        'size': room.members.length,
+        'names': _roster(room.members),
+        'seed': room.sim.seed,
+        'hz': 60,
+        'v': 1,
+      }),
+    );
   }
 
   void step() {
@@ -784,13 +850,11 @@ class LocalRaceHost {
           'srv': [began, timing.arrived],
         });
         timing.frame(_mono.elapsedMicroseconds - began, frame.length);
-        final history = _history[room];
-        if (history != null) {
-          history.add((tick: room.sim.ticks, wire: frame));
-          if (history.length > 100) history.removeFirst();
-        }
+        if (room.members.any(_seats.containsKey)) _newest[room] = frame;
         for (final id in room.members) {
-          if (room.participating(id)) _clients[id]?.add(frame);
+          if (room.participating(id) && _seats[id]?.loading != true) {
+            _clients[id]?.add(frame);
+          }
         }
       }
       if (room.finished) {
@@ -829,9 +893,6 @@ class LocalRaceHost {
       _forgetSeat(id);
     }
     final sockets = _clients.values.toList();
-    for (final id in _clients.keys) {
-      _tickets?.release(id);
-    }
     _clients.clear();
     await Future.wait(
       sockets.map((socket) async {

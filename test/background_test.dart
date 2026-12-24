@@ -70,6 +70,8 @@ void main() {
     s.dispose();
   });
 
+  // Without a seat key there is nothing to come back to. The other case is in
+  // reconnect_test.dart.
   testWidgets('Held input clears and short background transitions recover', (
     tester,
   ) async {

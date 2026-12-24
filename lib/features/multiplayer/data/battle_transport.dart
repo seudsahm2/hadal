@@ -85,15 +85,15 @@ class BattleTransport {
 
   Future<WebSocket> open(String ticket) => _connect(ticket, 'battle');
 
-  Future<WebSocket> resume(String key, int tick) =>
-      _connect(key, 'resume', tick);
+  /// A connection for the seat with this [key]. It takes the seat only once
+  /// the phone says so on it, so several can be tried at the same time.
+  Future<WebSocket> resume(String key) => _connect(key, 'resume');
 
-  Future<WebSocket> _connect(String ticket, String path, [int? tick]) async {
+  Future<WebSocket> _connect(String ticket, String path) async {
     final pending = WebSocket.connect(
       internet ? 'wss://$host/$path' : 'ws://127.0.0.1:$port/$path',
       headers: {
         'x-hadal-build': build,
-        if (tick != null) 'x-hadal-tick': '$tick',
         if (internet) 'x-shelf-preview': access,
         HttpHeaders.authorizationHeader: 'Bearer $ticket',
       },
@@ -103,9 +103,7 @@ class BattleTransport {
       ),
     );
     try {
-      // The host rotates the seat key when it accepts an upgrade. A shorter
-      // timeout can discard an accepted socket and retry with a spent key.
-      return await pending.timeout(Duration(seconds: tick == null ? 12 : 5));
+      return await pending.timeout(const Duration(seconds: 12));
     } on TimeoutException {
       pending.then<void>((ws) {
         ws.close();

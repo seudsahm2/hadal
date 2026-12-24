@@ -86,7 +86,8 @@ class HostRace {
   }
 }
 
-/// Answers a lost connection like the host: a new key and the missed frames.
+/// Answers a lost connection like the host: the missed steps in one piece,
+/// then the newest frame.
 class Link extends BattleTransport {
   Link(this.race) : super(0);
   final HostRace race;
@@ -109,24 +110,24 @@ class Link extends BattleTransport {
   @override
   Future<WebSocket> open(String ticket) async => peer;
   @override
-  Future<WebSocket> resume(String key, int tick) async {
+  Future<WebSocket> resume(String key) async {
     if (down) throw const SocketException('no network');
     final next = peer = Peer();
-    final through = race.frames[sent - 1].$1;
     resumes++;
-    scheduleMicrotask(() {
+    Timer.run(() {
+      final after = next.sent.singleWhere((m) => m['type'] == 'back')['after'];
+      final missed = after < race.frames[sent - 1].$1;
       next.deliver({
         'type': 'resumed',
         'v': 1,
-        'resume': 'key$resumes',
         'seat': 0,
         'seed': seed,
-        'after': tick,
-        'through': through,
+        ...race.room.catchUp(
+          after,
+          missed && sent > 1 ? race.frames[sent - 2].$1 : after,
+        ),
       });
-      for (final (at, wire) in race.frames.take(sent)) {
-        if (at > tick) next.inbox.add(wire);
-      }
+      if (missed) next.inbox.add(race.frames[sent - 1].$2);
     });
     return next;
   }
@@ -176,8 +177,13 @@ void main() {
         setups: phone.roster,
       );
       final seen = <List<Object>>[];
+      // Steps that made no sound, because the pilot was away then.
+      final silent = <int>{};
       Future<void> paint() async {
+        final before = sim.ticks;
+        final shown = <int>{};
         phone.advance(1 / 60, sim, () {
+          shown.add(sim.ticks);
           expect(
             guardian(sim),
             race.states[sim.ticks - 1],
@@ -185,6 +191,14 @@ void main() {
           );
           seen.addAll(cues(sim));
         });
+        if (sim.ticks > 0) {
+          expect(guardian(sim), race.states[sim.ticks - 1]);
+        }
+        for (var tick = before + 1; tick <= sim.ticks; tick++) {
+          if (shown.contains(tick)) continue;
+          expect(phone.received - tick, greaterThan(60));
+          silent.add(tick);
+        }
         // Between two frames the phone reads its connection again.
         await Future<void>.delayed(Duration.zero);
       }
@@ -229,7 +243,11 @@ void main() {
       expect(phone.error, isEmpty);
       expect(phone.stage, BattleStage.finished);
       expect(sim.ticks, race.room.sim.ticks);
-      expect(seen, race.events);
+      expect(silent, drop ? isNotEmpty : isEmpty);
+      expect(seen, [
+        for (final e in race.events)
+          if (!silent.contains(e[0])) e,
+      ]);
       expect(phone.agreement.summary(), {'differ': 0});
       expect(link.resumes, drop ? greaterThan(1) : 0);
     });

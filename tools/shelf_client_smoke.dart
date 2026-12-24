@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'package:hadal/features/multiplayer/data/battle_session.dart';
 import 'package:hadal/features/multiplayer/data/battle_transport.dart';
@@ -20,68 +19,10 @@ Future<void> until(bool Function() done) async {
   }
 }
 
-class _Handoff extends BattleTransport {
-  _Handoff(super.port);
-  late WebSocket socket;
-  late Completer<void> link;
-  String? previous;
-  @override
-  Future<WebSocket> open(String ticket) async =>
-      socket = await super.open(ticket);
-  Future<void> drop() async {
-    link = Completer<void>();
-    await socket.close(WebSocketStatus.goingAway);
-  }
-
-  @override
-  Future<WebSocket> resume(String key, int tick) async {
-    await link.future;
-    if (previous == key) throw StateError('Recovery key not rotated');
-    previous = key;
-    return socket = await super.resume(key, tick);
-  }
-
-  Future<void> rejectUsedKey(int tick) async {
-    try {
-      final invalid = await super.resume(previous!, tick);
-      await invalid.close();
-      throw StateError('Used recovery key accepted');
-    } on WebSocketException {
-      // Expected. A consumed capability must not replace the current socket.
-    }
-  }
-}
-
-Future<void> trial(
-  int n, {
-  bool disconnect = false,
-  bool recover = false,
-  bool expire = false,
-}) async {
+Future<void> trial(int n, {bool disconnect = false}) async {
   final host = LocalRaceHost.authenticated(SeatTickets((id) async => id));
-  var detached = false;
-  final departures = <String>[];
-  if (expire || recover) {
-    host.recoveryTrace = (event) {
-      if (event.contains(' detached seat=')) detached = true;
-      if (event.contains(' departed seat=')) departures.add(event);
-    };
-  }
   await host.start(manual: true);
-  final handoff = _Handoff(host.port);
-  final observer = _Handoff(host.port);
-  final requeued = BattleSession(port: host.port);
-  final clients = List.generate(
-    n,
-    (i) => BattleSession(
-      port: host.port,
-      transport: i == 0 && (recover || expire)
-          ? handoff
-          : expire && i == 2
-          ? observer
-          : null,
-    ),
-  );
+  final clients = List.generate(n, (_) => BattleSession(port: host.port));
   try {
     await Future.wait([for (var i = 0; i < n; i++) clients[i].join('user-$i')]);
     await until(
@@ -132,153 +73,9 @@ Future<void> trial(
       });
     }
 
-    var lostAtFinish = false;
-    Future<void> synchronize(int tick) async {
-      await until(() {
-        for (var i = 0; i < n; i++) {
-          final c = clients[i];
-          check(
-            c.stage == BattleStage.racing,
-            'At $tick received ${c.received}: ${c.error}',
-          );
-          paintClient(i);
-        }
-        return clients.every((c) => !c.reconnecting && c.received == tick);
-      });
-    }
-
     for (var j = 0; j < 1800; j++) {
-      if (expire && j == 50) {
-        await synchronize(j * 6);
-        check(clients.every((c) => c.individualDnf), 'DNF not negotiated');
-        await handoff.drop();
-        // The host starts its 300-tick clock on detach. The two socket
-        // callbacks can run in either order on a busy machine.
-        await until(() => detached && clients.first.reconnecting);
-        for (int t = 0; t < 299; t++) {
-          host.step();
-        }
-        check(departures.isEmpty, 'Seat expired early');
-        host.step();
-        check(
-          departures.single.endsWith('forfeit=false'),
-          'Expiry at tick 300',
-        );
-        clients.first.dispose();
-        handoff.link.complete();
-        // Also exercise a voluntary exit inside a three-step packet.
-        final firstActive = n == 2 ? 1 : 2;
-        final active = clients.skip(firstActive);
-        var observingFrom = 1;
-        Future<void> catchUp(int target) => until(() {
-          for (var i = observingFrom; i < n; i++) {
-            check(clients[i].stage != BattleStage.failed, clients[i].error);
-            paintClient(i);
-          }
-          return clients
-              .skip(observingFrom)
-              .every(
-                (c) =>
-                    c.stage == BattleStage.finished ||
-                    (c.received == target && c.pendingPackets <= 2),
-              );
-        });
-        await catchUp(600);
-        if (n > 2) {
-          detached = false;
-          await observer.drop();
-          await until(() => detached && clients[2].reconnecting);
-          host.step();
-          clients[1].forfeit();
-          observingFrom = firstActive;
-          await until(() => departures.length == 2);
-          check(departures.last.endsWith('forfeit=true'), 'Leave took grace');
-          host.step();
-          host.step();
-          observer.link.complete();
-          await catchUp(603);
-          check(clients[2].recoveries == 1, 'Missed retirement replay');
-        }
-        await requeued.join('user-0');
-        await until(() => requeued.stage == BattleStage.queued);
-        check(active.every((c) => c.order.isEmpty), 'Automatic victory');
-        for (var t = n == 2 ? 600 : 603; t < 10800; t += 30) {
-          for (var k = 0; k < 30; k++) {
-            host.step();
-          }
-          await catchUp(t + 30);
-          if (active.every((c) => c.stage == BattleStage.finished)) break;
-        }
-        for (final c in active) {
-          check(c.stage == BattleStage.finished, 'Race did not finish');
-          check(c.times[c.seat] != null, 'Finisher missing');
-          check(c.times[clients.first.seat] == null, 'DNF earned a time');
-          check(c.forfeits.length == firstActive - 1, 'Incorrect forfeits');
-          if (n > 2) {
-            check(c.forfeits.contains(clients[1].seat), 'Forfeit missing');
-          }
-          check(
-            c.order.take(active.length).every((i) => c.times[i] != null),
-            'DNF placed',
-          );
-          check(
-            c.times.join(',') == clients.last.times.join(',') &&
-                c.order.join(',') == clients.last.order.join(','),
-            'Results differ',
-          );
-        }
-        check(
-          requeued.stage == BattleStage.queued && requeued.received == 0,
-          'Old race affected new queue',
-        );
-        stdout.writeln(
-          '$n seats: expiry, forfeits=${firstActive - 1}, finishers=${active.length} and safe requeue passed.',
-        );
-        return;
-      }
-      if (recover &&
-          !lostAtFinish &&
-          worlds.last.racers.every(
-            (r) => r.finished || r.y > worlds.last.track.finishY - 450,
-          )) {
-        detached = false;
-        await handoff.drop();
-        await until(() => detached && clients.first.reconnecting);
-        lostAtFinish = true;
-      }
-      if (lostAtFinish &&
-          clients.last.stage == BattleStage.finished &&
-          !handoff.link.isCompleted) {
-        handoff.link.complete();
-        await until(() {
-          paintClient(0);
-          return !clients.first.reconnecting;
-        });
-      }
-      if (recover && (j == 70 || j == 215)) {
-        // The manual clock runs faster than real time. Do not include an
-        // arbitrary pre-existing socket backlog in the fixed outage length.
-        await synchronize(j * 6);
-        final pilot = clients.first;
-        pilot.steer = 1;
-        pilot.knife = true;
-        await handoff.drop();
-        await until(() => pilot.reconnecting);
-        check(pilot.steer == 0 && !pilot.knife, 'Controls not neutral');
-      }
-      if (recover && (j == 90 || j == 250)) {
-        handoff.link.complete();
-        // Keep painting while sockets drain independently, as on device.
-        await synchronize(j * 6);
-        await handoff.rejectUsedKey(clients.first.received);
-      }
       for (var k = 0; k < 6; k++) {
         host.step();
-      }
-      // Never let the accelerated host finish before the observer can
-      // trigger the last disconnect. A real race advances at 60 Hz.
-      if (recover && j >= 250 && !lostAtFinish) {
-        await synchronize((j + 1) * 6);
       }
       await Future<void>.delayed(const Duration(milliseconds: 4));
       for (var i = 0; i < n; i++) {
@@ -313,17 +110,10 @@ Future<void> trial(
       events.map((l) => l.join(',')).toSet().length == 1,
       'Divergent events',
     );
-    if (recover) {
-      check(lostAtFinish && clients.first.recoveries == 3, 'Missing handoff');
-      stdout.writeln(
-        'Three socket drops including the finish recovered with matching events and results.',
-      );
-    }
     stdout.writeln(
       '$n pilot views agreed on ${events.first.length} events, order and finish times.',
     );
   } finally {
-    requeued.dispose();
     for (final c in clients) {
       c.dispose();
     }
@@ -335,13 +125,14 @@ Future<void> queueTrial() async {
   final host = LocalRaceHost.authenticated(SeatTickets((id) async => id));
   await host.start(manual: true);
   final clients = List.generate(4, (_) => BattleSession(port: host.port));
-  final first = clients[0], duplicate = clients[1], rival = clients[2];
+  final early = clients[0], first = clients[1], rival = clients[2];
   final returning = clients[3];
   try {
+    await early.join('first');
+    await until(() => early.count == 1);
+    // The same pilot again. The newest connection takes the place.
     await first.join('first');
-    await until(() => first.count == 1);
-    await duplicate.join('first');
-    await until(() => duplicate.stage == BattleStage.failed);
+    await until(() => early.stage == BattleStage.failed && first.count == 1);
     for (var i = 0; i < 2700; i++) {
       host.step();
     }
@@ -376,7 +167,7 @@ Future<void> queueTrial() async {
     );
     check(rival.received == 0 && returning.received == 0, 'Premature race');
     stdout.writeln(
-      'Solo wait, duplicate, cancel, rejoin, 25s start and loading timeout passed.',
+      'Solo wait, second phone, cancel, rejoin, 25s start and loading timeout passed.',
     );
   } finally {
     for (final client in clients) {
@@ -579,100 +370,11 @@ Future<void> lobbyTrial() async {
   }
 }
 
-// A real loopback upgrade slower than the old two-second timeout, followed
-// by a delayed replay header. Both must share the one five-second deadline.
-Future<void> delayedResumeTrial() async {
-  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-  final client = BattleSession(port: server.port);
-  var attempts = 0;
-  final sockets = <WebSocket>[];
-  server.listen((request) async {
-    if (request.uri.path == '/ticket') {
-      request.response.write(jsonEncode({'ticket': 'local', 'v': 1}));
-      await request.response.close();
-      return;
-    }
-    final resume = request.uri.path == '/resume';
-    if (resume) {
-      attempts++;
-      await Future<void>.delayed(const Duration(milliseconds: 2200));
-    }
-    final socket = await WebSocketTransformer.upgrade(request);
-    sockets.add(socket);
-    void send(Map message) => socket.add(jsonEncode({'v': 1, ...message}));
-    void frame(int tick) => send({
-      'type': 'frame',
-      'tick': tick,
-      'steps': List.filled(3, List.filled(8, 0)),
-      'time': 0,
-      'order': [0, 1],
-      'hulls': [List.filled(17, null), List.filled(17, null)],
-      'ack': [-1, -1],
-    });
-    socket.listen((raw) {
-      final type = jsonDecode(raw as String)['type'];
-      if (type == 'ready') {
-        send({'type': 'queued', 'count': 2});
-        send({
-          'type': 'start',
-          'seat': 0,
-          'size': 2,
-          'hz': 60,
-          'seed': 123,
-          'resume': 'local-first',
-        });
-      } else if (type == 'loaded') {
-        frame(3);
-        socket.close(WebSocketStatus.goingAway);
-      }
-    });
-    if (resume) {
-      await Future<void>.delayed(const Duration(milliseconds: 1700));
-      if (socket.readyState != WebSocket.open) return;
-      send({
-        'type': 'resumed',
-        'after': 3,
-        'through': 6,
-        'seat': 0,
-        'seed': 123,
-        'resume': 'local-next',
-      });
-      frame(6);
-    } else {
-      send({'type': 'hello', 'lobby': 1});
-    }
-  });
-  try {
-    await client.join('local');
-    await until(() => client.stage == BattleStage.loading);
-    client.loaded();
-    await until(
-      () => client.recoveries == 1 || client.stage == BattleStage.failed,
-    );
-    check(
-      attempts == 1 && client.received == 6 && !client.reconnecting,
-      'Slow upgrade or delayed replay was interrupted',
-    );
-    stdout.writeln('Slow upgrade and replay completed on one attempt.');
-  } finally {
-    client.dispose();
-    for (final socket in sockets) {
-      await socket.close();
-    }
-    await server.close(force: true);
-  }
-}
-
 Future<void> main() async {
-  await delayedResumeTrial();
   await lobbyTrial();
   await cadenceTrial();
   await queueTrial();
   await trial(2, disconnect: true);
-  await trial(2, expire: true);
-  await trial(6, expire: true);
   await trial(2);
   await trial(6);
-  await trial(2, recover: true);
-  await trial(6, recover: true);
 }

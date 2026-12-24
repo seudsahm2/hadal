@@ -33,9 +33,8 @@ Future<void> boundaries() async {
   final old = (await gate.issue('valid'))!;
   final fresh = (await gate.issue('valid'))!;
   require(gate.claim(old) == null, 'Replaced ticket accepted');
-  require(gate.claim(fresh) == 'pilot', 'Failed claim');
-  gate.release('pilot');
-  require(gate.claim(fresh) == null, 'Replay after disconnect');
+  require(gate.claim(fresh)?.pilot == 'pilot', 'Failed claim');
+  require(gate.claim(fresh) == null, 'Ticket used twice');
   final host = LocalRaceHost.authenticated(gate);
   await host.start(manual: true);
   final client = BattleTransport(host.port);
@@ -46,7 +45,6 @@ Future<void> boundaries() async {
     final socket = await client.open(ticket);
     final done = socket.drain<void>();
     try {
-      await expectDenied(client.ticket('valid'), 401);
       try {
         final extra = await client.open(ticket);
         extra.listen((_) {});
@@ -63,7 +61,7 @@ Future<void> boundaries() async {
     await host.stop();
   }
   stdout.writeln(
-    'Build, invalid session, expiry, replacement, one seat and replay checks passed.',
+    'Build, invalid session, expiry, replacement and replay checks passed.',
   );
 }
 

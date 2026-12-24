@@ -32,7 +32,7 @@ Read this section and the latest entry in [the work log](ONLINE_BATTLE_LOG.md) b
 - [x] P01.3 Give every pilot the same warning rule, a direction to escape, a growl and a snap. Test a swept bite against moving boats even at boost. Apply hull loss, knockback and slowdown once per encounter. Never single out the local player, leader or a payer.
 - [x] P01.4 Verify rolling, depth changes, shields, stealth, weapon hits and team-wide stun. Preserve three weak-point hits, four seconds of safe passage and 50 Lumens. Test a real Trident volley and prevent duplicate payouts.
 - [ ] P01.5 Add disturbed water, scattered fish, suspended debris and den reveals in suitable darkness, ruins or caves. Make close-escape bonuses measurable and server-verified. Profile on a phone in a six-ship pack.
-- [ ] P01.6 Event agreement checked during socket recovery on loopback. Run identical recorded inputs on the server and clients. Compare guardian state, warnings, hits and dodges after packet loss and reconnect. Define a reusable behavior interface for the other seven future predators.
+- [x] P01.6 One predator class carries the guardian and the behaviour every later predator shares, proven with a second test predator. A phone that gets its packets late, in bursts or after lost connections sees the same guardian, bites, dodges and stuns as the host at every step.
 
 ## 02 · Identity, save data and Supabase
 
@@ -47,7 +47,7 @@ Read this section and the latest entry in [the work log](ONLINE_BATTLE_LOG.md) b
 
 - [x] P03.1 Run the actual race simulation headlessly for 2–6 human inputs and 1–3 laps. Use equal start distance, avoid solo-player catch-up rules and keep the race alive after the first finisher. Compare repeated seeds and placements.
 - [x] P03.2 Define the input contract, bounds, tick order, stale and duplicate handling, tap delivery and neutral controls on loss. Reject client results, speed overrides and impossible inputs. Exercise invalid and out-of-order messages.
-- [~] P03.3 Local test verified that visual tow cables expire on the existing timer. Build 12 local fixtures differ from the older six-seat reference in tether snapshots only. Check the active set across matched clients. Create versioned snapshots and event messages for every hull, pickup, cooldown, projectile, shield, creature and lap. Prove two local network clients receive the same countdown and final order.
+- [x] P03.3 Phones and host compute a race to the last digit, with their own sine, cosine and arctangent and a rules number in the protocol. Verified live: 989 of 989 frames between the PC and the cloud host, and no difference in any A56 race. The confirmed controls are the versioned event stream, so no snapshots of every hull and projectile are needed. Every phone reports to the host whether its race agreed.
 - [x] P03.4 Host rooms with a monotonic clock, loading barrier, timeout, synchronized start, race deadline, exact interpolated finish times, ties, withdrawals, spectating and clean shutdown. Six simultaneous crossings, exact ties and close finishes verified in memory. Planned shutdown and abrupt recovery expiry verified in memory. The time limit keeps finished pilots, tested locally. A planned restart of the live host during an A56 race cancelled it without penalty and the next race worked.
 - [x] P03.5 The host saves each result, inputs and Lumens through record_race with retries. Verified locally and with a scripted race on the live host. Rating changes follow in P07.1. Persist signed-off results, replay inputs, rules version and seed through one trusted path. Duplicate delivery and retries must produce one reward and rating change. Void a broken race without rank loss.
 
@@ -72,7 +72,7 @@ Read this section and the latest entry in [the work log](ONLINE_BATTLE_LOG.md) b
 - [~] P06.1 Show live position and a legible six-ship progress rail, player colors, callsigns, optional flags, nearby warnings, gaps ahead/behind, ping, lap splits, records and final lap. Check small screens and safe areas.
 - [~] P06.2 Apex Trident launch and hull response checked locally, build 14 installed on A56. Build 13 revised seven devices and effects. Slipwarp retained. All eight local chase-camera outcomes and action slots checked. A56 build 12 replay matched 37 activations across all eight items. Nearest guided volley gets a directional warning. Verify incoming volley warnings and cue priority on phones. Show targeting, rival health, incoming missile direction, creature cues and overtakes. Prioritize urgent cues during multiple attacks. Keep controls and the next opening clear.
 - [~] P06.3 Six local clients agree on timed results and shared places. Joint victory UI tested locally. Verify spectating and reconnect results. Add exact gaps, photo finishes, underwater podium and winner showcase.
-- [ ] P06.4 Show rank delta, XP, Lumens, unlocks, personal records, MVP and highlights for overtakes, accuracy, toughness and predator escapes. Offer rematch vote, instant requeue and a shareable victory card.
+- [x] P06.4 Results show counts, titles, saved Lumens, personal records, a rematch vote, a new search and a victory card to share. Verified live with scripted pilots and on the A56. Hits are counted instead of accuracy. The rank change follows in P07.1 and P07.2, XP and unlocks in P07.4.
 
 ## 07 · Rating, leaderboards and profiles
 

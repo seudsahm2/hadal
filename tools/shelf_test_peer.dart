@@ -19,10 +19,10 @@ class _DropOnce extends BattleTransport {
       socket = await super.open(ticket);
 
   @override
-  Future<WebSocket> resume(String key, int tick) async {
+  Future<WebSocket> resume(String key) async {
     final watch = Stopwatch()..start();
     try {
-      final next = await super.resume(key, tick);
+      final next = await super.resume(key);
       socket = next;
       stdout.writeln('Resume opened after ${watch.elapsedMilliseconds} ms');
       return next;

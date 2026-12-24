@@ -65,7 +65,7 @@ class LostHost extends BattleTransport {
   @override
   Future<WebSocket> open(String ticket) async => peer;
   @override
-  Future<WebSocket> resume(String key, int tick) async {
+  Future<WebSocket> resume(String key) async {
     attempts++;
     throw StateError('new process has no previous seat');
   }
@@ -149,6 +149,7 @@ void main() {
       'hz': 60,
       'seed': 431,
       'resume': 'old',
+      'hold': 2,
       'dnf': 1,
     });
     s.loaded();
@@ -163,7 +164,7 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 800));
     expect(s.reconnecting, isTrue);
     expect(transport.attempts, greaterThan(1));
-    await Future<void>.delayed(const Duration(milliseconds: 4500));
+    await Future<void>.delayed(const Duration(milliseconds: 1500));
     expect(s.stage, BattleStage.failed);
     expect(s.reconnecting, isFalse);
     expect(s.pilotFinished, isFalse);
