@@ -312,3 +312,23 @@ Two scripted guests on the PC raced through ngrok, course 448153701, no phone in
 Other connect medians from the PC in ms. Cloudflare tunnel region1 9 and region2 92, Paris 103, London 104, Milan 105, Frankfurt 125, Tel Aviv 154, Mumbai 177, Virginia 181, Cape Town 200, UAE 209. A56 LTE ping to 1.1.1.1 over 100 probes lost 16% with p50 55, p95 387 and max 3835 ms. The race stream is ordered TCP, so one lost packet holds back everything behind it.
 
 Not comparable one to one with the Online 16 S21 race. Both the network and the players changed. Next race the A56 against one scripted guest, then test a closer tunnel.
+
+## December 24 | P04.6, P05.1 closer tunnel, A56 race and Shelf combat
+
+Private preview only. Three internet races, same PC host on its own connection, times in ms.
+
+| Race | Fastest path | Trip p50 | Trip p95 | Input to screen p95 | Freezes |
+|---|---|---|---|---|---|
+| Two scripted guests, ngrok | 350 | 395 | 464 | 592 | 4 |
+| Two scripted guests, temporary Cloudflare tunnel (Marseille) | 271 | 309 | 340 | 474 | 1 |
+| A56 on LTE, ngrok, course 638780687 | 409 | 493 | 600 | 700 | 4, longest 101 |
+
+The A56 was steered over ADB against one scripted guest. Host p95 tick lateness was 8 ms in all three. Android thermal status 2. The temporary tunnel is closed.
+
+TCP connect medians from the PC and the A56 on LTE. Marseille 84 and 207, Milan 93 and 200, Paris 100 and 219, Frankfurt 109 and 202, Jeddah 135 and 242. A host in one of these places removes the second long crossing. No host was created.
+
+Offline Shelf combat. Rivals had no logic for the pods beside the racing line and collected 5.8 per race against 7.0 to 8.4 on the next three oceans. They now steer for pods and collect 6.4 to 8.0. Clipping a passage costs 22 hull, equal to a head-on. Bot races with a hull breach rose from 5% to 38% (target 30 to 90). The Echo leader stays on the player's route. The new hull rule changes the shared simulation, so the protocol is now `shelf-3` and older builds are asked to update. Saved shelf-replay fixtures need recording again.
+
+Duel bosses now scale with the series. An ace pilot won 30% of 30 duels before and 63% after, with every series winnable. Career tests now run six seeds per event. TapGate tests use their own clock. `sunlit_input_test` did not finish within 290 s on this PC, with or without these changes.
+
+Next race build 18 on the A56, then choose a host region.

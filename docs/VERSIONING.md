@@ -17,9 +17,13 @@ Each release advances the integer build across all stages, including promotions.
 
 Before distribution, record changes and compatibility, run tests and check, build without overriding Flutter version flags, verify the package name, signature and version, then test an upgrade with existing progress. Archive the artifact and SHA-256 under its full version. Use a fresh build number even when reverting a released change. Keep server protocol compatibility separate from marketing versions.
 
+## 1.1.0-beta.17+18
+
+Private Android profile. Shelf rivals collect pods, passage hits cost hull. Protocol `shelf-3`. Requires the matching host and rejects builds up to 17.
+
 ## 1.1.0-beta.16+17
 
-In development, not distributed. Builds 14 to 16 were installed on phones without advancing the manifest, so 17 is the next unused number. Adds per-stage race timing in Race Stats. The host stamps are optional and older builds ignore them.
+Private Android profile on the A56. Builds 14 to 16 were installed on phones without advancing the manifest, so 17 is the next unused number. Adds per-stage race timing in Race Stats. The host stamps are optional and older builds ignore them.
 
 ## 1.1.0-beta.12+13
 
