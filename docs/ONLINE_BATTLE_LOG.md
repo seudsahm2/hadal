@@ -389,3 +389,19 @@ The scripted guest had p95 of 62 to 82 and at most one freeze in the same races.
 The freezes are on the A56 Wi-Fi link. With the game idle, 200 of 200 pings to the router returned within 38 ms. During a race the router took up to 1581 ms and delayed replies arrived together. Pings to 1.1.1.1 in the same race peaked at 355 ms. Screenshots were not the cause. Power saving is the suspect, not proven. The shell is not allowed to force the low-latency mode, so build 20 requests it from the app while a race loads or runs (`RaceLink`). Fifteen related tests passed.
 
 Next compare build 20 on the same Wi-Fi with at least three races.
+
+## December 24 | P04.6 and P05.1 build 20 and the low-latency Wi-Fi mode
+
+Private preview only. A56 on build 20, same Wi-Fi, three races against one scripted guest through the Addis Ababa host. Results agreed. During race 1 Android listed the `hadal:race` lock with type 4, so the low-latency mode was granted. A56 times in ms.
+
+| Race | Trip p50 | Trip p95 | Input to screen p95 | Freezes | Longest |
+|---|---|---|---|---|---|
+| 1 | 51 | 214 | 356 | 5 | 1018 |
+| 2 | 50 | 150 | 268 | 5 | 831 |
+| 3 | 55 | 219 | 309 | 7 | 917 |
+
+Build 19 gave p95 of 248 to 510 with 5 to 10 freezes in six races. The slow trips look shorter, but the phone was hotter and the samples are small. The freezes remain, so power saving is not the main cause. The lock stays because it costs little and may help.
+
+Also ruled out as the cause: the host, Wi-Fi scans (none ran during the races), screenshots and a weak signal (-50 dBm). In race 3 the guest also had 5 short freezes, longest 165 ms, and one host tick was 100 ms late. Thermal status reached 3, so testing stopped.
+
+Next repeat on a different Wi-Fi network with a cool phone to separate the phone from the access point. Then decide how the client should play through a gap of up to one second.
