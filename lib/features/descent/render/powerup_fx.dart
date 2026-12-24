@@ -43,7 +43,24 @@ class PowerUpFx {
   static String asset(PowerUp p, PowerUpPart part) =>
       'assets/models/powerups_lod/${p.assetId.substring(4)}.${part.name}.glb';
 
-  /// Every baked part, for preloading.
+  // Shared 3D devices, projectiles and ship specials.
+  // Only the following projectile, trap and ship special meshes are used.
+  static final raceAssets = [
+    for(final p in PowerUp.values)
+      if(p!=PowerUp.slipwarpSurge) asset(p,PowerUpPart.core),
+    asset(PowerUp.pulsenetHook,PowerUpPart.tether),
+    asset(PowerUp.stingerSwarm,PowerUpPart.blast),
+    asset(PowerUp.apexTrident, PowerUpPart.bolt),
+    asset(PowerUp.stingerSwarm, PowerUpPart.missile),
+    asset(PowerUp.pulsenetHook, PowerUpPart.claw),
+    asset(PowerUp.anchorVortex, PowerUpPart.device),
+    asset(PowerUp.sonarDisruptor, PowerUpPart.pulse),
+    asset(PowerUp.apexTrident, PowerUpPart.blast),
+    asset(PowerUp.anchorVortex, PowerUpPart.vortex),
+    asset(PowerUp.slipwarpSurge, PowerUpPart.warp),
+  ];
+
+  /// Full library retained for model previews.
   static Iterable<String> get allAssets sync* {
     for (final e in parts.entries) {
       for (final part in e.value) {
@@ -61,14 +78,14 @@ class PowerUpFx {
 
   /// Signature glow colour of each power-up's model (its emissive core).
   static ui.Color glow(PowerUp p) => switch (p) {
-    PowerUp.apexTrident => const ui.Color(0xFF61FAFF),
-    PowerUp.stingerSwarm => const ui.Color(0xFFFF8F1F),
+    PowerUp.apexTrident => const ui.Color(0xFF50C8FF),
+    PowerUp.stingerSwarm => const ui.Color(0xFFFF6636),
     PowerUp.helixNova => const ui.Color(0xFFC6FF24),
-    PowerUp.forceAegis => const ui.Color(0xFFFFA824),
-    PowerUp.anchorVortex => const ui.Color(0xFF38F5FF),
+    PowerUp.forceAegis => const ui.Color(0xFFFFCB48),
+    PowerUp.anchorVortex => const ui.Color(0xFF22E8BC),
     PowerUp.slipwarpSurge => const ui.Color(0xFF3DF5FF),
     PowerUp.sonarDisruptor => const ui.Color(0xFFEB3DFF),
-    PowerUp.pulsenetHook => const ui.Color(0xFF8F5CFF),
+    PowerUp.pulsenetHook => const ui.Color(0xFFB592FF),
   };
 
   static final ShipPose _pose = ShipPose();
