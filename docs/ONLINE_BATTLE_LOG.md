@@ -332,3 +332,13 @@ Offline Shelf combat. Rivals had no logic for the pods beside the racing line an
 Duel bosses now scale with the series. An ace pilot won 30% of 30 duels before and 63% after, with every series winnable. Career tests now run six seeds per event. TapGate tests use their own clock. `sunlit_input_test` did not finish within 290 s on this PC, with or without these changes.
 
 Next race build 18 on the A56, then choose a host region.
+
+## December 24 | P04.6 and P05.1 build 18 and the cause of the long stalls
+
+Private preview only. A56 updated in place to 18, installed SHA-256 matched. Host restarted on `shelf-3`. The first scripted guest failed with "Race host unavailable" on one attempt, the failure also seen on December 23. The second attempt raced the A56 on LTE, course 263345467, both results agreed.
+
+Trip p95 was 1929 ms for the scripted guest on the PC and 1693 ms for the A56. The longest gap between accepted controls was 1134 and 1135 ms for the two seats, so both uploads stopped together. They share only the leg from the ngrok edge to this PC. Host p95 tick lateness was 8 ms and the A56 download excess was 99 ms at p95. This reproduces the December 23 delay and points to the home-hosted tunnel leg, not the simulation, the phone or its rendering.
+
+The client now tries a failed connection three times with fresh tickets. Answers from the host are not retried. Three new tests, the room tests and the loopback suite passed. This fix is in source after build 18. `dart compile exe --target-os linux` produced an 8.5 MB host. It has not been run or deployed.
+
+Next run the host in a European data centre and repeat the same A56 race. That needs an account, a cost decision and a private place for the host key.
