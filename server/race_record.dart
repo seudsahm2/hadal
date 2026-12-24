@@ -1,4 +1,5 @@
 import 'package:hadal/features/descent/sim/race_payout.dart';
+import 'package:hadal/features/descent/sim/race_rules.dart';
 
 import 'battle_room.dart';
 
@@ -77,7 +78,7 @@ class RaceRecord {
   ) => {
     'mode': mode,
     'outcome': outcome,
-    'rules': BattleReplay.currentRules,
+    'rules': raceRules,
     'seed': room.sim.seed,
     'laps': room.sim.track.laps,
     'seats': seats,

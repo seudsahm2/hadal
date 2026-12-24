@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:hadal/features/descent/sim/descent_tuning.dart';
+import 'package:hadal/features/descent/sim/exact_math.dart' as exact;
 import 'package:hadal/features/descent/sim/pilot_spec.dart';
 import 'package:hadal/features/descent/sim/ship_spec.dart';
 
@@ -238,7 +239,7 @@ class Racer {
       FlightMove.starboard => 1.0,
       _ => 0.0,
     };
-    final flick = tilt * math.sin(moveTime * math.pi / .36) * .89;
+    final flick = tilt * exact.sin(moveTime * math.pi / .36) * .89;
     return bank * (1 - knife) + k + barrel + tumbleRoll + flick;
   }
 
@@ -402,8 +403,8 @@ class ReefDragon {
   static const strikeTime = .14;
   static const reach = 69.0;
   double warningRange(double speed) => math.max(1150, (speed+swimSpeed)*1.04);
-  double xAt(double elapsed) => midX + side * (lane + 24 * math.sin(phase+elapsed*3.1));
-  double hAt(double elapsed) => baseH + 13*math.cos(phase+elapsed*3.8);
+  double xAt(double elapsed) => midX + side * (lane + 24 * exact.sin(phase+elapsed*3.1));
+  double hAt(double elapsed) => baseH + 13*exact.cos(phase+elapsed*3.8);
   double get eyeX => xAt(age);
   double get height => hAt(age);
   double get escapeX => midX - side*109;

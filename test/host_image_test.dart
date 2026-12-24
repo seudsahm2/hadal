@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/imports.dart';
+
 /// The cloud builds the race host from the files in the Dockerfile, minus what
 /// .dockerignore hides. A file missing from either only fails over there.
 void main() {
@@ -11,22 +13,7 @@ void main() {
       paths.any((p) => file == p || file.startsWith('$p/'));
 
   test('the host image contains every file the host needs', () {
-    final needed = <String>{};
-    void visit(String file) {
-      if (!needed.add(file)) return;
-      final import = RegExp('^(?:import|export|part) [\'"]([^\'"]+)[\'"]');
-      for (final line in lines(file)) {
-        final target = import.firstMatch(line)?.group(1);
-        if (target == null) continue;
-        if (target.startsWith('package:hadal/')) {
-          visit(target.replaceFirst('package:hadal/', 'lib/'));
-        } else if (!target.contains(':')) {
-          visit(Uri.parse(file).resolve(target).path);
-        }
-      }
-    }
-
-    visit('server/cloud/main.dart');
+    final needed = projectImports('server/cloud/main.dart');
     expect(needed.length, greaterThan(10));
 
     final copied = [

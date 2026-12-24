@@ -2,13 +2,15 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:hadal/features/descent/sim/race_rules.dart';
+
 import 'preview_auth.dart';
 
 /// The private preview's endpoint and public key are fixed at build time.
 class BattleTransport {
   const BattleTransport(this.port);
   final int port;
-  static const build = 'shelf-3';
+  static const build = raceBuild;
   static const host = String.fromEnvironment('SHELF_HOST');
   static const access = String.fromEnvironment('SHELF_ACCESS');
   static const modulus = String.fromEnvironment('SHELF_MODULUS');

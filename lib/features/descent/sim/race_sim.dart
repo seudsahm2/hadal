@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:hadal/features/descent/sim/bot_pilot.dart';
 import 'package:hadal/features/descent/sim/descent_rng.dart';
 import 'package:hadal/features/descent/sim/descent_tuning.dart';
+import 'package:hadal/features/descent/sim/exact_math.dart' as exact;
 import 'package:hadal/features/descent/sim/ocean_course.dart';
 import 'package:hadal/features/descent/sim/pilot_spec.dart';
 import 'package:hadal/features/descent/sim/ship_spec.dart';
@@ -433,7 +434,7 @@ class RaceSim {
     final maxStep = DescentTuning.bankRate * heft * ld.lateralMul * dt;
     bank += ((bankTarget - bank) * math.min(1.0, 7 * dt)).clamp(-maxStep, maxStep);
     final knifeK = 1 - 0.15 * r.knife;
-    final lift = math.sin(bank) / math.sin(DescentTuning.maxBank);
+    final lift = exact.sin(bank) / exact.sin(DescentTuning.maxBank);
     vx += lift * DescentTuning.lateralAccel * ld.lateralMul * knifeK * dt;
     vx -= vx * DescentTuning.lateralDamping * dt;
     final cap = DescentTuning.lateralMaxSpeed * ld.lateralMul * 1.6;
@@ -834,7 +835,7 @@ class RaceSim {
       r.moveTime = 0;
       return;
     }
-    final pulse = math.sin(math.pi * r.moveTime / .36);
+    final pulse = exact.sin(math.pi * r.moveTime / .36);
     switch (move) {
       case FlightMove.port:
       case FlightMove.starboard:
@@ -941,7 +942,7 @@ class RaceSim {
 
   int _airframe(Racer r) {
     final a = r.rollAngle;
-    final c = math.cos(a), sn = math.sin(a);
+    final c = exact.cos(a), sn = exact.sin(a);
     const span = DescentTuning.wingSpan;
     var k = 0;
     void put(double x, double y, double h) {
@@ -1457,7 +1458,7 @@ class RaceSim {
         final (ax, ay) = lock == null ? (nx, ny) : _aim(r, lock);
         final volley = _volleys + 1;
         for (final a in const [-PowerUpTuning.tridentSpread, 0.0, PowerUpTuning.tridentSpread]) {
-          final ca = math.cos(a), sa = math.sin(a);
+          final ca = exact.cos(a), sa = exact.sin(a);
           final s = _spawnShot(r, WeaponType.tridentBolt, ax * ca + ay * sa, -ax * sa + ay * ca,
               PowerUpTuning.tridentSpeed, PowerUpTuning.tridentLife);
           s?.volley = volley;
@@ -1479,7 +1480,7 @@ class RaceSim {
         final fan = lock == null ? 0.5 : 0.14;
         for (var k = 0; k < PowerUpTuning.swarmCount; k++) {
           final a = -fan + 2 * fan * k / (PowerUpTuning.swarmCount - 1);
-          final ca = math.cos(a), sa = math.sin(a);
+          final ca = exact.cos(a), sa = exact.sin(a);
           _spawnShot(r, WeaponType.bioluminescentSwarm, sx * ca + sy * sa, -sx * sa + sy * ca, DescentTuning.swarmSpeed,
                   PowerUpTuning.swarmLife)
               ?.target = lock?.index ?? -1;
@@ -1707,8 +1708,8 @@ class RaceSim {
             tx += best.vx * tgo;
             ty += best.vy * tgo;
           }
-          final desired = math.atan2(tx - s.x, ty - s.y);
-          final current = math.atan2(s.vx, s.vy);
+          final desired = exact.atan2(tx - s.x, ty - s.y);
+          final current = exact.atan2(s.vx, s.vy);
           final rate = guided ? PowerUpTuning.guidedTurn : switch (s.type) {
             WeaponType.tridentBolt => PowerUpTuning.tridentTurn,
             WeaponType.vortexTowHarpoon => PowerUpTuning.hookTurn,
@@ -1721,8 +1722,8 @@ class RaceSim {
           final turn = diff.clamp(-rate * dt, rate * dt);
           final speed = math.sqrt(s.vx * s.vx + s.vy * s.vy);
           final a = current + turn;
-          s.vx = math.sin(a) * speed;
-          s.vy = math.cos(a) * speed;
+          s.vx = exact.sin(a) * speed;
+          s.vy = exact.cos(a) * speed;
           if (guided) {
             // Match the lock's altitude, but never dive into the seabed
             // when it skims low.
@@ -2249,7 +2250,7 @@ class RaceSim {
       if (r.flakTimer <= 0) {
         r.flakTimer = AbilityTuning.flakInterval;
         for (final a in const [-0.22, 0.22]) {
-          _spawnShot(r, WeaponType.trenchBouncerFlak, math.sin(a), -math.cos(a), DescentTuning.flakSpeed, DescentTuning.flakLife * 0.6);
+          _spawnShot(r, WeaponType.trenchBouncerFlak, exact.sin(a), -exact.cos(a), DescentTuning.flakSpeed, DescentTuning.flakLife * 0.6);
         }
       }
       const shred = AbilityTuning.flakShredRadius;

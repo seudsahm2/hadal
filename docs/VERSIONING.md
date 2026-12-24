@@ -17,6 +17,18 @@ Each release advances the integer build across all stages, including promotions.
 
 Before distribution, record changes and compatibility, run tests and check, build without overriding Flutter version flags, verify the package name, signature and version, then test an upgrade with existing progress. Archive the artifact and SHA-256 under its full version. Use a fresh build number even when reverting a released change. Keep server protocol compatibility separate from marketing versions.
 
+## 1.1.0-beta.25+26
+
+Private Android profile. The phone computes a race exactly as the host does. Protocol `shelf-4.2`. Requires the matching race host, and that host refuses version 25 and older. The last part of the protocol is the rules number in `lib/features/descent/sim/race_rules.dart`.
+
+## 1.1.0-beta.24+25
+
+Private Android profile. Results show counts, titles, saved rewards and records. Race Again keeps the same pilots together, and a victory card can be shared. Protocol `shelf-3`. Installed on the A56 only and replaced by 26 before use.
+
+## 1.1.0-beta.23+24
+
+Private Android profile. Saves follow the account, and Google can be linked. Protocol `shelf-3`, unchanged.
+
 ## 1.1.0-beta.22+23
 
 Private Android profile. A stunned or broken ship keeps drifting on screen while packets are missing, instead of freezing. Protocol `shelf-3`, unchanged.

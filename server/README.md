@@ -57,7 +57,7 @@ For an explicitly scripted integration check only, an operator can run `dart --p
 
 ## Protocol v1
 
-Use the native Dart `BattleTransport` on a trusted development machine. Both requests require `X-Hadal-Build: shelf-3`. The host accepts no query parameters or browser origins.
+Use the native Dart `BattleTransport` on a trusted development machine. Both requests require `X-Hadal-Build` with the value of `raceBuild` in `lib/features/descent/sim/race_rules.dart`. The host accepts no query parameters or browser origins.
 
 1. Send an empty POST to `http://127.0.0.1:8787/ticket` with a Supabase access token as the bearer credential. The host resolves the user through the configured project's HTTPS Auth endpoint.
 2. Use the returned single-use ticket as the bearer credential for `ws://127.0.0.1:8787/battle` within 15 seconds. Issuing a replacement invalidates the earlier ticket. One active connection is allowed per verified pilot on this host. Never pass credentials in URLs or log them.

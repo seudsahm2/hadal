@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:hadal/features/descent/sim/pilot_spec.dart';
 import 'package:hadal/features/descent/sim/race_entities.dart';
 import 'package:hadal/features/descent/sim/race_rows.dart';
+import 'package:hadal/features/descent/sim/race_rules.dart';
 import 'package:hadal/features/descent/sim/race_sim.dart';
 
 import 'race_tally.dart';

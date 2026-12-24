@@ -40,6 +40,13 @@ class RaceAgreement {
     if (firstTick < 0) firstTick = sim.ticks;
   }
 
+  /// For the host's race report. Anything but zero means the two played
+  /// different races and the phone had to be moved onto the host's.
+  Map<String, int> summary() => {
+    'differ': differed,
+    if (differed > 0) 'differAt': firstTick,
+  };
+
   static bool _same(Object? a, Object? b) {
     if (a is List && b is List) {
       if (a.length != b.length) return false;

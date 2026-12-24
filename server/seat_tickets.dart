@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:hadal/features/descent/sim/race_rules.dart';
+
 class NameTaken implements Exception {}
 
 typedef NamedPilot = Future<String?> Function(String token, String name);
@@ -94,7 +96,7 @@ class SeatTickets {
     return () => timer.elapsedMilliseconds;
   }
 
-  static const build = 'shelf-3';
+  static const build = raceBuild;
   static const lifetimeMs = 15000;
   final _random = Random.secure();
   final _tickets = <String, ({String pilot, String name, int until})>{};

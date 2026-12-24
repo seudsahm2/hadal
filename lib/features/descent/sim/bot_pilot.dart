@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:hadal/features/descent/sim/descent_rng.dart';
 import 'package:hadal/features/descent/sim/descent_tuning.dart';
+import 'package:hadal/features/descent/sim/exact_math.dart' as exact;
 import 'package:hadal/features/descent/sim/ocean_course.dart';
 import 'package:hadal/features/descent/sim/race_entities.dart';
 import 'package:hadal/features/descent/sim/race_sim.dart';
@@ -58,7 +59,7 @@ class BotPilot {
     // PD steering toward the planned line (lateral and vertical).
     var err = _targetX - r.x;
     // Sonar Disruptor: a scrambled bot loses its line and weaves.
-    if (r.disrupted) err += math.sin(sim.time * 6.5 + r.index * 2.1) * 90;
+    if (r.disrupted) err += exact.sin(sim.time * 6.5 + r.index * 2.1) * 90;
     // Damp against the line's own motion (feed-forward), not against zero:
     // on a slalom line plain damping trailed it into the spires.
     r.steer = ((err * 0.022 - (r.vx - _lineVx) * 0.0032) * _steerGain).clamp(-1.0, 1.0);

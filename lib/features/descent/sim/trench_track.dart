@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:hadal/features/descent/sim/exact_math.dart' as exact;
 import 'package:hadal/features/descent/sim/race_entities.dart' show PowerUp;
 
 import 'package:hadal/features/descent/sim/descent_rng.dart';
@@ -115,9 +116,9 @@ class JellySpawn {
   final double freq;
   final double phase;
 
-  double xAt(double t) => x + amp * math.sin(t * freq + phase);
-  double yAt(double t) => y + 10 * math.sin(t * freq * 1.7 + phase);
-  double hAt(double t) => h + 22 * math.sin(t * freq * 0.9 + phase * 1.3);
+  double xAt(double t) => x + amp * exact.sin(t * freq + phase);
+  double yAt(double t) => y + 10 * exact.sin(t * freq * 1.7 + phase);
+  double hAt(double t) => h + 22 * exact.sin(t * freq * 0.9 + phase * 1.3);
 }
 
 class Vent {
@@ -175,16 +176,16 @@ class Patrol {
   int grazeMask = 0;
 
   double xAt(double t) =>
-      xMin + (xMax - xMin) * (0.5 + 0.5 * math.sin(t * speed + phase));
+      xMin + (xMax - xMin) * (0.5 + 0.5 * exact.sin(t * speed + phase));
   double yAt(double t) =>
       y +
       (kind == PatrolKind.stingray ? 30.0 : 8.0) *
-          math.sin(t * speed * 1.7 + phase);
+          exact.sin(t * speed * 1.7 + phase);
   double hAt(double t) =>
-      h + (kind == PatrolKind.stingray ? 26.0 : 10.0) * math.sin(t * speed * 1.3 + phase);
+      h + (kind == PatrolKind.stingray ? 26.0 : 10.0) * exact.sin(t * speed * 1.3 + phase);
 
   /// +1 while swimming toward +x.
-  double dirAt(double t) => math.cos(t * speed + phase) >= 0 ? 1 : -1;
+  double dirAt(double t) => exact.cos(t * speed + phase) >= 0 ? 1 : -1;
 
   /// Body modelled as a horizontal capsule.
   double get halfLength => kind == PatrolKind.eel ? 42 : 30;
@@ -211,13 +212,13 @@ class CurrentRibbon {
   final double phase;
 
   double xAt(double y) =>
-      cx + amp * math.sin((y - y0) / (y1 - y0) * math.pi * 2 * waves + phase);
+      cx + amp * exact.sin((y - y0) / (y1 - y0) * math.pi * 2 * waves + phase);
 
   /// The ribbon drifts up and down too: ride it in 3D.
   double hAt(double y) =>
       70 +
       34 *
-          math.sin(
+          exact.sin(
             (y - y0) / (y1 - y0) * math.pi * 2 * waves * 0.7 + phase * 1.7,
           );
 }
@@ -555,7 +556,7 @@ class TrenchTrack {
     ceil[i]=blend(a.$5,b.$5);
     final split=1-_smooth(180,1510,(s-forkY).abs());
     lineX[i]=x-158*split;
-    lineH[i]=floor[i]+69+13*math.sin(s*.0021);
+    lineH[i]=floor[i]+69+13*exact.sin(s*.0021);
   }
 
   static TrenchTrack generate(int seed, {int laps = 1, OceanCourse? course}) {
@@ -588,7 +589,7 @@ class TrenchTrack {
         t.lineH[i] = pc.lineW(v).clamp(40.0, 260.0);
       } else {
         final half =
-            roadHalf + 40 * math.sin(y / 1300 + p1) + 18 * math.sin(y / 430 + p2);
+            roadHalf + 40 * exact.sin(y / 1300 + p1) + 18 * exact.sin(y / 430 + p2);
         var l = center - half, r = center + half;
         var lx = center, lh = DescentTuning.cruiseAltitude;
         // Funnel smoothly into / out of the neighbouring set pieces.

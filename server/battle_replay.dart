@@ -8,9 +8,8 @@ class BattleReplay {
       seats = room.members,
       laps = room.sim.track.laps,
       fairCombat = room.sim.fairCombat,
-      rules = currentRules;
+      rules = raceRules;
 
-  static const currentRules = 1;
   final int seed, laps, rules;
   final bool fairCombat;
   final List<String> seats;
@@ -50,7 +49,7 @@ class BattleReplay {
     required int laps,
   }) {
     final saved = jsonDecode(utf8.decode(zlib.decode(base64Decode(encoded))));
-    if (saved['rules'] != currentRules) {
+    if (saved['rules'] != raceRules) {
       throw FormatException('Saved under rules ${saved['rules']}');
     }
     final room = BattleRoom._seated(seats, seed, laps, saved['combat'] as bool);

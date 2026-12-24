@@ -3,6 +3,8 @@ import 'dart:io' show ZLibDecoder;
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'exact_math.dart' as exact;
+
 part 'course_data.g.dart';
 
 class _PieceData {
@@ -50,11 +52,12 @@ class CoursePiece {
     var x = 0.0, z = 0.0;
     for (var i = 0; i < rowCount; i++) {
       final t = i * rowStep / length;
-      final a = bend * (t - math.sin(2*math.pi*t)/(2*math.pi));
-      final wave = math.pow(math.sin(math.pi*t), 2).toDouble();
+      final a = bend * (t - exact.sin(2*math.pi*t)/(2*math.pi));
+      final rise = exact.sin(math.pi*t);
+      final wave = rise * rise;
       if (i > 0) {
-        x += rowStep * math.sin(a);
-        z += rowStep * math.cos(a);
+        x += rowStep * exact.sin(a);
+        z += rowStep * exact.cos(a);
       }
       _path!.setAll(5*i, [x.round(), (-95*wave).round(), z.round(),
         (1000*a).round(), (-50*bend*wave).round()]);

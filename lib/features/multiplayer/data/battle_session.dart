@@ -857,7 +857,10 @@ class BattleSession {
       times = [for (final r in sim.racers) r.finishTime];
       counts = RaceCounts.parse(frame['stats'], count);
       // One small diagnostic per finished race. Hosts may ignore it.
-      _tell({'type': 'timing', 'ms': metrics.timing.summary()});
+      _tell({
+        'type': 'timing',
+        'ms': {...metrics.timing.summary(), ...agreement.summary()},
+      });
       if (!_staysOpen) _hangUp();
       _stage(BattleStage.finished);
     }
