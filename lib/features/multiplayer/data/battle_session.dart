@@ -1,0 +1,686 @@
+import 'dart:async';
+import 'dart:collection';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:hadal/features/descent/sim/pilot_spec.dart';
+import 'package:hadal/features/descent/sim/race_entities.dart';
+import 'package:hadal/features/descent/sim/race_sim.dart';
+import 'package:hadal/features/multiplayer/data/battle_transport.dart';
+import 'finish_ledger.dart';
+import 'race_metrics.dart';
+import 'rival_motion.dart';
+import 'steering_preview.dart';
+
+enum BattleStage { connecting, queued, loading, racing, finished, failed }
+
+/// Native prototype, one active transport per seat. The renderer consumes confirmed
+/// steps in order. It never runs AI or awards ranked progress.
+class BattleSession {
+  // Only the private profiling entry point can arm this one-shot check.
+  static void Function(WebSocket)? profilePrivateSocket;
+  BattleSession({
+    this.port = 8787,
+    this.pilotName = '',
+    this.invite = '',
+    BattleTransport? transport,
+  }) : _transport = transport ?? BattleTransport(port);
+  final String pilotName, invite;
+  final metrics = RaceMetrics();
+  final preview = SteeringPreview();
+  final rivals = RivalMotion();
+  double _sentSteer = 0, _sentClimb = 0;
+  List<String> names = const [];
+  String roomCode = '';
+  int votes = 0, waitingMs = 0;
+  bool voted = false, host = false, lobbyEnabled = false;
+  final _sinceQueueUpdate = Stopwatch();
+  int get waitSeconds =>
+      (waitingMs + _sinceQueueUpdate.elapsedMilliseconds) ~/ 1000;
+  String nameAt(int i) => i < names.length ? names[i] : 'P${i + 1}';
+  void startNow() {
+    if (stage == BattleStage.queued && count >= 2 && lobbyEnabled) {
+      _send({'type': 'startNow'});
+    }
+  }
+
+  final int port;
+  final BattleTransport _transport;
+  String? _resumeKey;
+  Timer? _grace;
+  bool get reconnecting => _grace != null;
+  int? _through;
+  bool _draining = false;
+  int recoveries = 0;
+  BattleStage stage = BattleStage.connecting;
+  void Function()? changed;
+  int count = 0, seat = -1, seed = 0;
+  int _received = 0, _seq = 0;
+  int get received => _received;
+  int get pendingPackets => _frames.length;
+  String error = '';
+  bool nameConflict = false;
+  void _nameTaken() {
+    nameConflict = true;
+    fail('Choose another name to continue. Your room choice is saved.');
+  }
+
+  WebSocket? _socket;
+  StreamSubscription<dynamic>? _incoming;
+  int playbackPauses = 0;
+  bool _disposed = false, _loaded = false, _final = false;
+  Timer? _watchdog;
+  final _frames = Queue<Map>();
+  int _offset = 0;
+  final _clock = ConfirmedClock();
+  Timer? _controls;
+  Timer? _away;
+  bool _pilotFinished = false;
+  bool _focused = true;
+  bool _hidden = false;
+
+  void setActivity({required bool focused, required bool hidden}) {
+    if (_disposed) return;
+    if (_focused && !focused) neutral();
+    _focused = focused;
+    _hidden = hidden;
+    if (!focused || hidden) {
+      rivals.reset();
+      metrics.breakWindow();
+    }
+    _syncActivity();
+  }
+
+  void _syncActivity() {
+    if (reconnecting ||
+        !_focused ||
+        _pilotFinished ||
+        _final ||
+        stage != BattleStage.racing) {
+      _controls?.cancel();
+      _controls = null;
+      preview.reset();
+    } else {
+      _controls ??= Timer.periodic(
+        const Duration(microseconds: 33333),
+        (_) => _sendControls(),
+      );
+    }
+    if (!_hidden ||
+        _final ||
+        stage == BattleStage.finished ||
+        stage == BattleStage.failed) {
+      _away?.cancel();
+      _away = null;
+      return;
+    }
+    // Preserve a private lobby while the host sends an invitation. Live
+    // races have a bounded replay buffer of 100 packets at 20 Hz.
+    final lobby = stage == BattleStage.queued && roomCode.isNotEmpty;
+    _away ??= Timer(Duration(seconds: lobby ? 90 : 5), () {
+      if (_hidden && !_disposed && !_final) {
+        fail('Disconnected while away. Find a race or rejoin your friends.');
+      }
+    });
+  }
+
+  double steer = 0, climb = 0;
+  bool knife = false;
+  int taps = 0;
+  FlightMove? move;
+  List<int> order = const [];
+  List<double?> times = const [];
+  final _finishes = FinishLedger();
+
+  int? placeOf(int i) {
+    final t = times[i];
+    if (t == null) return null;
+    return 1 + times.where((other) => other != null && other < t).length;
+  }
+
+  String get resultTitle {
+    if (placeOf(seat) != 1) return 'Race complete';
+    return times.where((t) => t == times[seat]).length > 1
+        ? 'Joint victory'
+        : 'Victory';
+  }
+
+  String resultTime(int i) {
+    final t = times[i];
+    if (t == null) return forfeits.contains(i) ? 'FORFEIT' : 'DNF';
+    // Show extra precision only for distinct crossings that look identical.
+    for (var digits = 3; digits <= 6; digits++) {
+      final label = t.toStringAsFixed(digits);
+      if (!times.any(
+        (v) => v != null && v != t && v.toStringAsFixed(digits) == label,
+      )) {
+        return '$label s';
+      }
+    }
+    return '${t.toStringAsFixed(6)} s';
+  }
+
+  bool individualDnf = false;
+  bool fairCombat = false;
+  final forfeits = <int>{};
+  final _retired = <int>{};
+  bool get pilotFinished => _pilotFinished;
+  List<RacerSetup> get roster => [
+    for (int i = 0; i < count; i++)
+      RacerSetup(pilot: PilotSpec.nami, callsign: nameAt(i), isHuman: true),
+  ];
+
+  void _stage(BattleStage next) {
+    if (_disposed) return;
+    if (stage != next) {
+      _away?.cancel();
+      _away = null;
+    }
+    stage = next;
+    _syncActivity();
+    changed?.call();
+  }
+
+  void _timeout(int seconds) {
+    _watchdog?.cancel();
+    _watchdog = Timer(
+      Duration(seconds: seconds),
+      () => fail('Race host timed out.'),
+    );
+  }
+
+  Future<void> join(String token) async {
+    if (_disposed || stage != BattleStage.connecting || _socket != null) return;
+
+    try {
+      final ticket = await _transport.ticket(token, pilotName: pilotName);
+      if (_disposed || stage != BattleStage.connecting) return;
+      final socket = await _transport.open(ticket);
+      if (_disposed || stage != BattleStage.connecting) {
+        await socket.close();
+        return;
+      }
+      _timeout(12);
+      _listen(socket);
+    } on TicketDenied catch (e) {
+      if (e.status == 409) return _nameTaken();
+      fail(
+        e.status == 412
+            ? 'Update HADAL to join this race.'
+            : 'Seat unavailable. Check your session or close the other game.',
+      );
+    } catch (_) {
+      fail('Race host unavailable. Check your connection and try again.');
+    }
+  }
+
+  void _listen(WebSocket socket) {
+    _socket = socket;
+    socket.pingInterval = const Duration(seconds: 8);
+    _incoming = socket.listen(
+      (raw) {
+        if (!identical(_socket, socket) ||
+            _disposed ||
+            stage == BattleStage.failed ||
+            _final) {
+          return;
+        }
+        try {
+          receivePacket(jsonDecode(raw as String) as Map);
+        } catch (_) {
+          fail('The race stream was interrupted.');
+        }
+      },
+      onError: (Object _) => _lost(socket),
+      onDone: () => _lost(socket),
+      cancelOnError: true,
+    );
+  }
+
+  void _watchStream() {
+    if (_resumeKey == null) return _timeout(8);
+    _watchdog?.cancel();
+    // The original five-second deadline already covers the handshake and
+    // missing frames. Don't interrupt a slow replay with another reconnect.
+    if (reconnecting) return;
+    final socket = _socket!;
+    _watchdog = Timer(const Duration(milliseconds: 1500), () => _lost(socket));
+  }
+
+  void _lost(WebSocket socket) {
+    if (!identical(_socket, socket) ||
+        _disposed ||
+        _final ||
+        stage == BattleStage.failed) {
+      return;
+    }
+    if (stage != BattleStage.racing || _resumeKey == null) {
+      return fail('Disconnected from the race host.');
+    }
+    _socket = null;
+    rivals.reset();
+    socket.close();
+    _releaseStream();
+    _watchdog?.cancel();
+    _through = null;
+    _grace ??= Timer(const Duration(seconds: 5), () {
+      fail('Recovery expired. No race result confirmed.');
+    });
+    _syncActivity();
+    neutral();
+    metrics.breakWindow();
+    changed?.call();
+    unawaited(_rejoin());
+  }
+
+  Future<void> _rejoin() async {
+    while (!_disposed && reconnecting && stage == BattleStage.racing) {
+      try {
+        final socket = await _transport.resume(_resumeKey!, _received);
+        if (_disposed || !reconnecting || stage != BattleStage.racing) {
+          await socket.close(4001);
+          return;
+        }
+        _listen(socket);
+        _watchStream();
+        return;
+      } catch (_) {
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      }
+    }
+  }
+
+  void _caughtUp() {
+    if (_through != _received) return;
+    _through = null;
+    _grace?.cancel();
+    _grace = null;
+    recoveries++;
+    _draining = true;
+    if (!_final) _watchStream();
+    neutral();
+    _syncActivity();
+    changed?.call();
+  }
+
+  void _send(Map<String, Object> packet) {
+    if (!_disposed && !_final && stage != BattleStage.failed) {
+      final socket = _socket;
+      if (socket == null) return;
+      if (socket.readyState != WebSocket.open) return _lost(socket);
+      try {
+        socket.add(jsonEncode(packet));
+      } on StateError {
+        // The control timer can fire between sink closure and stream onDone.
+        _lost(socket);
+      }
+    }
+  }
+
+  /// Consume one ordered host packet from the transport or a local replay.
+  void receivePacket(Map m) {
+    if (_disposed || _final || stage == BattleStage.failed) return;
+    switch (m['type']) {
+      case 'hello':
+        if (m['v'] != 1) return fail('Incompatible host.');
+        lobbyEnabled = m['lobby'] == 1;
+        if (!lobbyEnabled && invite.isNotEmpty) {
+          return fail('Friend rooms require an updated host.');
+        }
+        _send({
+          'type': 'ready',
+          'resume': 1,
+          'dnf': 1,
+          'combat': 1,
+          'v': 1,
+          if (pilotName.isNotEmpty) 'name': pilotName,
+          if (invite.isNotEmpty) 'invite': invite,
+        });
+      case 'nameTaken':
+        return _nameTaken();
+      case 'denied':
+        fail('Room unavailable. Check the code or ask for a new room.');
+      case 'queued':
+        _watchdog?.cancel();
+        count = m['count'] as int;
+        names = (m['names'] as List?)?.cast<String>() ?? const [];
+        roomCode = m['room'] as String? ?? '';
+        host = m['host'] == true;
+        voted = m['voted'] == true;
+        votes = m['votes'] as int? ?? 0;
+        waitingMs = m['wait'] as int? ?? 0;
+        _sinceQueueUpdate
+          ..reset()
+          ..start();
+        _stage(BattleStage.queued);
+      case 'start':
+        count = m['size'] as int;
+        names = (m['names'] as List?)?.cast<String>() ?? names;
+        seat = m['seat'] as int;
+        seed = m['seed'] as int;
+        if (stage != BattleStage.queued ||
+            m['v'] != 1 ||
+            m['hz'] != 60 ||
+            count < 2 ||
+            count > 6 ||
+            seat < 0 ||
+            seat >= count) {
+          return fail('Invalid race assignment.');
+        }
+        _resumeKey = m['resume'] as String?;
+        individualDnf = m['dnf'] == 1;
+        fairCombat = m['combat'] == 1;
+        _timeout(65);
+        _stage(BattleStage.loading);
+      case 'resumed':
+        final through = m['through'] as int;
+        if (!reconnecting ||
+            _through != null ||
+            m['v'] != 1 ||
+            m['seed'] != seed ||
+            m['seat'] != seat ||
+            m['after'] != _received ||
+            through < _received ||
+            through - _received > 300 ||
+            m['resume'] is! String) {
+          return fail('Invalid recovery snapshot.');
+        }
+        _resumeKey = m['resume'] as String;
+        _through = through;
+        _caughtUp();
+      case 'frame':
+      case 'finish':
+        final steps = m['steps'] as List;
+        if (!_loaded ||
+            m['v'] != 1 ||
+            steps.isEmpty ||
+            steps.length > 3 ||
+            m['tick'] != _received + steps.length ||
+            (reconnecting && _through == null) ||
+            _frames.length >= (reconnecting || _draining ? 108 : 100) ||
+            (m['hulls'] as List).length != count ||
+            steps.any((s) => s is! List || s.length != 4 * count)) {
+          return fail('Race out of sync. Return to the dock and rejoin.');
+        }
+        for (final out in (m['retired'] as List? ?? const [])) {
+          if (!individualDnf ||
+              out is! List ||
+              out.length != 3 ||
+              out[0] is! int ||
+              out[0] < 0 ||
+              out[0] >= steps.length ||
+              out[1] is! int ||
+              out[1] < 0 ||
+              out[1] >= count ||
+              out[1] == seat ||
+              out[2] is! bool ||
+              !_retired.add(out[1])) {
+            return fail('Invalid race departure.');
+          }
+        }
+        if (!_finishes.accept(m, count, _retired)) {
+          return fail('Invalid race results.');
+        }
+        _received = m['tick'] as int;
+        final timing = m['ackTick'];
+        final applied = timing is List && timing.length == count
+            ? timing[seat]
+            : null;
+        metrics.received(
+          (m['ack'] as List)[seat] as int,
+          tick: _received,
+          applied:
+              applied is int &&
+                  _focused &&
+                  !_hidden &&
+                  !reconnecting &&
+                  !_draining &&
+                  _incoming?.isPaused != true
+              ? applied
+              : null,
+        );
+        _frames.add(m);
+        _final = m['type'] == 'finish';
+        if (_final) {
+          _watchdog?.cancel();
+        } else {
+          _watchStream();
+        }
+        if (stage == BattleStage.loading) {
+          _stage(BattleStage.racing);
+        }
+        _caughtUp();
+        if (invite == 'create' &&
+            !_final &&
+            !reconnecting &&
+            _received >= 720 &&
+            profilePrivateSocket != null &&
+            _socket != null) {
+          final probe = profilePrivateSocket!;
+          profilePrivateSocket = null;
+          probe(_socket!);
+        }
+        // A single socket burst can span multiple paints. Apply backpressure
+        // before the hard limit, preserving every authoritative step.
+        if (!_final && _frames.length >= 80 && !_disposed) {
+          _incoming!.pause();
+          playbackPauses++;
+          _timeout(5);
+        }
+        if (_final) _syncActivity();
+      case 'void':
+        fail(switch (m['reason']) {
+          'restart' => 'Host restarting. Race cancelled without penalty.',
+          'disconnected' => 'A pilot disconnected. Race cancelled.',
+          'timeout' ||
+          'loading timeout' => 'Race timed out. No result recorded.',
+          _ => 'Race cancelled. No result recorded.',
+        });
+    }
+  }
+
+  bool get courseReady => _loaded;
+  void loaded() {
+    if (_loaded || stage != BattleStage.loading || _disposed) return;
+    _loaded = true;
+    scheduleMicrotask(() {
+      if (!_disposed && stage == BattleStage.loading) changed?.call();
+    });
+    _send({'type': 'loaded'});
+  }
+
+  void neutral() {
+    preview.reset();
+    steer = climb = 0;
+    knife = false;
+    taps = 0;
+    move = null;
+    _sendControls();
+  }
+
+  // Sample held controls even while the raster thread misses a vsync.
+  void _sendControls() {
+    if (!_final &&
+        !_disposed &&
+        stage == BattleStage.racing &&
+        _controls?.isActive == true) {
+      metrics.sent(++_seq);
+      _sentSteer = steer;
+      _sentClimb = climb;
+      _send({
+        'type': 'input',
+        'seq': _seq,
+        'steer': steer,
+        'climb': climb,
+        'buttons': taps | (knife ? 16 : 0),
+        if (move != null) 'move': move!.index,
+      });
+      taps = 0;
+      move = null;
+    }
+  }
+
+  /// Apply one host-confirmed tick, also used by offline rendering replays.
+  static void stepConfirmed(RaceSim sim, List input) {
+    for (final r in sim.racers) {
+      final i = 4 * r.index;
+      r.steer = (input[i] as num).toDouble();
+      r.climb = (input[i + 1] as num).toDouble();
+      final flags = input[i + 2] as int;
+      r.boostPressed = flags & 1 != 0;
+      r.rollPressed = flags & 2 != 0;
+      r.itemPressed = flags & 4 != 0;
+      r.specialPressed = flags & 8 != 0;
+      r.knifeHeld = flags & 16 != 0;
+      final skill = input[i + 3] as int;
+      r.requestedMove = skill < 0 ? null : FlightMove.values[skill];
+    }
+    sim.step();
+  }
+
+  double advance(double seconds, RaceSim sim, void Function() effects) {
+    if (stage != BattleStage.racing || _disposed) return 0;
+    if (taps != 0 || move != null) _sendControls();
+    // The host sends three ticks at once. Prime one extra packet, then
+    // play at the display cadence instead of repaying every network stall
+    // as a single jump on the next packet.
+    final available = _received - sim.ticks;
+    if (available <= 12) _draining = false;
+    metrics.maxBuffered = math.max(metrics.maxBuffered, available);
+    if (_clock.playing && available == 0 && !_final) metrics.starvedFrames++;
+    var budget = _clock.budget(
+      seconds,
+      available,
+      _final,
+      target: reconnecting || _draining ? null : metrics.playbackTarget,
+      playedTick: sim.ticks,
+    );
+    if (!_clock.playing) return 0;
+    while (_frames.isNotEmpty && budget-- > 0) {
+      final packet = _frames.first;
+      final steps = packet['steps'] as List;
+      for (final out in (packet['retired'] as List? ?? const [])) {
+        if (out[0] != _offset) continue;
+        sim.retirePilot(out[1]);
+        if (out[2]) forfeits.add(out[1]);
+      }
+      final input = steps[_offset++] as List;
+      stepConfirmed(sim, input);
+      rivals.observeStep(sim);
+      effects();
+      _clock.played();
+      if (_offset == steps.length) {
+        _offset = 0;
+        _frames.removeFirst();
+        _correct(sim, packet);
+      }
+    }
+    if (_frames.length <= 20 && _incoming?.isPaused == true) {
+      _incoming!.resume();
+      _watchStream();
+    }
+    final remainder = _clock.remainder(_frames.isEmpty && !_final);
+    if (_focused && !_hidden && !reconnecting && !_final && !_draining) {
+      rivals.update(sim, seconds, remainder / RaceSim.dt);
+    } else {
+      rivals.reset();
+    }
+    if (_controls?.isActive == true && !_draining && available <= 12) {
+      final sent = steer == _sentSteer && climb == _sentClimb;
+      preview.update(sim, seconds, sent ? _seq : _seq + 1, steer, climb);
+    } else {
+      preview.reset();
+    }
+    return remainder;
+  }
+
+  void _correct(RaceSim sim, Map frame) {
+    preview.acknowledge((frame['ack'] as List)[seat] as int);
+    final hulls = frame['hulls'] as List;
+    for (final r in sim.racers) {
+      final row = hulls[r.index] as List;
+      double value(int i) => (row[i] as num).toDouble();
+      r.x = value(0);
+      r.y = value(1);
+      r.h = value(2);
+      r.vx = value(3);
+      r.vy = value(4);
+      r.vh = value(5);
+      r.hull = value(6);
+      r.boostMeter = value(7);
+      r.boostTimer = value(8);
+      r.item = row[9] == null ? null : PowerUp.values.byName(row[9] as String);
+      r.special = value(10);
+      r.specialTimer = value(11);
+      r.aegisTimer = value(12);
+      r.stunTimer = value(14);
+      r.finishTime = (row[15] as num?)?.toDouble();
+    }
+    final standings = (frame['order'] as List).cast<int>();
+    if (!_pilotFinished && sim.racers[seat].finished) {
+      _pilotFinished = true;
+      _syncActivity();
+    }
+    for (var i = 0; i < count; i++) {
+      sim.order[i] = standings[i];
+    }
+    sim.applyPlaces();
+    if (frame['type'] == 'finish') {
+      order = standings;
+      times = [for (final r in sim.racers) r.finishTime];
+      _stage(BattleStage.finished);
+      _socket?.close(4001);
+    }
+  }
+
+  void _releaseStream() {
+    unawaited(_incoming?.cancel());
+    _incoming = null;
+  }
+
+  void fail(String reason) {
+    if (_disposed ||
+        stage == BattleStage.failed ||
+        stage == BattleStage.finished) {
+      return;
+    }
+    _grace?.cancel();
+    _grace = null;
+    _watchdog?.cancel();
+    _frames.clear();
+    forfeits.clear();
+    _resumeKey = null;
+    _pilotFinished = false;
+    error = reason;
+    _controls?.cancel();
+    _stage(BattleStage.failed);
+    rivals.reset();
+    _socket?.close(individualDnf ? 4002 : 4001);
+    _releaseStream();
+  }
+
+  void forfeit() {
+    if (_disposed) return;
+    if (individualDnf && stage == BattleStage.racing) {
+      _send({'type': 'forfeit'});
+    }
+    dispose();
+  }
+
+  void dispose() {
+    if (_disposed) return;
+    rivals.reset();
+    preview.reset();
+    _disposed = true;
+    _grace?.cancel();
+    _grace = null;
+    _away?.cancel();
+    _controls?.cancel();
+    changed = null;
+    _watchdog?.cancel();
+    _socket?.close(4001);
+    _releaseStream();
+    _frames.clear();
+  }
+}
