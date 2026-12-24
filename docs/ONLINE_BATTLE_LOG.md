@@ -1,0 +1,294 @@
+# HADAL online battle work log
+
+Append dated entries with task IDs, files, evidence, blockers and the next check. Link to stable tests rather than treating generated captures as source files.
+
+## 2026-12-18 · Baseline and dependencies
+
+- P02.1 verified. The main app initializes Supabase through `lib/main.dart`. The standalone `lib/shelf_preview.dart` launches local RaceConfig. The current multiplayer repository and `supabase/functions/matchmake-elo/index.ts` assume one opponent, and the repository can return WARDEN-AI. The existing DuelPacket sends position and health directly. Keep these legacy paths isolated from the ranked Shelf queue.
+- P02.1 verified. `supabase/migrations/001_hadal_schema.sql` describes profiles, queue entries and two-player matches. The auth adapter supports anonymous sign-in and identity linking. Its profile payload uses legacy pod/deck fields. Shelf race setup and the verified economy still need mappings. Ad plumbing exists in `lib/features/monetization/ads/ad_service.dart`.
+- P02.2 blocked. The local Dart defines contain a URL and anonymous client key. A read-only request for auth settings failed at DNS with HostNotFound. Control hosts for Supabase and pub.dev resolved. Retry the configured host, compare the project reference with the project dashboard and check its status. The cause is unconfirmed. No remote deployment, database write or sign-in attempted.
+- Next check — reproduce the moving encounter from both banks and at boost. Build the race authority against the pure Dart simulation while live verification is unavailable.
+
+## 18 December 2026 — Moving guardian, local rooms and restored project
+
+- P01.1 verified in the race renderer. The guardian swims toward the pack, changes depth and direction, passes by and can withdraw stunned. Review the approach, close pass and retreat under `build/descent_snapshots/shadow_reef_*.png`. The retreat test forces stun for a reproducible camera view. A live playthrough on the phone is still pending.
+- P01.2 verified in `test/sunlit_shelf_test.dart`. Sampled 64 seeds over three laps with 33 points per swim. Checked varying speed and depth, both sides and center, obstacle clearance and an encounter that misses everyone.
+- P01.3 and P01.4 verified at simulation level. The warning, HUD direction and sound events follow the moving encounter. A swept crossing checks each pilot once, including boosted groups with different seat orders. Tests cover evasion, altitude, roll, shield, cloak, a real Trident volley, three hits, a four-second opening and the 50 Lumen payout. Phone audio and cue timing over a network remain device checks.
+- P03.1 and P03.2 verified in `test/battle_room_test.dart`. Repeated seeded inputs on equal grids for two through six seats across one to three laps. Matched snapshots and places through the last finish. Tested seat binding, bounds, extra fields, stale sequences, merged button taps and neutral steering after lost input. All pilots use Nami and ROV-7 for this test.
+- P03.3 and P03.4 in progress. Ran `dart --packages=.dart_tool/package_config.json tools/battle_smoke.dart` with 2, 3, 4, 5 and 6 local WebSocket clients. All agreed on the countdown, seed and final order with acknowledged controls. This is a one-lap test with a manual clock. See [the protocol](../server/README.md). The host supports real time at 60 steps and 20 frames per second. Complete effect state, combo controls, precise ties, recovery, spectating and settlement are open. A disconnect currently voids the room.
+- P04.1 in progress. Tested cancellation, duplicate entries, overflow and waiting alone. Six start immediately, four or five wait up to 4.5 seconds and two or three start after 25 seconds. This queue uses local sockets. Add authenticated reservations, stale removal and the waiting screen.
+- P02.2 updated after the project was restored. DNS recovered. `./tools/check_battle_backend.ps1` received HTTP 200 from Auth settings, zero-row checks on profiles, matchmaking_queue and matches, and the matchmake-elo OPTIONS request. Preflight does not establish that matchmaking runs. Anonymous, Google and Apple sign-in reported disabled. Guest access is blocked. The public client key cannot verify migration history or configure providers. Storage, policies and a real login remain unverified. No account, provider, data or schema changes made.
+- Verification — 96 selected Flutter tests passed. After extending the guardian checks, all 16 Shelf and rendering tests passed on rerun. Targeted Dart analysis passed. Installed the independent offline profile build `build/HADAL-Shelf-Inbound.apk` over USB and matched the installed APK SHA-256 to the local file. No phone frame rate or internet race has been measured.
+- Next — connect the Shelf client to the local room behind a development switch, finish the snapshot contract and compare two rendered clients. In parallel verify the intended guest policy and deployed migrations with project administration access before attempting authenticated two-device play. Keep offline play as the default. No ranked results or ad rewards are live.
+
+## 18 December 2026 — Live permission review and Shelf account check
+
+- P02.2 reviewed the configured HADAL project via the Supabase connection. The three tables and six original policies match migration 001, which was already present without a deployment history entry. Do not blindly replay 001 on the linked database. It restores broad policies. No storage buckets or custom Auth user triggers were present. The existing matchmake-elo v2 function verifies JWTs and uses server credentials for the legacy queue. Its two-player protocol remains isolated from the new service.
+- P02.5 applied `20261218113440_guest_boundaries` to the live project after isolated PostgreSQL 17 tests. No player rows were edited. Profile reads are owner-only and client inserts and updates are limited to ID and loadout columns. Only the server can assign queue entries, ratings or match results. Clients can cancel their own reservation. The legacy trigger functions no longer grant direct execution to clients. Verified the recorded migration, effective privileges, ownership checks and empty security advisor results. A fresh warning-level issues check returned no findings.
+- Reproduce the local role tests via `./tools/test_guest_boundaries.ps1` and inspect policy metadata using `supabase/checks/guest_review.sql`. Covered a signed-out caller, owner, outsider, participant and service role, plus repeat application, insert and update restrictions, loadout upsert and queue cancellation. The live public-key HEAD checks now expect 401 on all three private tables. Auth settings and function preflight still return 200. No service keys belong in the client. For rollback, disable guest entry and revert the optional dock control first. Keep client writes restricted and restore only an individually verified missing grant through a corrective migration. Room and settlement tables remain pending.
+- P02.3 implemented opt-in session verification and create-if-missing profile sync for the standalone preview. Returning pilots keep their loadouts. The normal start button still opens local practice. Targeted Dart analysis and six Flutter tests passed. The widget test simulates success, disabled access, duplicate taps and network failure. Google, Apple and guest sign-in still reported off during this check. No live guest session was created.
+- Next — enable anonymous sign-ins in the project dashboard for the test, verify the same pilot returns after a cold restart and compare a second independent session. Add bot protection before public release. Connect the clients to the local room only after distinguishing profile readiness from an actual multiplayer connection.
+
+## 18 December 2026 — Android profile build
+
+- P02.3 built `build/HADAL-Shelf-Guest.apk` with the publishable client settings and verified the package name, internet permission and installed SHA-256 over USB. The separate HADAL Shelf preview launched successfully. Three short race samples reported 36.1, 44.0 and 42.3 FPS. This is an offline baseline. The live guest switch was still off at the final check. No verified sign-in or multiplayer race on the phone yet.
+- Next — after enabling anonymous sign-ins, tap Guest sign-in from the dock. Verify profile creation and cold-start reuse before testing a second independent pilot. Keep the normal offline start available.
+
+## 18 December 2026 — Live guest verification on Android
+
+- P02.2 passed. Authentication settings returned guest enabled, Google and Apple disabled. Unsigned table requests still received HTTP 401. The earlier migration, storage, policy and function checks are recorded above.
+- P02.3 verified Guest sign-in from the idle dock over USB. The signed-in preview confirmed its profile. Anonymous and matching profile counts each rose from zero to one. After a cold restart the button read Guest sign-in again, then confirmed Guest verified on tap. Both counts remained one. This tests reuse on one installation. Account recovery, linking and reinstallation are still pending.
+- P02.6 next — validate the race host with separate sessions, single-use tickets and duplicate-seat rejection. Keep credentials and account identifiers out of race frames and logs.
+
+## 18 December 2026 — Authenticated local race
+
+- P02.6 passed on one local authority. The command-line host verifies access tokens with Supabase Auth and exchanges them for random single-use tickets valid for 15 seconds. The host derives seat ownership from the verified user. The offline test constructor is separate. No passwords, access tokens or user IDs are in this log.
+- Ran `tools/guest_battle_smoke.dart` with local fixtures, then once with `--live-guests`. Invalid sessions, mismatched builds, expiry, replacement, replay and second connections were rejected. Two real, independent guest sessions received equal countdowns, seed, input acknowledgements and finish order over local sockets with a manual clock. Both test sessions signed out. The two anonymous Auth records remain without game profiles. The phone's profile was left alone. Earlier dock tests cover failed sign-in and continued practice. Targeted Dart analysis passed and the offline two-client test passed on rerun.
+- P03.3 remains open. The 2–6 client protocol regression passed, but the authenticated run used two scripted Dart clients on one computer. No public race service, Flutter network race, settlement or rating updates. See [server instructions](../server/README.md) for the local-only restrictions.
+- Next — complete the snapshot and ability state for the Shelf renderer. Connect two Flutter clients under a development option, keep offline practice, and verify both players can finish. Before any public rollout add abuse protection for guest creation, encrypted transport, cross-host reservations, revocation checks and reconnect handling.
+
+## 18 December 2026 — Multiplayer button and shared race
+
+- P04.1 and P04.3 added Multiplayer beside Start Race in the standalone Shelf dock. The USB test screen offers Find Race, verified guest access, an actual queue count, elapsed time, cancellation, retry, unranked standings and requeue. The offline button keeps ship and lap selection. The multiplayer test uses Nami and the ROV-7 over one lap. Ranked mode and remote hosting remain open.
+- P03.3, P03.4 and P05.1 connected steering, altitude, weapon, boost, special, roll, knife and combined moves to the local authority. The host waits up to 60 seconds for all clients to load. Build shelf-2 sends the exact per-step controls in ordered frames. The client runs the shared simulation from the same seed, corrects hull data from the server and uses its own seat for the camera and HUD. A race cannot be paused locally or grant offline rewards. Prediction and mid-race restoration remain open.
+- Checks on this computer — 25 Flutter tests passed across the dock, host, Shelf simulation, input and legacy race simulation. The new shelf_client_smoke test with local identities agreed on all events, places and times at two and six seats, verified delayed loading and voided a disconnected room. The server remains local. See the [USB procedure](../server/README.md).
+
+## 18 December 2026 — Android USB match
+
+- Installed the ARM64 Shelf preview alone and matched the device APK hash to the build (F773D324…7A39EA00). P04.1, P04.3 and P05.1 reached an end-to-end test with one Android phone and a separate scripted Dart client on Windows. Both used real Supabase guest sessions over a private USB tunnel. The first pilot remained alone at 1/6 after 42 seconds. No AI joined automatically. The manually launched peer joined after that wait, the course loaded and the race ran on the host's real clock.
+- Phone and test client both showed P1 winning in 45.294 s and P2 finishing in 46.767 s. The peer observed phone steering or maneuver input, three movement events and eight combat contacts. Local screenshots in the ignored build directory are shelf-usb-queue.png, shelf-usb-race.png and shelf-usb-result.png. The scripted peer signed out. One unused anonymous Auth record remains without a game profile. No standings, currency or rewards were written. The two devices were a phone and a computer. A two-human match and public internet deployment remain unverified.
+- The 2–6 socket regression and simulated-identity admission tests passed again. Next, remove outdated offline-only guest copy, offer practice directly from the solo queue, verify cancellation and rejoining, then test two independent Android installations and interruption recovery.
+
+## 18 December 2026 — Queue lifecycle
+
+- P04.1 verified on a single local host. The queue only admits verified pilot sessions on the USB host. No automatic opponents. The first player can choose Leave & Practice, which closes the socket before returning to the dock's own offline race setup. The sign-in confirmation now only states verification status.
+- Seven dock and room tests passed on rerun. The local WebSocket regression in tools/shelf_client_smoke.dart checked a 45-second solo wait, duplicate refusal, cancellation, count changes, released seat reuse, the 25-second two-pilot threshold, a 60-second loading timeout and disconnection. Two and six simulated client views matched on 139 and 444 events respectively, including identical results. No live Auth sign-ups for these tests.
+- Next, test the refreshed preview and two independently controlled phones. Keep P04.3 open for ranked mode, ping, wait estimates and a ready check from active practice. Validate short connection loss and state restoration before offering remote competition.
+
+## 19 December 2026 — Private internet test
+
+- P04.6 started. A dedicated loopback host on 18789 uses ngrok with inspection disabled, HTTPS tickets, WSS races, an invitation embedded in the private build, and a host public key to wrap guest sessions. Preview access can be extracted from the APK. Keep it private and unranked. This is a temporary test service.
+- A request without preview access returned 403. Two scripted clients on the development PC used the external hostname with real Supabase guest sessions. Both recorded P1 45.372 s, P2 45.909 s, ten contacts and matching order. Both signed out, leaving two anonymous Auth records without game profiles. No ranking writes. Next verify the internet APK and race on separate physical phones.
+- After a Windows memory failure, one Gradle worker with a smaller heap built build/HADAL-Online.apk. Checked the embedded host and public configuration. Installed on SM-A566B, matched SHA256 B5DDC15126AC2283F64DAC370C4A87A6878CB2827902BC6D28CB95C8D1A012A9 and observed Online Test waiting at 1/6. No USB forwarding for this build. Next install on a second phone and compare both result screens. If the private host stops, run tools/start_shelf_internet.ps1 on this computer.
+- P04.6 installed the same APK on SM-G998U and verified its hash against SM-A566B. Android reported a successful cold launch. The external ticket endpoint responded 403 to a request without preview access. Next join Find Race from both phones and compare finish times.
+- P04.6 and P05.1 — [A56 live review](A56_RACE_REVIEW.md) captured two-player internet gameplay and a result on one phone. Raster p95 reached 96.7 ms at 14.8 FPS. Next profile repeated laps without recording and compare both clients' results and input acknowledgements. No gameplay changes during the review.
+
+## 21 December 2026 — Online frame pacing
+
+- P05.1 separated held input sampling from painting, sends neutral immediately, buffers one extra three-tick packet and limits catch-up after starvation. Online Shelf world rendering uses 720/600/480 pixel heights under pressure, retaining native UI and simulation. Offline play retains direct drawing.
+- Targeted Dart analysis passed. Manual-clock socket tests verified steering with no paint calls, release, regular 60 Hz playback and recovery after starvation. Two and six simulated pilots matched on 205 and 592 events, placements and times. Next verify rendering and sustained FPS on the A56 without recording. Prediction, network timing and a second phone comparison remain open.
+- P04.6 / P05.1 installed build/HADAL-Online-Smooth.apk on SM-A566B and verified SHA256 E76011F88F4AE17018C77C12B5207F3609648FA42D3EAA28FD50C52D56E0984E. No screen recording. A56 versus scripted desktop through the public tunnel, unranked. First result P2 44.525, P1 44.745, 12 contacts. A late 240-frame window dropped to 20 FPS with 46.2 ms raster p95. Attempt two voided on a desktop frame validation error. Added peer logging of tick and pending count afterwards. The retry showed P1 42.065, P2 44.459, one contact, eleven frame windows at 57.5–59.8 FPS. Both completed results matched the phone. The three test guests signed out, leaving Auth records without profiles. Local evidence in build/smooth-fps.txt. The retry did not reproduce the sync error. Next run repeated heavy combat on both phones and instrument late frames and recovery. No production deployment.
+- P04.6 / P05.1 installed the identical performance APK on the connected SM-A055F (Galaxy A05). Device SHA256 matched the A56 build. Cold launch succeeded and the process stayed alive. The tunnel and host were listening and the external ticket endpoint rejected an unauthenticated request with 403. Next compare A05 and A56 in a two-phone internet race.
+- 21 December, P04.6/P05.1 — live two-player internet race, Galaxy A05 only instrumented. Victory 46.296 s versus 47.242 s. SurfaceFlinger polls 2–38 captured 1,426 presentation intervals in 44.667 s at 31.93 FPS, median 33.32 ms, p95 34.86 ms, max 52.56 ms. Two longer gaps of about 100 and 84 ms near the boundaries. Flutter gameplay windows 29.3–33.1 FPS, raster p95 27.4–31.6 ms, Android thermal status 0. No video recording. Evidence in build/a05-live.txt, a05-fps.txt, a05-victory.png. Next measure packet timing and input latency separately, reduce A05 rendering cost and compare both results.
+
+## 21 December 2026 — Cross-device planning
+
+- P04.6 finish comparison passed for the supplied two-phone race. Both screens show P1 46.296 and P2 47.242. Seat labels agree. Multi-region tests and start skew remain open.
+- P11.1 and P11.2 remain partial. Reviewed existing measurements and dynamic rendering code. Measured nearly identical button swatches and a 47-pixel left border in the supplied A05 capture. See [adaptive performance plan](ADAPTIVE_PERFORMANCE_PLAN.md). Next capture deterministic race fixtures, separate network and presentation timing and check actual viewport insets. No runtime changes, deployment or new device tests in this milestone.
+
+## 21 December — Main app lobby
+
+- P02.3, P04.3–4, P06.1 and P11.1. Main menu entry, local pilot names, anonymous verification on join, live roster, friend rooms, host transfer, public votes and per-race diagnostics. Restarted the idle private host. See [matchmaking](MATCHMAKING.md).
+- Local WebSocket tests passed for invalid code, isolated rooms, duplicate and Unicode names, host transfer, public consensus, private start and cancellation. Two and six clients agreed on 184 and 599 events respectively. Next verify the main Android application. Production scaling is planned only.
+- Seven Flutter tests passed. The original A56 package accepted the update signed with its matching project certificate. Verified SHA256 6EA26EC0B28454CAEC55FE1ED415A287D021BCB2241BBD6738948243A34EAD76 for build/HADAL-Online-Main.apk. Checked the main home menu and online screen on device. Existing progress retained. Two scripted desktop pilots used --friends via the internet host. Host roster reached loading in 4545 ms. Both reported P2 46.058 s, P1 47.096 s and 24 contacts. Both signed out leaving two anonymous Auth records. Next install the same main APK on A05 and test a human friend race with both Race Stats panels.
+
+## 21 December 2026 · Original app and invites
+
+- P04.3, P04.4, P13.4. Installed build 1 on the physical A05, matched the previous signed APK SHA-256 and verified Android launch. No gameplay measurement in this check.
+- Added public matching guidance and a private room panel with native sharing and clipboard fallback. No changes to the host protocol. The existing internet ticket endpoint returned HTTP 403 to an unauthenticated check.
+- Prepared 1.1.0-beta.1+2 including new launcher and in-app artwork. Both local version tests passed. Next check Flutter fixtures and a signed upgrade on the A56. No production deployment.
+
+## 21 December 2026 · 1.1.0-beta.1+2 installed
+
+- P04.3, P04.4 and P13.4. All eight local tests across shelf_dock_test and battle_room_test passed, including a 190 logical pixel invite panel, mocked share channel and copy, public guidance, offline return and simulated roster/replay checks. No live multiplayer result claimed.
+- Signed original arm64 profile APK build/HADAL-1.1.0-beta.1-2.apk SHA-256 2BDD131B5F7407415331A71E2A503054C30DA71C2B93F5C631D4772C79E16585 matched the A56 installed base. Confirmed Android versionName 1.1.0 and versionCode 2, main dock and offline gameplay on screen. A05 has build 1. No production release or iOS device test.
+- Next install build 2 on A05. Confirm the OS share chooser, join by code and capture both Race Stats after a real two-device match.
+
+## 21 December 2026 · 1.1.0-beta.2+3 lifecycle and rejoin
+
+- P04.4, P05.3, P11.2 and P13.4. A05 accepted the requested build 2 update, matched its APK hash and cold launched. USB switched to A56. Installed and verified signed original app build 3 on A56, SHA-256 85A5472B182C5E70494068DF89D88E365A519CA006A98F356F4A30C2652C28FB.
+- Real Android A56. AAudio player 71543 in process 32008 transitioned from started to stopped on Home, remained stopped on repeated checks and restarted once on foreground. Repeated Home during offline Quick Race. AAudio stopped, then the race stayed paused at 4.7 seconds on return. Quit the test race to the dock. No device volume changes. Memory remained allocated for live objects. No battery or bandwidth savings quantified.
+- 14 Flutter tests passed including private/public results, crossfade, pending load, mute, grace timers and offline return. The initial legacy audio fixture encountered three missing optional pod sprites. Added a bundle manifest check for the legacy renderer after packaging. This separate fallback change is in source for the next build. No live online race or production deployment. Next verify build 3 on A05 and test sharing and a real two-device match. P05.3 full snapshot reconnect remains outstanding.
+
+## 21 December 2026 · P13.4 A05 upgrade
+
+Build 3 installed on A05. Installed base SHA-256 matched the signed APK and Android confirmed cold launch in 4075 ms. Both devices now have build 3. Next verify sharing and rejoining in a live two-device match. No production deployment.
+
+## Pilot identity and race entry · build 4 preparation
+
+- P02.3 and P04.4. Applied 20261221195316 to the connected project. Transactional checks rolled back after same-owner rename, cross-user read isolation, NFKC/case collision and Amharic insertion. Anonymous authenticated pilots can manage their own row by design. Existing local names claim on next connection.
+- Local WebSocket suite rejected duplicate names, preserved private isolation and verified 191 events for two pilots and 637 for six. Added launch stages and viewer-seat recognition. Next verify Flutter UI, updated preview host and hardware. No public rollout.
+
+## Build 4 · identity, replay and initial adaptive rendering
+
+- P02.3 and P04.4. The first two live scripted attempts exposed a stale fixture expectation and an actual ordering bug. Changed the host to send the shuffled seat roster. Two scripted internet clients then verified their own seat identities and agreed on P2 43.893 s, P1 46.084 s, 16 combat contacts. All six anonymous test sessions signed out, leaving test Auth records. The successful race was through the private host, not a human match or public deployment. Clients prior to build 4 need an upgrade for this host.
+- P11.1 and P11.2. Offline seeded input fixtures and per-second state matched across five simulated schedules. Separate loopback tests after the shuffle fix agreed on 170 and 649 events. See the adaptive plan for modes and scope. Next confirm the APK on real hardware, time presentation and compare matching scenes.
+
+## A05 build 4 · private internet measurement
+
+- P02.3, P04.4, P11.1–2. Signed APK CFD166B866EC61684E2529E7E18958CBAC652F0FD80A00027F57A6D407578EA2 verified installed. A05 vs scripted internet peer, not two human players. Observed loading artwork, local mint badge at the hull, rival and matching finish P1 43.563 s / P2 47.184 s. Race Stats seed 70465347 showed 25.4 FPS, world 25.3, p95 UI 34.8 ms, raster 37.2 ms, acknowledgement 844 ms and packet gap 391 ms. Compositor window 15.07 seconds averaged 25.95 FPS, p95 50.24 ms, worst 99.65 ms including a screenshot. First 20 Flutter tests passed. Target missed. Build 5 will use compact hull geometry and less wake detail under load. Retest before generalizing.
+
+## December 22 · P11.1 local rendering benchmark
+
+The offline test shares BattleSession.stepConfirmed with playback. Two pilots for one lap and six for three laps matched saved events, hull motion, phase and order across adaptive, legacy and direct. The six-seat fixture had 29 aligned race samples per path. Host software recording plus readback p50/p95 was 1068/1698 ms adaptive, 1355/1843 ms legacy and 1836/3104 ms direct. All 24 PNGs decoded. Five simulation schedules matched and 12 regression tests passed. No network race, phone benchmark or deployment. P11.1 stays open. Next measure the same scenes on both phones with profile timing, HUD and rematch memory.
+
+## December 22 · P11.1 A07 device profile
+
+Private signed build 6 installed and hash verified on SM-A075F. Normal game launch checked after the suite. Offline replay only, no network race or deployment. All three race checks matched. See build/a07-b6-profile.json and the seven SurfaceFlinger captures. Two pilots presented 58.46 FPS and averaged 39.1 world FPS. Six pilots completed 8190 ticks twice in 136.515/136.514 seconds with identical order. Presented FPS across three windows per race was 56.67/57.38. Whole-race world draws averaged 36.1/36.0 FPS, ending L4 at 30 Hz. Post-race PSS 387.3/391.8 MiB, swap PSS 53.2/59.3 MiB. No leak conclusion. Next compare the same build and fixtures on A56 and A05 and extend rematch sampling. No policy changes.
+
+## December 22 · P11.1 A07 extended rematches
+
+Build 6 offline device replay only. Five six-pilot races, 15 laps, 682.6 seconds racing, zero checkpoint mismatches. See build/a07-b6-soak-profile.json and 15 compositor captures. Sampled presentation averaged 57.03–57.35 FPS per race including reused images. World draws averaged 33.9–37.1 FPS, all ending L4 at 30 Hz. Post-race PSS 404.2/397.8/392.8/402.6/401.9 MiB. Sampled live skin estimate rose from 39.28 to 41.59 °C, peak 42.25. Battery 35.1 to 36.8 °C, peak 36.9 while charging. Thermal status remained 1 at samples. No progressive memory growth or pronounced slowdown observed. No network or deployment work. Next compare A56/A05 with --six-races 5 and instrument unique world cadence. P11.1 remains open.
+
+## December 22 · P11.1 and P01.6 fresh draws and HUD timing
+
+A07 build 7 offline six-seat run, build/a07-b7-profile.json. Framework fresh-draw cadence at 60/30 targets averaged 57.35/30.24 FPS with 94.75%/89.34% of intervals within 1.25×. At 30 Hz the p95 was 49.61 ms. The proposed 95% gate remains open. Eight lossless L1/L4 captures showed a stale L1 dodge warning at tick 1463. Move the cue update off the 100 ms HUD timer and recheck on device.
+
+## December 22 · P05.3 and P01.6 bounded recovery
+
+Localhost WebSockets, test ticket verifier and manual clock. Two and six clients each recovered three forced drops including one across the finish. The verification run matched 159/626 event sequences, order and finish times. Reused keys were rejected. The expiry case exposed a closed control sink. Fixed the send race and reran the suite including the 300-tick timeout without a false result. See tools/shelf_client_smoke.dart. No host deployment, public traffic or real network handoff. Next validate the matched client and host on physical devices, especially silent stalls, hidden sessions and finish delivery.
+
+## December 22 · P11.1 and P01.6 build 8 verification
+
+A07 signed upgrade, hash and normal launch verified. Offline build/a07-b8-profile.json. Fresh world draws at 60/30 Hz averaged 56.48/30.24 FPS. Intervals within 1.25× were 93.04%/89.68%, p95 33.05/49.61 ms. Third Android compositor sample too short and excluded. All replay checks matched. New L1/L4 images match the local guardian warning at 1400 and clearance at 1463 after synchronizing cue changes. HUD clock variance up to 0.1 s. 34 Flutter tests, five tool tests and targeted analysis passed. Next investigate uneven 30 Hz intervals and verify physical network handoff. No host deployed.
+
+## December 22 · P05.3 private internet recovery investigation
+
+Restarted the idle private preview with the updated host and opt-in seat/tick diagnostics. A07 build 8 over Wi-Fi vs scripted guest, short Home/return. The app showed reconnecting, then expired. Host accepted seat 1 after tick 675 through 909, lost it again and cancelled. A second A07 control failed when the peer reached tick 324 with only 24 played. Both scripted peers in a separate internet control stalled at 1170 and expired. No valid result from those runs.
+
+Kept the five-second recovery window. Removed the shorter upgrade and replay watchdog cutoffs within that window. With the new client two compiled scripted guests over the internet completed a private race, including a forced socket close at tick 483. Seat 0 logged five recoveries and seat 1 four. Upgrades took up to 2593 ms. Both agreed P2 41.679 s, P1 42.663 s. Guest peers signed out. New delayed loopback test and existing smoke suite passed. Real network test with scripted clients only, no production deployment. Next repeat on A07 Wi-Fi. Cellular handoff reserved for A56.
+
+## December 22 · P05.3 build 9 A07 Wi-Fi vs one scripted internet guest
+
+Updated signed build in place, installed hash verified. Five private room starts on build 9. The first three ended early, including script backlog at 312 received / 12 played and 345 / 21, then a recovery expiry. The fourth completed after Home for 1.9 seconds. In build/b8-host.log the race starting hostTick 722959 detached A07 seat 0 at race tick 894 and resumed after 756 through 933 at 934, finishing at 2984. Phone and guest agreed P2 42.064 s and P1 46.701 s. No pilot control inputs tested on the phone. Race Stats seed 80958230 showed 58.2 FPS, 30.5 world FPS, UI/raster p95 14.5/17.8 ms, reply 678 ms and packet interval 152 ms. The fifth used Home 7 seconds. The phone displayed Disconnected while away, hostTick 731069 detached seat 1, 731369 cancelled, peer reported cancellation and no result. Scripted guests signed out. Private preview only, no production deployment. No alternate test listener was started. A07 remained Wi-Fi only. Next diagnose backlog and verify Wi-Fi/cellular switching on A56 when connected.
+
+## December 22 | P05.3 build 10 local playback
+
+Build 9 could reject a valid ordered burst before the next paint. Build 10 pauses socket delivery at 80 queued packets, resumes at 20 or fewer and bounds paused playback to five seconds. Existing sequence checks, 12-step paint limit, host and reconnect deadlines unchanged. The manual host smoke now keeps painting while it waits for independent sockets, checks every client against the host step count and checks a 450-tick burst followed by live traffic. Initial six-seat waits without painting timed out. A second pause per burst depends on delivery timing, so the test verifies pause, every step, empty queue and resumed delivery. Final loopback suite passed including three drops through finish, matching 163 and 638 events for two and six clients respectively. Targeted Dart analysis clean. Next test A07 Wi-Fi against one compiled guest. No production deployment.
+
+## December 22 | P05.3 build 10 A07 private internet race
+
+Verified signed in-place APK SHA-256 on A07. Mobile data off. First room request reported host unavailable. Retry succeeded. One real phone vs one scripted guest, no phone steering. Home 1.9 s and return. In build/b8-host.log hostTick 798446 started, seat 0 detached at race tick 889 and resumed after 762 through 912 at 913. Finished at 2961. Both reported P2 42.898 s, P1 46.323 s. Phone stats seed 523645391, 58.4 FPS, UI/raster p95 14.6/17.4 ms, reply 538 ms, packet interval 146 ms, peak 80 buffered ticks and 136 empty frames. Peer peak 18 ticks, no playback pauses or recoveries, signed out. This race did not reproduce the 80-packet threshold. No host change or production deployment. Next A56 route switching and further stall investigation.
+
+## December 22 | P05.3 build 10 A56 cellular private internet races
+
+A56 updated in place from build 5, signer and installed hash verified. User resolved pilot name conflict. Real A56 against one scripted guest per private race. No phone steering. First start hostTick 815089. Wi-Fi briefly enabled but all sampled routes remained rmnet1. Guest recovery expired, host cancelled at race tick 834 and phone showed cancellation. No verified Wi-Fi handoff. User confirmed cellular only. Wi-Fi off and mobile data on as found.
+
+Second start hostTick 835232 on rmnet2. A56 seat 0 went Home 1.9 seconds and returned, no phone detach logged. Guest seat 1 reached the 240-tick queue bound, paused delivery eight times and recovered nine times, last replay after 2754 through 2922 following host finish. Both agreed P2 42.372 s and P1 45.679 s. Guest signed out. Phone stats seed 832204597, 59.5 FPS, UI/raster p95 9.8/13.4 ms, reply 634 ms, packet interval 137 ms, peak 36 ticks and 34 empty frames. Evidence of ordered burst handling on the guest, not smooth WAN play. Private preview only. Next isolate frequent guest stalls and verify phone-side reconnect during handoff once A56 has both networks.
+
+## December 22 | P05.3 shared cellular uplink diagnosis
+
+The A56 supplies the PC hotspot, so the private host and PC guest also depend on its mobile connection. Never toggle mobile data for this setup. First build 10 test with edge-triggered guest actions still saw two guest recoveries before the interruption. At hostTick 856787 both seats detached at race tick 1306 during the data toggle, then expired together. Data restored on rmnet1. Not an independent phone reconnect test. Keep Wi-Fi off on A56 as requested and isolate the in-app socket in the next test.
+
+Negotiated independent per-message compression for both upgrades and added a one-shot private profile socket probe. Before the APK build, compressed loopback two- and six-seat recovery through finish matched 172 and 580 events. Mixed legacy and compressed cadence passed. Six-seat recovery timed out during concurrent Android compilation. Repeat after compilation with the five-second limit unchanged. No production change.
+
+## December 22 | P05.3 build 11 checkpoint
+
+Final local suite passed. An accelerated test host sometimes reached finish before the requested final detach, or counted expiry before observing detach. The harness now waits for server detach, aligns delivery before fixed outages and near finish, and paints during final replay. No game timeouts changed. Both compression modes shared a lobby. Three drops including finish matched 187 events for two seats and 633 for six, order and times agreed. See build/b11-smoke.log.
+
+Signed in-place A56 build 11 hash verified. Starting the updated local host on 18789 stopped the previous launcher and its ngrok tunnel. A56 seat request failed before play. Automatic approval review blocked tunnel restoration and the user-approved standard launcher. Local server only, no internet or production deployment. Profile probe disarmed by cold restart. Mobile data on, Wi-Fi off. Wi-Fi tests deferred by user. Next restore the approved preview when permitted, then use the private socket probe on mobile only without touching the hotspot. Recurring internet stalls remain unverified.
+
+## December 22 | P05.3 individual DNF and forfeit, local source only
+
+Host and clients negotiate individual departures. An unfinished pilot who chooses Leave forfeits, a lost seat keeps neutral controls for 300 ticks before DNF, and a recorded finish stands. The host keeps the original seat indices, rejects later controls, releases reservations and records the retirement on the precise step for live and replay clients. Results show no time or rank for either departure. Mixed-version and loading cancellations remain compatible. No change to rewards, ranked policy or offline progression.
+
+Local manual-host smoke in build/dnf-smoke.log verified one remaining finisher in a two-seat room, four in a six-seat room after one expiry and one forfeit, a reconnect across the forfeit and a clean requeue. Separate three-drop trials through finish agreed on 166 and 625 events respectively. Nine Flutter tests passed in test/battle_room_test.dart and test/background_test.dart including earned finishes, duplicate departure, labels and rematch navigation. No new APK, device, internet test, preview restart or production deployment. Next local option P05.2 contested pickups. Defer real-network checks until requested.
+
+## December 22 | P05.2 multiplayer fairness in local simulations
+
+The previous pickup loop let roster order claim a cache. Updated rooms require combat=1 in every ready message and confirm it in start. Process timers and shields before attacks, resolve commands before normal movement and use a spatial order for hull contacts. A contested cache goes to the earliest swept entry into its existing reach. Starting inside favors the closer hull. Equal contacts use seed and tick to rotate priority independently of item odds. Slipwarp only collects at the destination. Equal forward lock distances favor the closer lateral rival. Overlapping projectile contacts use the nearest eligible hull. Unchanged item odds, damage, cooldowns and simulation frequency. Legacy rooms, Quick Race and original offline fixtures retain the prior rules.
+
+28 tests passed across multiplayer_fairness_test, battle_room_test and powerups_sim_test, including seat reversal, exact ties, cooldown, shields, locks and three-hull contacts. Mirrored the original off-axis Trident test from +150 to -150 after reproducing a wall clip and weapon hit on tick 20 together. The exact damage check remains in place. Both stored fixtures matched at 15/30/60/90/120 Hz without recording new fixtures. Targeted Dart analysis clean.
+
+tools/shelf_fairness.dart ran 18 in-memory one-lap trials with 2 and 6 pilots, delays of 40/100/200 ms per direction, uniform +/-20 ms jitter and 0/2/5 percent simulated loss. Ordered queues delayed affected messages by one additional round trip. Two independent viewer timelines per trial applied the host-confirmed steps and compared events and state including guardian masks, shots, hulls, caches, order and times. All 35,432 frame comparisons agreed. Host totals included 795 bumps, 766 pickups, 47 shield blocks, 72 guardian warnings and 45 bites. This establishes replay agreement under the model. It does not measure live latency, perceptual smoothness or equal win rates. No sockets, real matches, device changes or deployment. Next local option P05.1 input prediction and correction. User deferred network checks.
+
+## December 22 | P05.1 local steering and correction
+
+Shared the existing fixed-step bank, lateral thrust, pitch and climb calculation between RaceSim and a read-only local preview. Compare pending stick samples with continuing the confirmed controls. Cap history at eight ticks and visual offsets at 12 lateral and six height units. Ease out differences as replay reaches the acknowledged sequence. Stop projecting after 200 ms without tick progress and clear on focus loss, recovery, heavy backlog, stun and finish. Forward travel, contacts, abilities and results remain authoritative. Rivals keep confirmed interpolation.
+
+37 targeted Flutter tests passed including reversal and acknowledgement at 30/60/90/120 Hz. Targeted analysis clean. Both original replay fixtures matched five schedules. The 18 in-memory delay and loss trials ran 30/120 Hz preview updates on separate viewer timelines, with 5,315 and 21,091 frames of measurable bank offset and 35,432 matching state and event comparisons. These checks cover simulation and display math only. No screen captures, live sockets, phones, APK or deployment. Next local work is rival interpolation under jitter and clock alignment. Network testing deferred by user.
+
+## December 22 | P05.1 opponent motion during jitter
+
+Shared the existing confirmed playback clock with the local replay harness. Preserved priming, rates, starvation behavior and 12-step maximum. RivalMotion eases only excess movement relative to the local confirmed pose. Visual limits are 10 lateral, 20 forward and 5 height units with 55 ms decay. Rival rendering, depth sorting, trails and attached effects share the adjustments. Close passes, impacts, rescue, blinks inside bursts, retirement, finish and loss of focus or connection clear offsets. No input or physics changes.
+
+Ran tools/shelf_rival_motion.dart against the original 2-seat one-lap and 6-seat three-lap fixtures at 30/60/120 Hz, 40/100/200 ms one-way delay, +/-20 ms jitter and 0/2/5% loss modeled as delayed ordered retries. Compared RMS second differences of rival position relative to seat 0 over the same in-range samples before and after smoothing. Pooled by refresh rate and loss, reductions for 2% and 5% were 1.5% and 2.4% at 30 Hz, 1.8% and 2.8% at 60 Hz, 4.1% and 5.0% at 120 Hz. Zero-loss paths unchanged. All 54 local runs matched recorded checkpoint positions, order and times. See build/rival-motion.log. All 48 targeted Flutter tests passed and targeted Dart analysis was clean.
+
+Movement math only. No screen captures, sockets, device activity, APK, private host changes or production deployment. Next local option P05.1 clock alignment and bounded lag compensation. Network testing remains deferred.
+
+## December 22 | P05.1 clock alignment and bounded playback compensation
+
+The host optionally includes each seat's input application tick in ackTick. Client timing uses local monotonic round trips minus host batching and a half-tick allowance. Three distinct samples establish sync. The lowest estimated transit in the last 40 samples or two seconds guides gradual corrections. Missing timing on older hosts retains existing pacing. Focus changes, recovery and stale samples reset or suspend alignment. No player timestamps, rollback, changed hit windows or changes to offline play.
+
+Clock correction uses at most four ticks of error at 96-108% playback speed. It cannot advance beyond confirmed steps. Keep the 12-step burst limit. A transit spike over three ticks above the best sample adds one packet of reserve for three seconds. In tools/shelf_clock.dart, 54 two-seat in-memory comparisons covered 30/60/120 Hz, +/-500 ppm drift, 40/100/200 ms each way, +/-20 ms jitter and 0/2/5% ordered retries. Worst viewer p95 absolute clock error was 1.27 ticks (21.2 ms). Mean absolute phase error against a two-packet reference fell from 0.69-0.81 to 0.41-0.49 ticks at zero loss. With retries, mean error increased by up to 0.81 tick while empty playback observations fell in all six loss cases (8349 to 8228 total). These are render samples, not distinct stalls. Asymmetric paths may bias the estimate.
+
+Both original 2/6-seat replay fixtures matched five schedules each. 53 targeted Flutter tests passed and targeted Dart analysis was clean. See build/clock-check.log and build/clock-tests.log. No network tests, device, APK, running host changes or deployment. Next local option P03.4 six simultaneous finishes and tie ordering. Leave real network validation deferred.
+
+## December 22 | P03.4 and P06.3 six-player finish consistency
+
+Local source only. Online crossings use movement speed before post-movement effects and stay within the step. The host keeps stable row order and assigns equal places only for identical unrounded finish times. Corrected HUD places and results agree. Each tied leader sees Joint victory. Close times display up to six decimals. A receipt-time ledger rejects invalid seats, changed finishes, invalid times, out-of-order crossings and inconsistent retirements even while playback trails reception. Offline finish logic, legacy packet format, DNF and forfeit rules, rewards and ratings unchanged.
+
+test/six_finish_test.dart placed six pilots near the line and replayed encoded host packets through BattleSession without sockets. All six views agreed in one- and three-lap dead heats under legacy and fair combat rules. Also checked rescue speed changes, a sub-millisecond decision, shared second, queued finish with DNF and forfeit, and invalid results. test/background_test.dart checked a joint winner on a 640 by 320 layout. All 62 targeted tests passed (build/finish-suite.log). Targeted Dart analysis clean. tools/shelf_replay.dart matched both original fixtures at all five schedules.
+
+No network, phone, APK, live host or deployment work. Older clients still assign sequential places. Next local option P03.4 simulate service restart and verify safe cancellation without invented results. Real reconnect and network testing remain deferred.
+
+## December 22 | P03.4 and P05.4 restart cancellation
+
+Local only. Host stop now blocks new work, voids unfinished rooms once before closing peers and discards recovery seats. CLI interrupt handlers call stop. In test/restart_test.dart six in-memory peers exercised loading, countdown and racing shutdown at 0/3/240 ticks, including duplicate stop and an unavailable peer. A simulated lost process rejected retries until the five-second grace expired. Partial finishes and late packets produced no standings or forfeit. A complete six-way finish awaiting playback survived cancellation. No reward, rating or save writes.
+
+67 targeted Flutter tests passed (build/restart-suite.log). Targeted Dart analysis clean. No sockets, live process restarts, devices or deployment. Actual signal delivery, live reconnect and cross-process restoration unverified. Next local option P03.5 simulate duplicate and cancelled result delivery without persistent writes. Keep network testing deferred.
+
+## December 22 | P03.5 duplicate settlement simulation
+
+Opt-in offline host ledger only. Each registered room gets one immutable result or cancellation. A lost acknowledgement and 100 retries returned the original six-way result with 12 simulated postings. DNF and forfeit got none. A cancelled race rejected late completion and a same-seed rematch counted separately. Restart cancellation also verified. All 15 settlement, restart and finish tests passed (build/settlement.log). Targeted analysis clean.
+
+Room identity lasts only in memory. No durable retry protection, real reward amounts, rating changes, saved progress writes, network or deployment. Next local option verify seed, rules version and recorded inputs against the result before settlement.
+
+## December 23 | P06.2 and P03.3 power-up visuals
+
+Local source and staged Flutter renders only. Replaced the shared activation model and stacked explosions with distinct effects for all eight powers. Matched the pickup symbols to the action slot and guide. The Shelf now draws the hook line. The visual tether pool releases each cable after the existing tow lock. Damage, steering, inventory and input rules are unchanged.
+
+The first pass of tools/powerup_reel_test.dart completed all eight offline scenes (build/power_review/scene.log). Observed a Trident hit, Swarm hit, Nova hit, Aegis block, Anchor snare, Slipwarp activation, Sonar disruption and Hook catch. First captures showed overlapping guided shots and missing test fonts. Next check the spread of the revised volley trails, status labels, incoming warning and cable expiry. No network, devices, APK or deployment.
+
+## December 23 | P06.2 and P03.3 local visual checks
+
+Separated the three Trident and six Swarm launch paths. The visual offset eases away near a lock. Added shield-edge deflection and a single bearing cue for the closest approaching guided volley. Trap owners see TRAP HIT and victims see SNARED. The guide and both race controls share face-on action icons. Race preload now includes only the eight meshes used by projectiles, traps and ship specials.
+
+34 Flutter tests passed with HADAL_RENDER_PATH=direct across sunlit_input, sunlit_loadout, powerups_sim, multiplayer_fairness and powerup_models (build/power_review/direct.log). This includes a full offline race, the held-item slots and verification that a real Pulse-Net cable appears and expires. The separate default-renderer fixture in tools/powerup_reel_test.dart passed all eight staged activation and outcome assertions (build/power_review/review.log). Reviewed marks.png, combat.png and the Aegis warning and break captures 3_30.png and 3_40.png locally. Targeted Dart analysis found no issues (analysis-final.log). Superseded long adaptive widget runs were stopped and both controls tests completed on the direct path.
+
+No network match, host changes, APK, device profiling or deployment. Next check stacked warnings, small-screen HUD contrast, frame pacing and tether expiry in a six-ship pack on devices. Verify both client views against the same host before closing P03.3 or P06.2.
+
+## December 23 | P03.3 and P06.2 A56 build 12 upgrade
+
+Installed 1.1.0-beta.11+12 on SM-A566B over build 11 with the same signing certificate and package. Android retained firstInstallTime. Verified installed base and archive build/HADAL-1.1.0-beta.11-12.apk SHA-256 577C0026556E952EAB2844F867E25216CD2A0E20A543BFC7C87DBD4EF9654F18. See build/b12-verify/install.log. Private profile build with the one-shot replay entry point. No live host or production deployment.
+
+Generated isolated build 12 replay copies under build/b12-verify/build/shelf-replay. Both passed five local schedules. Relative to the older saved fixtures, all 49 two-seat frames were identical. In the six-seat fixture, 130 of 137 frames differed only in the visual tether list after expiry was fixed. Inputs, events, positions, hulls and order matched. Original fixtures unchanged. Next measure short six-seat replay on the phone and return to normal startup.
+
+## December 23 | P11.1 and P06.2 Galaxy A56 short replay
+
+Physical SM-A566B, private build 12, charging. One offline timed segment with six scripted seats, seed 45676 through tick 1800. The first 30 seconds include countdown. 37 power uses across all eight types, one Aegis block, 385 events, zero validation mismatches for the profile checks (steps, phase, order, x/y, hull and event tick/type/participants). No online session. The single-use request was consumed and the regular launch was verified at the dock with the daily gift dialog.
+
+The user requested the short test while throttled. The temporary runner allowed status 3 and stopped at critical status 4. Android protections stayed enabled. Android reported thermal status 3 throughout, skin estimate 43.6 to 44.4 C and battery 34.0 to 34.1 C. PSS samples 571469 to 579387 kB. Auto went to L2 for UI load, retaining a 60 Hz target. UI/raster p95 12.5/7.3 ms. 1579 new world intervals averaged 58.64 FPS, p95 16.72 ms, worst 49.88 ms, 97.59% within 1.25 times budget and 0.51% beyond twice budget. No gaps over 50 ms. SurfaceFlinger measured 59.98 FPS during 18.27 seconds including any reused images.
+
+Evidence in build/a56-b12-profile.json, build/a56-b12-present.json and build/b12-verify/measure.log. This is a short warm-device sample. Next compare a full three-lap run from a cooler start, then verify real two-device cue agreement. No deployment.
+
+## December 23 | P06.2 build 13 visuals
+
+Local renders reviewed in build/power_review/combat.png. Seven 3D pickup devices, new attack wakes, pressure wave, shield plates, vortex, sonar and grapple effects. Retained Slipwarp and simulation. All 11 local tests passed in build/b13-test.log. Next verify the signed A56 update. No network or production changes.
+A56 upgraded in place from 12 to 13. Matching signer, installed SHA-256 and unchanged first install date verified in build/b13-verify/install.log. Next check the seven new effects at race speed on the device. Build 12 timings do not measure build 13.
+
+## December 23 | P06.2 Apex Trident
+
+Only Apex Trident changed. Three tapered spear trails converge, the spent lock clears visually and the struck hull banks with fading arcs and fragments. Simulation unchanged. Local chase-camera frames in build/power_review/trident.png and 11 passing tests in build/trident-test.log. Next verify the A56 install and check impact readability during play. No network match or deployment.
+
+A56 build 14 installed in place and MainActivity confirmed running. Signer and installed SHA-256 verified in build/b14-verify/install.log. Local replay in build/power_review/trident.mp4. Next measure frame timing during on-device combat.
+
+## December 23 | P04.6 Online 15
+
+Verified embedded preview settings and upgraded A56 from 14 to 15. Signed APK, installed package and Downloads copy match SHA-256 in build/b15-verify/install.log. Cold launch succeeded. Local port 18789 returned 403 to an unauthenticated request. Tunnel startup blocked by automatic review. Next open the preview tunnel and verify a two-phone private room on separate networks. No internet match or production deployment confirmed.
+Online 15 installed on SM-G998U and cold-launched in 2086 ms. Installed SHA-256 matched A56. Local listener and ngrok process present, public ticket checks from PC timed out. Next test a private room over mobile data and Wi-Fi.
+Online 16 restored both Supabase public client defines omitted from 15. Verified five settings in compiled APK and matched A56 installed SHA-256 to Downloads copy (build/b16-verify/install.log). A56 mobile data with PC on its hotspot reached a real private room 1/6 via the internet preview. Next upgrade S21 and verify second player joins. No completed match or production deployment.
+
+## December 23 | P04.6 and P05.1 Online 16 live observation
+
+A56 hotspot PC host and S21 Ultra on mobile data, two real players. Room rejoin failed once before a successful join and completed course 347245144. S21 Race Stats showed 60.2 display FPS, 30.2 world FPS, 1282 ms p95 acknowledgement, 210 ms p95 packet spacing and 445 empty updates. [Evidence and interpretation](ONLINE_16_S21_PERFORMANCE.md). Next compare both devices and a separate host connection. Observation only, no game changes or production deployment.

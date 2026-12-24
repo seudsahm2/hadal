@@ -1,0 +1,58 @@
+# HADAL release workflow
+
+The original Android and iOS app reads numeric version and build from pubspec.yaml. The Multiplayer menu shows the full release label. The source is version.json. Commit that file, pubspec.yaml and lib/core/app_version.dart together.
+
+| Intent | Run from the repository root |
+| --- | --- |
+| Verify the tree before building | `python tools/version.py check` |
+| Another test build of this milestone | `python tools/version.py next` |
+| Bug fix | `python tools/version.py patch` |
+| Compatible features | `python tools/version.py minor` |
+| Breaking change or new generation | `python tools/version.py major` |
+| Begin a new beta after stable | `python tools/version.py minor --stage beta` |
+| Move to release candidate | `python tools/version.py promote --stage rc` |
+| Ship the current version | `python tools/version.py promote --stage stable` |
+
+Each release advances the integer build across all stages, including promotions. A new version keeps its stage unless specified. Stages progress through alpha, beta, rc and stable. Use next for iterations before launch. Example progression from 1.1.0-beta.1+2 through 1.1.0-beta.2+3, 1.1.0-rc.1+4, 1.1.0+5 and 1.1.1+6. Build numbers must exceed every previously distributed build. Coordinate allocations on the release branch. Use sync only to regenerate derived files from a reviewed manifest. Never downgrade a distributed number.
+
+Before distribution, record changes and compatibility, run tests and check, build without overriding Flutter version flags, verify the package name, signature and version, then test an upgrade with existing progress. Archive the artifact and SHA-256 under its full version. Use a fresh build number even when reverting a released change. Keep server protocol compatibility separate from marketing versions.
+
+## 1.1.0-beta.12+13
+
+Private arm64 profile update. Seven rotating pickup devices and combat effects revised. Retains Slipwarp, build 12 race rules and the private replay target.
+
+## 1.1.0-beta.11+12
+
+Private Android arm64 profile update for the original package. All eight pickup icons, activation cues and impacts revised. Expired visual tethers now leave the snapshot. Message format and race inputs retained. Existing offline play and normal launch remain available. The optional local profile target consumes a single use replay request.
+
+## 1.1.0-beta.8+9
+
+Private Android profile. A single five-second recovery deadline covers the socket upgrade and confirmed-frame replay. Existing host protocol, signing identity and offline modes retained.
+
+## 1.1.0-beta.7+8
+
+Private profile build. Guardian HUD warning updates with simulation changes. Short race recovery requires a matching host and live client state. Original package, signing identity and offline modes retained.
+
+## 1.1.0-beta.6+7
+
+Private Android profile replay adds fresh world timing and isolated visual capture passes. Original package and signing identity. This APK predates the multiplayer recovery work.
+
+## 1.1.0-beta.5+6
+
+Private Android profile replay with the original package and signing identity. Normal launches enter the game. See [profile replay instructions](ADAPTIVE_PERFORMANCE_PLAN.md#android-profile-replay). No server protocol or graphics threshold changes.
+
+## 1.1.0-beta.4+5
+
+Compact rendering under pressure, corrected name separator, tracking on reused frames and a six-race local history.
+
+## 1.1.0-beta.3+4
+
+Unique online names, shuffled roster identity fix, staged launch and first adaptive Shelf renderer. The private host requires the name-aware ticket request introduced in this build.
+
+## 1.1.0-beta.2+3 · 21 December 2026
+
+Direct Join Room from race results, stopped native output in the background, paused offline races, idle course cache release and bounded multiplayer inactivity. Same server protocol.
+
+## 1.1.0-beta.1+2 · 21 December 2026
+
+Private Android test. Adds a large friend code, native sharing, public matching guidance and submarine branding. Retains the previous battle protocol and offline Quick Race. Launcher sources live under branding. Run `dart run flutter_launcher_icons` to regenerate Android and iOS icons.

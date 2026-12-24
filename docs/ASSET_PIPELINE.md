@@ -141,6 +141,24 @@ canonical IDs, and `schema_version: 3` on every file.
 - Designer originals are kept untouched in `art_source/v3_masters/story_original/`.
 
 ## 10. Ship LODs (`tools/bake_ship_lods.py` → `assets/models/ships_lod/`)
+
+### Sunlit Shelf submarines and guardian
+
+The first two hulls use separate procedural sources. Run these commands from the project root with NumPy and Pillow installed.
+
+```sh
+python tools/build_reef_striker.py
+python tools/render_reef_striker.py
+python tools/build_guardian_skin.py
+flutter test test/ship_lod_test.dart test/reef_striker_test.dart test/sunlit_shelf_test.dart test/descent_render_snapshot_test.dart
+```
+
+The first two commands generate three meshes and one dock portrait per submarine. Keep `rov7_tidelance` and `uaf9_shadow_ray` mapped to the existing ship IDs. Future submarines should use the same approximately 12-unit bow-to-stern length, +Z forward and +Y up. The Shelf renderer applies the 1.6× multiplier once to all racers. Use the same shaft coordinates for rotor pivots, exhaust sockets and the offline portrait.
+
+The third command bakes the tileable skin for the Reef Dragon. Its geometry and jaw hinges live in `render/reef_guardian.dart`. The simulation owns the den, warning, strike and recovery state. For reproducible captures, the Shadow Ray encounter test uses seed 11.
+
+### Original designer hulls
+
 The race renderer lights every vertex on the CPU, 4 ships per frame, so the designer hulls (12–36k verts, 4–9 tiled 2K textures, ability VFX meshes) are baked per ship into two GLBs:
 - `<id>.race.glb` ≈ 6.6k verts (ROV-7 9.7k: its open frame collapses below that), `<id>.show.glb` ≤ 16k for the garage.
 - **Stripped:** VFX hidden at rest (scale 0.001), oversized always-on auras (OX-1), and any part using a `VFX_*` material (wakes, halos, plumes). Ability visuals are drawn by the game's FX system from the ship's sockets.
