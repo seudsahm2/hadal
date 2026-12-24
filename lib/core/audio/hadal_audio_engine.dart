@@ -46,6 +46,8 @@ enum HadalSfx {
 
   // ---- v3 ship specials (Cat 4 soundbank) ----
   abilityMagWinch('ability_magwinch.ogg', 0.85, '04_abilities/ability_01_t1_rov7_magwinch_launch_clamp_oneshot.ogg'),
+  dragonGrowl('dragon_growl.ogg', .88, '06_creatures/creature_01a_t1_reef_dragon_ambush_growl_oneshot.ogg'),
+  dragonSlam('dragon_slam.ogg', .94, '06_creatures/creature_01b_t1_reef_dragon_jaw_slam_oneshot.ogg'),
   abilityGhost('ability_ghost.ogg', 0.8, '04_abilities/ability_02_t2_uaf9_mhd_ghost_cloak_engage_oneshot.ogg'),
   abilityFlak('ability_flak.ogg', 0.75, '04_abilities/ability_03_t3_vx1_flak_curtain_shot_oneshot.ogg'),
   abilitySonar('ability_sonar.ogg', 0.9, '04_abilities/ability_04_t4_s12_active_sonar_concussion_oneshot.ogg'),
@@ -130,6 +132,16 @@ class SoLoudHadalAudioBackend implements HadalAudioBackend {
   Future<void>? _init;
   int? _bgmVoice;
   String? _bgmPath;
+  final Set<int> _transient = {};
+  int _request = 0;
+  bool _paused = false;
+
+  void _remember(int voice) {
+    if (_transient.length >= 32) {
+      _transient.removeWhere((v) => !_b.isPlaying(v));
+    }
+    _transient.add(voice);
+  }
 
   Future<void> _ready() => _init ??= _b.init();
 
@@ -152,7 +164,7 @@ class SoLoudHadalAudioBackend implements HadalAudioBackend {
   @override
   Future<void> playPool(HadalSfx sfx, double volume) async {
     final clip = _sfx[sfx];
-    if (clip != null) _b.play(clip, volume: volume);
+    if (!_paused && clip != null) _remember(_b.play(clip, volume: volume));
   }
 
   @override
@@ -164,16 +176,20 @@ class SoLoudHadalAudioBackend implements HadalAudioBackend {
 
   @override
   Future<void> switchBgm(String bgmFile, double volume) async {
+    final request = ++_request;
     await _ready();
+    if (_paused || request != _request) return;
     final old = _bgmVoice;
     if (old != null && _bgmPath == bgmFile && _b.isPlaying(old)) {
       _b.setVolume(old, volume);
       return;
     }
     final clip = await _musicClip(bgmFile);
+    if (_paused || request != _request) return;
     if (old != null) {
       _b.fadeVolume(old, 0, _crossfade);
       _b.scheduleStop(old, _crossfade);
+      _remember(old);
     }
     final v = _b.play(clip, volume: 0, loop: true);
     _b.fadeVolume(v, volume, _crossfade);
@@ -184,18 +200,28 @@ class SoLoudHadalAudioBackend implements HadalAudioBackend {
   @override
   Future<void> pauseBgm() async {
     final v = _bgmVoice;
+    _paused = true;
+    ++_request;
     if (v != null) _b.setPaused(v, true);
+    for (final voice in _transient) {
+      _b.stop(voice);
+    }
+    _transient.clear();
+    if (_b is SoLoudBackend) await _b.setSuspended(true);
   }
 
   @override
   Future<void> resumeBgm() async {
     final v = _bgmVoice;
-    if (v != null) _b.setPaused(v, false);
+    _paused = false;
+    if (_b is SoLoudBackend) await _b.setSuspended(false);
+    if (!_paused && v != null && v == _bgmVoice) _b.setPaused(v, false);
   }
 
   @override
   Future<void> stopBgm() async {
     final v = _bgmVoice;
+    ++_request;
     if (v != null) _b.stop(v);
     _bgmVoice = null;
     _bgmPath = null;
@@ -338,7 +364,7 @@ class HadalAudioEngine {
     if (_music == track) return;
     _music = track;
     _bgmStarted = true;
-    if (isMuted) return;
+    if (isMuted || _pausedByLifecycle) return;
     try {
       await _backend.switchBgm(track.assetPath, track.volume);
     } catch (e) {
@@ -347,12 +373,12 @@ class HadalAudioEngine {
   }
 
   Future<void> ensureBgmLooping() async {
-    if (_bgmStarted || isMuted) return;
+    if (_bgmStarted || isMuted || _pausedByLifecycle) return;
     try {
       await preloadAll();
+      if (_bgmStarted || isMuted || _pausedByLifecycle) return;
       await _backend.startBgm(bgmAbyssalFloor, _bgmVolume);
       _bgmStarted = true;
-      _pausedByLifecycle = false;
     } catch (e) {
       debugPrint('HadalAudioEngine.ensureBgmLooping skipped: $e');
     }
@@ -374,35 +400,44 @@ class HadalAudioEngine {
   Future<void> toggleMute() async {
     final nextMuted = !isMutedNotifier.value;
     isMutedNotifier.value = nextMuted;
+    if (_pausedByLifecycle) return;
     if (nextMuted) {
       await _backend.pauseBgm();
-    } else if (_music != null) {
-      final m = _music!;
-      _music = null;
-      await playMusic(m);
-    } else if (_bgmStarted) {
-      await _backend.resumeBgm();
     } else {
-      await ensureBgmLooping();
+      await _restoreAudio();
+      if (!_bgmStarted) await ensureBgmLooping();
+    }
+  }
+
+  Future<void> _restoreAudio() async {
+    await _backend.resumeBgm();
+    if (isMuted || _pausedByLifecycle || !_bgmStarted) return;
+    final track = _music;
+    if (track != null) {
+      await _backend.switchBgm(track.assetPath, track.volume);
+    } else {
+      await _backend.startBgm(bgmAbyssalFloor, _bgmVolume);
     }
   }
 
   Future<void> handleLifecycleState(AppLifecycleState state) async {
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.detached) {
-      _pausedByLifecycle = true;
-      await _backend.pauseBgm();
-    } else if (state == AppLifecycleState.resumed) {
-      _pausedByLifecycle = false;
-      if (!isMuted && _bgmStarted) {
-        await _backend.resumeBgm();
+    final suspend = state != AppLifecycleState.resumed;
+    if (suspend == _pausedByLifecycle) return;
+    _pausedByLifecycle = suspend;
+    try {
+      if (suspend) {
+        await _backend.pauseBgm();
+      } else if (!isMuted) {
+        await _restoreAudio();
       }
+    } catch (e) {
+      debugPrint('Audio lifecycle transition failed: $e');
     }
   }
 
   /// Plays the preloaded RAM-decoded SFX and fires its synchronized haptic pulse.
   void playSfx(HadalSfx sfx, {int minGapMs = 0}) {
+    if (_pausedByLifecycle) return;
     if (minGapMs > 0) {
       final now = DateTime.now().millisecondsSinceEpoch;
       final last = _lastPlayedMs[sfx] ?? 0;
@@ -464,6 +499,7 @@ class HadalAudioEngine {
       case HadalSfx.stingerWin:
       case HadalSfx.stingerLose:
         break;
+      case HadalSfx.dragonSlam:
       case HadalSfx.abilitySonar:
       case HadalSfx.abilityEmp:
       case HadalSfx.abilityVortex:
@@ -473,6 +509,7 @@ class HadalAudioEngine {
       case HadalSfx.abilityWarp:
       case HadalSfx.abilityFlak:
         HapticFeedback.mediumImpact();
+      case HadalSfx.dragonGrowl:
       case HadalSfx.abilityGhost:
         HapticFeedback.lightImpact();
       case HadalSfx.hullCriticalAlarm:

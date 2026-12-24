@@ -16,6 +16,13 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
+// Optional isolated profiling build. Keep the installed game's saves intact.
+val shelfPreview = System.getenv("HADAL_SHELF_PREVIEW") == "1"
+if (shelfPreview) {
+    tasks.configureEach {
+        if (name.endsWith("GoogleServices")) enabled = false
+    }
+}
 android {
     namespace = "com.sudotechlabs.hadal"
     compileSdk = flutter.compileSdkVersion
@@ -29,6 +36,8 @@ android {
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.sudotechlabs.hadal"
+        if (shelfPreview) applicationIdSuffix = ".shelf"
+        manifestPlaceholders["hadalLabel"] = if (shelfPreview) "HADAL Shelf" else "HADAL"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

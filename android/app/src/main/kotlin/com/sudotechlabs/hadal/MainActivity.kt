@@ -6,7 +6,11 @@ import io.flutter.embedding.android.FlutterActivity
 
 class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        val profiling = java.io.File(cacheDir, "shelf-profile.json").isFile
         super.onCreate(savedInstanceState)
+        if (profiling) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
         lockTo60Hz()
     }
 

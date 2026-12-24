@@ -1,7 +1,7 @@
 name: hadal
 description: "HADAL: The Trench Protocol — 120 FPS split-screen tactical deep-sea duel."
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.1.0+13
 
 environment:
   sdk: ^3.10.1
@@ -9,7 +9,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  share_plus: ^12.0.1
   material_ui: ^1.11.1
+  pointycastle: ^4.0.0
 
   # Core Engine & State (Phase 1+)
   flame: ^1.36.0
@@ -36,9 +38,11 @@ dev_dependencies:
 flutter_launcher_icons:
   android: true
   ios: true
-  image_path: "art_source/icon/icon_manta_full.png"
-  adaptive_icon_background: "art_source/icon/icon_manta_bg.png"
-  adaptive_icon_foreground: "art_source/icon/icon_manta_fg.png"
+  image_path: "branding/hadal-master.png"
+  adaptive_icon_background: "branding/hadal-master.png"
+  adaptive_icon_foreground_inset: 0
+  remove_alpha_ios: true
+  adaptive_icon_foreground: "branding/adaptive.png"
 
 flutter:
   uses-material-design: true

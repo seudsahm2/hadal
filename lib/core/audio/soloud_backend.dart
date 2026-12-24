@@ -7,11 +7,30 @@ import 'package:hadal/core/audio/audio_backend.dart';
 class SoLoudBackend implements AudioBackend {
   SoLoud get _s => SoLoud.instance;
 
+  // Native start/stop are asynchronous. Order them across rapid app switches.
+  Future<void> _deviceChange = Future.value();
+  bool _suspended = false;
+
+  Future<void> setSuspended(bool value) {
+    _suspended = value;
+    return _deviceChange = _deviceChange.then((_) async {
+      if (!_s.isInitialized || _suspended != value || kIsWeb) return;
+      if (value) {
+        await _s.stopAudioDevice(force: true);
+      } else {
+        await _s.startAudioDevice();
+      }
+    }).catchError((Object e) {
+      debugPrint('Audio device transition failed: $e');
+    });
+  }
+
   @override
   Future<void> init() async {
     if (_s.isInitialized) return;
     await _s.init(bufferSize: 1024);
     _s.setMaxActiveVoiceCount(32);
+    if (_suspended) await setSuspended(true);
   }
 
   @override
@@ -110,12 +129,19 @@ class SoLoudBackend implements AudioBackend {
     final f = src.filters.biquadResonantFilter;
     if (enabled) {
       if (!f.isActive) f.activate();
-      f.type().value = 0; // 0 = low-pass
-      f.resonance().value = 0.7;
-      f.frequency().fadeFilterParameter(to: cutoffHz, time: ramp);
-      f.wet().value = 1;
+      for (final handle in src.handles) {
+        if (!_valid(handle.id)) continue;
+        f.type(soundHandle: handle).value = 0;
+        f.resonance(soundHandle: handle).value = 0.7;
+        f.frequency(soundHandle: handle).fadeFilterParameter(to: cutoffHz, time: ramp);
+        f.wet(soundHandle: handle).value = 1;
+      }
     } else if (f.isActive) {
-      f.frequency().fadeFilterParameter(to: 16000, time: ramp);
+      for (final handle in src.handles) {
+        if (_valid(handle.id)) {
+          f.frequency(soundHandle: handle).fadeFilterParameter(to: 16000, time: ramp);
+        }
+      }
       Future<void>.delayed(ramp, () {
         if (f.isActive) f.deactivate();
       });
