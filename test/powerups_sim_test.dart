@@ -91,12 +91,13 @@ void main() {
     final sim = staged();
     final me = sim.racers[0];
     final t = sim.racers[1];
-    // Well off our nose line: a straight volley would miss.
+    // Equally far off the nose, on the open side. At +150 a wing clips
+    // the wall on the impact tick and adds unrelated scrape damage.
     t
       ..y = me.y + 700
       ..prevY = me.y + 700
-      ..x = me.x + 150
-      ..prevX = me.x + 150;
+      ..x = me.x - 150
+      ..prevX = me.x - 150;
     expect(sim.lockTarget(me, PowerUp.apexTrident), same(t));
     final hull = t.hull;
     fire(sim, PowerUp.apexTrident);
@@ -219,7 +220,13 @@ void main() {
     final t = sim.racers[1];
     fire(sim, PowerUp.pulsenetHook);
     var stalled = 0.0;
-    final ev = run(sim, 1.0, each: () => stalled = t.stunTimer > stalled ? t.stunTimer : stalled);
+    var linked = false;
+    final ev = run(sim, 1.0, each: () {
+      stalled = t.stunTimer > stalled ? t.stunTimer : stalled;
+      linked |= sim.tethers.any((c) => c.active && c.net && c.owner == 0 && c.target == 1);
+    });
+    expect(linked, isTrue);
+    expect(sim.tethers.any((c) => c.active), isFalse, reason: 'release the cable after the tow lock');
     expect(ev.where((e) => e.type == RaceEventType.towHit && e.racer == 1), isNotEmpty);
     expect(stalled, greaterThan(PowerUpTuning.hookStun * 0.8));
   });

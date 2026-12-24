@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:hadal/features/descent/sim/descent_tuning.dart';
 import 'package:hadal/features/descent/sim/pilot_spec.dart';
 import 'package:hadal/features/descent/sim/ship_spec.dart';
@@ -122,6 +123,12 @@ extension RaceModeInfo on RaceMode {
   };
 }
 
+enum FlightMove {
+  port('SLIP LEFT'), starboard('SLIP RIGHT'), rise('VAULT'), dive('DIVE'), brake('BRAKE TURN');
+  const FlightMove(this.title);
+  final String title;
+}
+
 class Racer {
   Racer({
     required this.index,
@@ -202,6 +209,10 @@ class Racer {
   double rescueTimer = 0;
 
   // Skill moves.
+  FlightMove? requestedMove, move;
+  double moveTime = 0;
+  int cleanPasses = 0, missedPasses = 0;
+  int lastContact = -1, lastPass = -1;
   double rollTimer = 0;
   double rollCooldown = 0;
   double rollDir = 1;
@@ -222,7 +233,13 @@ class Racer {
         ? rollDir * (1 - rollTimer / DescentTuning.rollSeconds) * 6.283185307179586
         : 0.0;
     final k = knife * (bank >= 0 ? 1.5708 : -1.5708);
-    return bank * (1 - knife) + k + barrel + tumbleRoll;
+    final tilt = switch (move) {
+      FlightMove.port => -1.0,
+      FlightMove.starboard => 1.0,
+      _ => 0.0,
+    };
+    final flick = tilt * math.sin(moveTime * math.pi / .36) * .89;
+    return bank * (1 - knife) + k + barrel + tumbleRoll + flick;
   }
 
   bool get rolling => rollTimer > 0;
@@ -283,6 +300,7 @@ class Racer {
   bool launchFouled = false;
 
   double? finishTime;
+  final lapSplits=<double>[];
   int place = 0;
   int grazes = 0;
   int lumen = 0;
@@ -362,6 +380,72 @@ class InkCloud {
         ? (DescentTuning.sporeLifetime - age).clamp(0.0, 1.0)
         : 1.0;
     return DescentTuning.sporeRadius * grow * (0.6 + 0.4 * fade);
+  }
+}
+
+/// One shared inbound swim per lap. The race clock drives every transform.
+/// Station is the furthest upstream reveal point, y is the moving bite plane.
+class ReefDragon {
+  ReefDragon(this.station, this.side, this.midX, this.baseH,
+      {required this.swimSpeed, required this.lane, required this.phase,
+       required this.runLength})
+      : y = station, prevY = station;
+  final double station, side, midX, baseH, swimSpeed, lane, phase, runLength;
+  double y, prevY;
+  double age = 0, previousAge = 0;
+  bool departed = false;
+  int hits = 0, warned = 0, passed = 0;
+  double stunnedUntil = 0, strikeAt = -10, wokeAt = double.infinity;
+  static const strikeTime = .14;
+  static const reach = 69.0;
+  double warningRange(double speed) => math.max(1150, (speed+swimSpeed)*1.04);
+  double xAt(double elapsed) => midX + side * (lane + 24 * math.sin(phase+elapsed*3.1));
+  double hAt(double elapsed) => baseH + 13*math.cos(phase+elapsed*3.8);
+  double get eyeX => xAt(age);
+  double get height => hAt(age);
+  double get escapeX => midX - side*109;
+  double get travel => station-y;
+  double get fade => math.min((runLength-travel)/105,age/.18).clamp(0.0,1.0);
+  bool get active => wokeAt.isFinite && !departed;
+
+  void advance(double now, double dt, Iterable<Racer> racers) {
+    prevY = y;
+    previousAge = age;
+    if (departed) return;
+    if (!wokeAt.isFinite) {
+      for (final r in racers) {
+        if (!r.finished && !r.eliminated && r.y <= y && y-r.y <= warningRange(r.vy)) {
+          wokeAt = now;
+          break;
+        }
+      }
+      if (!wokeAt.isFinite) return;
+    }
+    age += dt;
+    y -= swimSpeed * dt;
+    if (travel >= runLength) departed = true;
+  }
+
+  double extension(double time) {
+    if (!active) return 0;
+    final u = ((time-wokeAt)/.46).clamp(0.0,1.0);
+    final clear = stunnedUntil - time;
+    final retreat = math.min((4-clear)*4, clear*2).clamp(0.0, 1.0);
+    return (1-(1-u)*(1-u)*(1-u))*(1-retreat);
+  }
+
+  double throatX(double time) => xAt(age);
+  bool canAim(Racer r, double time) {
+    final gap = y-r.y;
+    return active && gap > 115 && gap < 780 && time >= stunnedUntil &&
+        extension(time) > .78 && (r.x-eyeX).abs() < math.min(140,gap*.64) &&
+        (r.h-height).abs() < 86;
+  }
+
+  bool threatens(double x, double h, [double f=1]) {
+    final t=previousAge+(age-previousAge)*f;
+    final dx=(x-xAt(t))/reach, dz=(h-hAt(t))/68;
+    return dx*dx + dz*dz <= 1;
   }
 }
 
@@ -454,6 +538,7 @@ enum RaceEventType {
   droneHit,
   droneCrash,
   barrelRoll,
+  flightMove,
   knifeThread,
   wingClip,
   ringPass,
@@ -461,6 +546,9 @@ enum RaceEventType {
   hullCritical,
   hullBreach,
   hullRebooted,
+  dragonWarning,
+  dragonBite,
+  dragonStagger,
 }
 
 class RaceEvent {

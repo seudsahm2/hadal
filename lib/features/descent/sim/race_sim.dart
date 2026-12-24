@@ -9,6 +9,8 @@ import 'package:hadal/features/descent/sim/ship_spec.dart';
 import 'package:hadal/features/descent/sim/race_entities.dart';
 import 'package:hadal/features/descent/sim/trench_track.dart';
 
+typedef SteeringMotion = ({double bank, double vx, double pitch, double vh});
+
 class RacerSetup {
   const RacerSetup({
     required this.pilot,
@@ -29,13 +31,20 @@ class RacerSetup {
 ///
 /// Given the same seed, racers and input stream it produces identical results.
 class RaceSim {
+  // The ambush is shared by the pack, including any weak-point progress.
+  final dragons = <ReefDragon>[];
   RaceSim({
     required this.seed,
+    this.authoritative = false,
+    bool fairCombat = false,
+    this.viewerSeat,
     required List<RacerSetup> setups,
     this.mode = RaceMode.race,
     this.timeLimit = 0,
     OceanId ocean = OceanId.sunlitShelf,
-  }) : track = TrenchTrack.generate(seed, laps: OceanCourse.of(ocean).laps, course: OceanCourse.of(ocean)),
+    int? laps,
+  }) : track = TrenchTrack.generate(seed, laps: laps ?? OceanCourse.of(ocean).laps, course: OceanCourse.of(ocean)),
+       fairCombat = authoritative && fairCombat,
        _itemRng = DescentRng(seed ^ 0x5A17),
        racers = [
          for (var i = 0; i < setups.length; i++)
@@ -50,6 +59,40 @@ class RaceSim {
                  ShipLoadout.of(ShipSpec.of(setups[i].pilot.homeShip)),
            ),
        ] {
+    if (authoritative && (racers.length < 2 || racers.length > 6 ||
+        racers.any((r) => !r.isHuman) || mode != RaceMode.race)) {
+      throw ArgumentError('An authority room requires 2-6 human racers.');
+    }
+    if (ocean == OceanId.sunlitShelf) {
+      // Unwrapped open-water runs. The last column is the maximum swim
+      // before the predator dives, leaving both neighbouring gates clear.
+      final den = DescentRng(seed ^ 0x5eac0de);
+      const windows = [(9620, 9800, 870), (18500, 19300, 1120),
+          (20100, 21200, 1250), (21700, 22500, 1190),
+          (25850, 26500, 970), (35920, 36150, 880), (38700, 39700, 1080)];
+      var last = -1;
+      for (var lap = 0; lap < track.laps; lap++) {
+        var i = den.nextInt(windows.length - (lap == 0 ? 0 : 1));
+        if (last >= 0 && i >= last) i++;
+        last = i;
+        final (lo, hi, run) = windows[i];
+        final y = lap * track.lapLength + den.range(lo.toDouble(), hi.toDouble());
+        var left = track.leftAt(y), right = track.rightAt(y);
+        var floor = track.floorAt(y), roof = track.ceilAt(y);
+        for (var v=0; v<=run; v+=10) {
+          left=math.max(left, track.leftAt(y-v));
+          right=math.min(right, track.rightAt(y-v));
+          floor=math.max(floor, track.floorAt(y-v));
+          roof=math.min(roof, track.ceilAt(y-v));
+        }
+        final mid=(left+right)/2;
+        final lane=den.range(19,math.min(99.0,(right-left)/2-94));
+        final depth=den.range(floor+77,math.min(roof-85,floor+112));
+        dragons.add(ReefDragon(y, den.sign().toDouble(), mid, depth,
+            lane: lane, phase: den.range(0, math.pi*2),
+            swimSpeed: den.range(305,415),runLength:run.toDouble()));
+      }
+    }
     order = List<int>.generate(racers.length, (i) => i);
     bots = [
       for (final r in racers)
@@ -69,10 +112,17 @@ class RaceSim {
       r.x = TrenchTrack.center + (k.isEven ? -95.0 : 95.0);
       r.y = DescentTuning.startY - 120 - k * 60.0;
       r.h = DescentTuning.cruiseAltitude + (k.isEven ? 0 : 14);
+      if (authoritative) {
+        // Each pilot starts at the same distance and depth. The room
+        // shuffles the order before assigning these symmetrical lanes.
+        r.x = TrenchTrack.center + (i-(racers.length-1)/2)*102;
+        r.y = DescentTuning.startY-120;
+        r.h = DescentTuning.cruiseAltitude;
+      }
       r.prevX = r.x;
       r.prevY = r.y;
       r.prevH = r.h;
-      r.place = k + 1;
+      r.place = authoritative ? i+1 : k + 1;
     }
     if (mode == RaceMode.echoTrail && racers.length > 1) {
       // The Echo leader starts ahead, alone in the centre lane.
@@ -92,6 +142,25 @@ class RaceSim {
   static const double firstElimination = 15.0;
 
   final int seed;
+  final bool authoritative;
+  final bool fairCombat;
+  late final _field = List<Racer>.of(racers);
+  late final _cacheY = List<double>.filled(racers.length, 0);
+  int _blinkMask = 0;
+
+  // Only indistinguishable contacts use the shuffled seat. Rotate priority
+  // without drawing from the placement-weighted item generator.
+  int _priority(Racer r) => (r.index + seed + ticks) % racers.length;
+
+  int _spatialOrder(Racer a, Racer b) {
+    if (a.y != b.y) return b.y.compareTo(a.y);
+    if (a.x != b.x) return a.x.compareTo(b.x);
+    if (a.h != b.h) return a.h.compareTo(b.h);
+    return _priority(a).compareTo(_priority(b));
+  }
+  /// Only the renderer uses this. Simulation logic has no preferred pilot.
+  final int? viewerSeat;
+  Racer? get viewPilot => viewerSeat == null ? human : racers[viewerSeat!];
   final RaceMode mode;
 
   /// Seconds before the event ends regardless of position (0 = none).
@@ -127,6 +196,7 @@ class RaceSim {
   int ticks = 0;
 
   Racer? get human {
+    if (authoritative) return null;
     for (final r in racers) {
       if (r.isHuman) return r;
     }
@@ -152,6 +222,26 @@ class RaceSim {
 
   // ------------------------------------------------------------------ step
 
+  /// Host and replay apply a retirement before the same confirmed step.
+  void retirePilot(int seat) {
+    final r = racers[seat];
+    if (!authoritative || r.finished || r.eliminated) return;
+    r.eliminated = true;
+    for (final shot in shots) {
+      if (shot.owner == seat) shot.active = false;
+      if (shot.target == seat) shot.target = -1;
+    }
+    for (final pulse in pulses) {
+      if (pulse.owner == seat) pulse.active = false;
+    }
+    for (final trap in anchors) {
+      if (trap.owner == seat) trap.active = false;
+    }
+    for (final tether in tethers) {
+      if (tether.owner == seat || tether.target == seat) tether.active = false;
+    }
+  }
+
   void step() {
     events.clear();
     ticks++;
@@ -167,21 +257,50 @@ class RaceSim {
     }
 
     time += dt;
+    for (final jaw in dragons) {
+      jaw.advance(time, dt, racers);
+    }
     if (phase == RacePhase.finished) postFinishTime += dt;
 
     for (var i = 0; i < racers.length; i++) {
       final r = racers[i];
       if (r.eliminated) continue;
-      if (!r.isHuman || r.finished) {
+      if (!authoritative && (!r.isHuman || r.finished)) {
         bots[i].think(this);
       }
     }
     for (final c in track.caches) {
       if (c.cooldown > 0) c.cooldown -= dt;
     }
-    for (final r in racers) {
-      if (r.eliminated) continue;
-      _integrate(r);
+    if (fairCombat) {
+      // Resolve commands against the same pre-movement positions. Keep the
+      // indexed roster intact for inputs, projectile owners and snapshots.
+      _field.sort(_spatialOrder);
+      _blinkMask = 0;
+      for (final r in _field) {
+        if (!r.eliminated && !r.finished) _tickTimers(r);
+      }
+      for (final r in _field) {
+        if (!r.eliminated && !r.finished && r.itemPressed &&
+            r.item == PowerUp.forceAegis && !r.stunned) {
+          r.itemPressed = false;
+          _fire(r);
+        }
+      }
+      for (final r in _field) {
+        if (!r.eliminated && !r.finished) _actions(r);
+      }
+      for (final r in _field) {
+        if (!r.eliminated && !r.finished) _integrate(r);
+      }
+      _resolveCaches();
+    } else {
+      for (final r in racers) {
+        if (r.eliminated || (authoritative && r.finished)) continue;
+        _tickTimers(r);
+        _actions(r);
+        _integrate(r);
+      }
     }
     _bumps();
     _weapons();
@@ -208,6 +327,7 @@ class RaceSim {
     }
     for (var i = 0; i < racers.length; i++) {
       final r = racers[i];
+      if (r.eliminated) continue;
       if (!r.isHuman) bots[i].countdownThink(this);
       if (r.boostPressed) {
         r.boostPressed = false;
@@ -220,11 +340,13 @@ class RaceSim {
       }
       r.itemPressed = false;
       r.rollPressed = false;
+      r.requestedMove = null;
     }
     if (countdown <= 0) {
       phase = RacePhase.racing;
       events.add(RaceEventType.dive, -1, 0, 0);
       for (final r in racers) {
+        if (r.eliminated) continue;
         if (r.launchQueued && !r.launchFouled) {
           r.vy = DescentTuning.cruiseSpeed * 0.9;
           r.boostTimer = 1.0;
@@ -240,9 +362,7 @@ class RaceSim {
 
   // ------------------------------------------------------------ integration
 
-  void _integrate(Racer r) {
-    final ld = r.loadout;
-
+  void _tickTimers(Racer r) {
     r.stunTimer = math.max(0, r.stunTimer - dt);
     r.steerLock = math.max(0, r.steerLock - dt);
     r.boostTimer = math.max(0, r.boostTimer - dt);
@@ -273,6 +393,9 @@ class RaceSim {
         events.add(RaceEventType.specialReady, r.index, r.x, r.y);
       }
     }
+  }
+
+  void _actions(Racer r) {
     if (r.specialPressed) {
       r.specialPressed = false;
       if (r.special >= 1 && !r.finished && !r.stunned) _activateSpecial(r);
@@ -297,6 +420,37 @@ class RaceSim {
       r.itemPressed = false;
       if (r.item != null && !r.stunned && !r.finished) _fire(r);
     }
+  }
+
+  /// One fixed step, shared with the display preview. No world or input writes.
+  static SteeringMotion steeringStep(Racer r, SteeringMotion previous, double steer, double climb) {
+    final ld = r.loadout;
+    var (:bank, :vx, :pitch, :vh) = previous;
+    // Bank-to-turn: the stick rolls the hull first; lift from the bank then
+    // carries it sideways. Heavier hulls roll slower and carry momentum.
+    final heft = 1 / math.sqrt(ld.mass.clamp(0.6, 2.0));
+    final bankTarget = steer * DescentTuning.maxBank;
+    final maxStep = DescentTuning.bankRate * heft * ld.lateralMul * dt;
+    bank += ((bankTarget - bank) * math.min(1.0, 7 * dt)).clamp(-maxStep, maxStep);
+    final knifeK = 1 - 0.15 * r.knife;
+    final lift = math.sin(bank) / math.sin(DescentTuning.maxBank);
+    vx += lift * DescentTuning.lateralAccel * ld.lateralMul * knifeK * dt;
+    vx -= vx * DescentTuning.lateralDamping * dt;
+    final cap = DescentTuning.lateralMaxSpeed * ld.lateralMul * 1.6;
+    vx = vx.clamp(-cap, cap);
+
+    // Pitch-to-climb: the nose rises first, then the hull follows it.
+    final pitchTarget = climb * DescentTuning.maxPitch;
+    final pStep = DescentTuning.pitchRate * heft * dt;
+    pitch += ((pitchTarget - pitch) * math.min(1.0, 6 * dt)).clamp(-pStep, pStep);
+    final vhTarget = pitch / DescentTuning.maxPitch * DescentTuning.climbMaxSpeed * ld.lateralMul;
+    vh += (vhTarget - vh) * math.min(1.0, DescentTuning.climbResponse * heft * dt);
+    return (bank: bank, vx: vx, pitch: pitch, vh: vh);
+  }
+
+  void _integrate(Racer r) {
+    final ld = r.loadout;
+    _startMove(r);
     // Skill moves: barrel roll (dodge + dash) and knife-edge (thin profile).
     if (r.rollPressed) {
       r.rollPressed = false;
@@ -310,7 +464,7 @@ class RaceSim {
         events.add(RaceEventType.barrelRoll, r.index, r.x, r.y);
       }
     }
-    final knifeTarget = r.knifeHeld && !r.stunned && !r.rolling ? 1.0 : 0.0;
+    final knifeTarget = r.move == null && r.knifeHeld && !r.stunned && !r.rolling ? 1.0 : 0.0;
     r.knife += (knifeTarget - r.knife) * math.min(1.0, 9 * dt);
 
     _zones(r);
@@ -324,9 +478,15 @@ class RaceSim {
     if (r.isUsing(ShipSpecial.magWinch)) target *= AbilityTuning.winchSurge;
     if (r.drafting) target *= DescentTuning.draftMultiplier;
     if (r.inCurrent) target *= DescentTuning.currentBoost;
+    if (r.move == FlightMove.brake) target *= .64;
     if (r.inKelp && !r.boosting) target *= DescentTuning.kelpDrag;
     final h = human;
-    if (!r.isHuman) target *= DescentTuning.botPace[(r.botTier - 1).clamp(0, 2)];
+    if (!r.isHuman) {
+      // Rookie pilots lose more speed to the new bends. Keep them within
+      // drafting range without adjusting any human ship's performance.
+      final rookie=track.course.id==OceanId.sunlitShelf && r.botTier==1;
+      target *= rookie ? .92 : DescentTuning.botPace[(r.botTier-1).clamp(0,2)];
+    }
     if (!r.isHuman && h != null && !r.finished && !h.finished) {
       final gap = r.y - h.y;
       if (gap > 850) target *= DescentTuning.rubberAhead;
@@ -362,31 +522,19 @@ class RaceSim {
     final steer = r.steerLock > 0
         ? 0.0
         : r.steer.clamp(-1.0, 1.0) * (r.stunned ? 0.4 : 1.0);
-    // Bank-to-turn: the stick rolls the hull first; lift from the bank then
-    // carries it sideways. Heavier hulls roll slower and carry momentum.
-    final heft = 1 / math.sqrt(ld.mass.clamp(0.6, 2.0));
-    final bankTarget = steer * DescentTuning.maxBank;
-    final maxStep = DescentTuning.bankRate * heft * ld.lateralMul * dt;
-    r.bank += ((bankTarget - r.bank) * math.min(1.0, 7 * dt)).clamp(-maxStep, maxStep);
-    final knifeK = 1 - 0.15 * r.knife;
-    final lift = math.sin(r.bank) / math.sin(DescentTuning.maxBank);
-    r.vx += lift * DescentTuning.lateralAccel * ld.lateralMul * knifeK * dt;
-    r.vx -= r.vx * DescentTuning.lateralDamping * dt;
-    final cap = DescentTuning.lateralMaxSpeed * ld.lateralMul * 1.6;
-    r.vx = r.vx.clamp(-cap, cap);
-
-    // Pitch-to-climb: the nose rises first, then the hull follows it.
     final climb = r.steerLock > 0 ? 0.0 : r.climb.clamp(-1.0, 1.0) * (r.stunned ? 0.4 : 1.0);
-    final pitchTarget = climb * DescentTuning.maxPitch;
-    final pStep = DescentTuning.pitchRate * heft * dt;
-    r.pitch += ((pitchTarget - r.pitch) * math.min(1.0, 6 * dt)).clamp(-pStep, pStep);
-    final vhTarget = r.pitch / DescentTuning.maxPitch * DescentTuning.climbMaxSpeed * ld.lateralMul;
-    r.vh += (vhTarget - r.vh) * math.min(1.0, DescentTuning.climbResponse * heft * dt);
+    final motion = steeringStep(r, (bank: r.bank, vx: r.vx, pitch: r.pitch, vh: r.vh), steer, climb);
+    r.bank = motion.bank;
+    r.vx = motion.vx;
+    r.pitch = motion.pitch;
+    r.vh = motion.vh;
     if (r.isHuman && !r.finished && phase == RacePhase.racing) _structureAssist(r, steer, climb, dt);
 
+    _flyMove(r);
     _vents(r);
 
     r.x += r.vx * dt;
+    final crossingSpeed = r.vy;
     r.y += r.vy * dt;
     r.h += r.vh * dt;
 
@@ -413,19 +561,69 @@ class RaceSim {
       r.vy = math.max(r.vy, DescentTuning.cruiseSpeed * 0.7);
     }
 
-    if (r.rescueTimer <= 0) _collideWorld(r);
+    if (track.passages.isNotEmpty) _passage(r);
+    if (r.rescueTimer <= 0) {
+      _collideWorld(r);
+      for (final jaw in dragons) {
+        if (!jaw.active) continue;
+        final bit = 1 << r.index;
+        final gap = jaw.y - r.y;
+        final before = jaw.prevY - r.prevY;
+        if ((jaw.passed & bit) != 0 || before < 0 || gap > jaw.warningRange(r.vy)) continue;
+        if ((jaw.warned & bit) == 0) {
+          jaw.warned |= bit;
+          if (time >= jaw.stunnedUntil) {
+            events.add(RaceEventType.dragonWarning, r.index, jaw.eyeX, jaw.y);
+          }
+        }
+        if (gap > 0) continue;
+        jaw.passed |= bit;
+        if (time < jaw.stunnedUntil || jaw.fade < .5) continue;
+        // Continuous relative crossing, including a boosted sub moving
+        // through the oncoming mouth between consecutive simulation ticks.
+        final f = (before / math.max(1e-6,before-gap)).clamp(0.0,1.0);
+        final x = r.prevX + (r.x-r.prevX)*f, h = r.prevH + (r.h-r.prevH)*f;
+        if ((x-jaw.eyeX).abs()>155 || (h-jaw.height).abs()>110) continue;
+        if (time-jaw.strikeAt > ReefDragon.strikeTime) jaw.strikeAt = time;
+        events.add(RaceEventType.dragonBite, r.index, jaw.eyeX, jaw.y);
+        if (r.rolling || r.shielded || r.cloakTimer > 0 || _immune(r) || r.breached) continue;
+        if (jaw.threatens(x,h,f)) {
+          _stun(r, .48, 22);
+          r.vy *= .62;
+          r.vx -= jaw.side * 205;
+        }
+      }
+    }
+    if (track.laps>1 && track.lapAt(r.prevY)<track.lapAt(r.y) &&
+        r.lapSplits.length<track.lapAt(r.y)-1) {
+      final line=track.startY+(track.lapAt(r.y)-1)*track.lapLength;
+      final fraction=((r.y-line)/math.max(1,r.y-r.prevY)).clamp(0.0,1.0);
+      r.lapSplits.add(time-dt*fraction);
+      // Clear only the crossing pilot. A rival still finishing the previous
+      // lap must not regain its spent charges or lose a pending reward.
+      final keep=~(1<<r.index);
+      for(final g in track.rings){g.passedMask &= keep;}
+      for(final g in track.gateRings){g.passedMask &= keep;}
+      for(final g in track.gates){g.threadedMask &= keep;}
+      for(final c in track.crystals){c.grazedMask &= keep;}
+    }
     _skillFeatures(r);
     _tumble(r);
     _draft(r);
     if (!r.finished) {
       _grazes(r);
-      _caches(r);
+      if (!fairCombat) _caches(r);
     }
     _hazards(r);
 
     if (!r.finished && r.y >= track.finishY) {
-      final over = (r.y - track.finishY) / math.max(r.vy, 1);
+      // A rescue or impact can change speed after this step's movement.
+      // Keep the original solo calculation and bound online crossings to the step.
+      final over = authoritative
+          ? ((r.y - track.finishY) / math.max(crossingSpeed, 1)).clamp(0.0, dt)
+          : (r.y - track.finishY) / math.max(r.vy, 1);
       r.finishTime = time - over;
+      r.lapSplits.add(r.finishTime!);
       r.boostTimer = 0;
       events.add(RaceEventType.finish, r.index, r.x, r.y);
     }
@@ -603,31 +801,130 @@ class RaceSim {
     events.add(wing ? RaceEventType.wingClip : RaceEventType.scrape, r.index, cx, cy, -1, -1, ch);
   }
 
-  /// Pilot assist inside designer structures (human racers): with the stick
-  /// idle the hull eases onto the open racing line, and rock dead ahead
-  /// nudges it toward open water before it touches.
+  void _startMove(Racer r) {
+    final move = r.requestedMove;
+    r.requestedMove = null;
+    if (move == null || track.passages.isEmpty || phase != RacePhase.racing ||
+        r.rollCooldown > 0 || r.finished || r.stunned || r.steerLock > 0) {
+      return;
+    }
+    r.move = move;
+    r.moveTime = .36;
+    r.rollCooldown = DescentTuning.rollCooldown;
+    r.stunts++;
+    if (move == FlightMove.brake) {
+      r.vy *= .72;
+      r.vx *= .16;
+      r.vh *= .35;
+      r.bank *= .2;
+    }
+    events.add(RaceEventType.flightMove,r.index,r.x,r.y,-1,move.index,r.h);
+  }
+
+  // Velocity pulses use ordinary integration and rock contact, never warps.
+  void _flyMove(Racer r) {
+    final move = r.move;
+    if (move == null) return;
+    if (r.finished || r.stunned || r.steerLock > 0) {
+      r.move = null;
+      r.moveTime = 0;
+      return;
+    }
+    final pulse = math.sin(math.pi * r.moveTime / .36);
+    switch (move) {
+      case FlightMove.port:
+      case FlightMove.starboard:
+        r.vx = (move==FlightMove.port ? -1 : 1) * 570 * pulse;
+      case FlightMove.rise:
+      case FlightMove.dive:
+        final dir = move == FlightMove.rise ? 1.0 : -1.0;
+        r.vh = dir * 385 * pulse;
+        r.pitch = dir * .32 * pulse;
+      case FlightMove.brake:
+        r.vx += r.steer * 1250 * dt;
+    }
+    r.moveTime = math.max(0,r.moveTime-dt);
+    if (r.moveTime==0) r.move=null;
+  }
+
+  // Shape the recovery over the last fraction of a second before contact.
+  // A missed opening costs speed once. Sustained input cannot pin a wing.
+  void _passage(Racer r) {
+    final p=track.passageAt(r.y,195);
+    if(p==null) return;
+    final s=track.local(r.y), d=p.y-s;
+    if(d < -p.depth-28) return;
+    final key=p.index+track.lapAt(r.y)*track.passages.length;
+    final wing=31-16*r.knife;
+    final lead=math.max(0.0,d-p.depth-24);
+    final extra=lead*1.36;
+    final x=p.fitX(r.x,wing);
+    final dx=x-r.x;
+    final ceiling=math.min(p.roof(x-wing*.65),p.roof(x+wing*.65))-12;
+    final over=r.h-ceiling;
+    final low=math.max(p.sill(x-wing*.65),p.sill(x+wing*.65));
+    final under=low>0?low+12-r.h:0.0;
+    if(dx.abs()>extra || over>extra || under>extra) {
+      // Roll off the nose of a buttress towards the nearest clear lane.
+      final side=dx.abs()>extra ? dx.sign : 0.0;
+      if(r.lastContact!=key) {
+        r.lastContact=key;
+        r.missedPasses++;
+        r.cleanPasses=0;
+        _impact(r,side*.88,-.29,side==0 ? (under>extra ? .88:-.88) : 0,r.x,r.y,r.h,wing:side!=0);
+        r.vy*=.92;
+      }
+      if(side!=0) {
+        r.x=x-side*extra;
+        if(r.vx*side<0) r.vx=0;
+      }
+      if(under>extra) {
+        r.h=low+12-extra;
+        r.vh=math.max(0.0,r.vh);
+      }
+      if(over>extra) {
+        r.h=ceiling+extra;
+        r.vh=math.min(0.0,r.vh);
+      }
+    }
+    if(d < -p.depth && r.lastPass!=key) {
+      r.lastPass=key;
+      if(r.lastContact!=key && !r.finished) {
+        r.cleanPasses++;
+        r.boostMeter+=math.min(.16,.04*r.cleanPasses);
+      }
+    }
+  }
+
   void _structureAssist(Racer r, double steer, double climb, double dt) {
     final course = track.course;
     final y = r.y;
     final p = course.pieceAt(y) ?? course.pieceAt(y + 260);
-    if (p == null) return;
+    if (p == null && (course.id!=OceanId.sunlitShelf || track.rightAt(y)-track.leftAt(y)>636)) return;
     final look = y + math.max(r.vy, 300) * StructureTuning.assistLookAhead;
-    final lx = track.lineXAt(look), lh = track.lineHAt(look);
-    final idleX = 1 - steer.abs(), idleH = 1 - climb.abs();
-    const k = StructureTuning.assistPull;
+    final lx = track.fairwayXAt(look), lh = track.lineHAt(look);
+    // Do not autocentre onto a pillar or fight a deliberate line change.
+    final pass = track.passageAt(y,530);
+    final approach = pass != null;
+    final altitudeChoice = pass?.kind==PassageKind.lift || pass?.kind==PassageKind.crane;
+    final idleX = approach ? 0.0 : 1 - steer.abs();
+    final idleH = (1 - climb.abs()) * (altitudeChoice ? .32 : 1.0);
+    // Leave the inside boost line to the pilot, while still rescuing
+    // an idle ship from an approaching wall.
+    final k = StructureTuning.assistPull * (course.id==OceanId.sunlitShelf ? .76 : 1.0);
     r.vx += (lx - r.x) * k * idleX * dt;
     r.vh += (lh - r.h) * k * idleH * dt;
     // Feed-forward: carry the line's own sideways / vertical motion and pay
     // the drag on it. A pull alone settles at a lag of (line speed x drag /
     // pull) - ~200 units behind a slalom line at full speed, into a spire.
-    final sx = (track.lineXAt(look + 40) - track.lineXAt(look - 40)) / 80;
+    final sx = (track.fairwayXAt(look + 40) - track.fairwayXAt(look - 40)) / 80;
     final sh = (track.lineHAt(look + 40) - track.lineHAt(look - 40)) / 80;
     r.vx += sx * r.vy * DescentTuning.lateralDamping * idleX * dt;
     r.vh += sh * r.vy * DescentTuning.climbResponse * idleH * dt;
     // Rock ahead on the current heading: steer around it (stronger, and
     // even against the stick - it only ever pushes toward open water).
     final ax = r.x + r.vx * StructureTuning.assistLookAhead, ah = r.h + r.vh * StructureTuning.assistLookAhead;
-    if (track.solidAt(ax, look, ah) || ax < track.leftAt(look) + 20 || ax > track.rightAt(look) - 20) {
+    if ((!approach && track.solidAt(ax, look, ah)) || ax < track.leftAt(look) + 20 || ax > track.rightAt(look) - 20) {
       const kk = StructureTuning.assistAvoid;
       r.vx += (lx - r.x).clamp(-120.0, 120.0) * kk * dt;
       r.vh += (lh - r.h).clamp(-120.0, 120.0) * kk * dt;
@@ -660,18 +957,28 @@ class RaceSim {
   void _collideWorld(Racer r) {
     // Reef banks / lane walls.
     const rad = DescentTuning.podRadius;
+    final shelf = track.course.id==OceanId.sunlitShelf;
+    final clearance = shelf ? 31.0 : rad;
     final l = track.leftAt(r.y);
-    if (r.x - rad < l) {
-      r.x = l + rad;
+    if (r.x - clearance < l) {
+      r.x = l + clearance;
       _impact(r, 1, 0, 0, r.x - rad, r.y, r.h, soft: true);
     }
     final rr = track.rightAt(r.y);
-    if (r.x + rad > rr) {
-      r.x = rr - rad;
+    if (r.x + clearance > rr) {
+      r.x = rr - clearance;
       _impact(r, -1, 0, 0, r.x + rad, r.y, r.h, soft: true);
     }
     // Sea floor and ceiling.
-    final fl = math.max(DescentTuning.minAltitude, track.floorAt(r.y));
+    var fl = math.max(DescentTuning.minAltitude, track.floorAt(r.y));
+    if(shelf){
+      final nearWing=(r.x-TrenchTrack.center).abs()-DescentTuning.wingSpan;
+      final fin=track.finTop(TrenchTrack.center+math.max(0.0,nearWing),r.y);
+      if(fin>0)fl=math.max(fl,fin+15);
+      if(r.h<fl-1 && r.vh<100){
+        _impact(r,0,0,1,r.x,r.y,fl,soft:true);
+      }
+    }
     if (r.h < fl) {
       r.h = fl;
       if (r.vh < -160) {
@@ -682,9 +989,16 @@ class RaceSim {
     }
     final ce = track.ceilAt(r.y) - 10;
     if (r.h > ce) {
+      if(shelf && r.h>ce+1 && r.vh>0){
+        _impact(r,0,0,-1,r.x,r.y,ce,soft:true);
+      }
       r.h = ce;
       if (r.vh > 0) r.vh = 0;
     }
+
+    // On the Shelf the continuous walls, roof and shoal above are the
+    // collision surfaces. Boost and trick markers have no invisible legs.
+    if (shelf) return;
 
     // Designer set pieces: voxel contact on every airframe probe.
     if (track.course.pieceAt(r.y) != null || track.course.pieceAt(r.y + 40) != null) {
@@ -792,12 +1106,15 @@ class RaceSim {
   /// Boost rings and knife-gate threading.
   void _skillFeatures(Racer r) {
     final bit = 1 << r.index;
+    final p=track.passageAt(r.y,120);
+    if(p!=null && r.lastContact==p.index+track.lapAt(r.y)*track.passages.length) return;
     final ly = track.local(r.y);
     final py = track.local(r.prevY);
     if (py > ly) return; // wrapped this tick
     for (final g in track.rings) {
       if (g.y > ly) break;
       if (g.y < py || g.passedMask & bit != 0) continue;
+      if (track.course.id==OceanId.sunlitShelf && (r.h-g.h).abs()>62) continue;
       if (g.inside(r.x, r.h)) {
         g.passedMask |= bit;
         r.boostTimer = math.max(r.boostTimer, 0.5 * _boostPerk(r));
@@ -820,6 +1137,7 @@ class RaceSim {
     for (final g in track.gates) {
       if (g.y > ly) break;
       if (g.y < py || g.threadedMask & bit != 0) continue;
+      if (track.course.id==OceanId.sunlitShelf && !r.rolling && r.knife<0.5) continue;
       if ((r.x - g.x).abs() < g.gapHalf + 4 && r.h > g.h0 && r.h < g.h1) {
         g.threadedMask |= bit;
         r.boostMeter += DescentTuning.knifeBoost;
@@ -895,6 +1213,58 @@ class RaceSim {
     }
   }
 
+  // First entry into the existing pickup sphere wins. Starting inside is a
+  // time-zero contact. A blink can collect at its destination only.
+  void _resolveCaches() {
+    const reach = DescentTuning.podRadius + DescentTuning.cacheRadius;
+    const radius2 = reach * reach * 1.3;
+    final radius = math.sqrt(radius2);
+    for (final r in racers) {
+      _cacheY[r.index] = track.local(r.y);
+    }
+    for (final c in track.caches) {
+      if (c.cooldown > 0) continue;
+      Racer? winner;
+      var first = double.infinity, nearest = double.infinity;
+      for (final r in racers) {
+        if (r.item != null || r.finished || r.eliminated) continue;
+        final dy = _cacheY[r.index] - c.y;
+        final vy = r.y - r.prevY;
+        if (dy.abs() > radius + vy.abs()) continue;
+        final dx = r.x - c.x, dh = r.h - c.h;
+        final vx = r.x - r.prevX, vh = r.h - r.prevH;
+        final blink = (_blinkMask & (1 << r.index)) != 0;
+        final x = blink ? dx : dx - vx;
+        final y = blink ? dy : dy - vy;
+        final h = blink ? dh : dh - vh;
+        final start2 = x * x + y * y + h * h;
+        var entry = blink ? 1.0 : 0.0;
+        if (start2 >= radius2) {
+          final approach = -(x * vx + y * vy + h * vh);
+          if (blink || approach <= 0) continue;
+          final speed2 = vx * vx + vy * vy + vh * vh;
+          final root = approach * approach - speed2 * (start2 - radius2);
+          if (root <= 0) continue;
+          entry = (approach - math.sqrt(root)) / speed2;
+          if (entry > 1) continue;
+        }
+        if (entry < first || (entry == first && (start2 < nearest ||
+            (start2 == nearest && _priority(r) < _priority(winner!))))) {
+          winner = r;
+          first = entry;
+          nearest = start2;
+        }
+      }
+      if (winner != null) _awardCache(winner, c);
+    }
+  }
+
+  void _awardCache(Racer r, CacheSpot c) {
+    c.cooldown = DescentTuning.cacheCooldown;
+    r.item = c.power ?? _rollItem(r.place);
+    events.add(RaceEventType.pickup, r.index, c.x, c.y, -1, r.item!.index);
+  }
+
   void _caches(Racer r) {
     if (r.item != null || mode == RaceMode.targetRange) return;
     if (mode == RaceMode.echoTrail && r.index == 1) {
@@ -909,9 +1279,7 @@ class RaceSim {
       final dy = ly - c.y;
       final dh = r.h - c.h;
       if (dx * dx + dy * dy + dh * dh < reach * reach * 1.3) {
-        c.cooldown = DescentTuning.cacheCooldown;
-        r.item = _rollItem(r.place);
-        events.add(RaceEventType.pickup, r.index, c.x, c.y, -1, r.item!.index);
+        _awardCache(r, c);
         return;
       }
     }
@@ -1076,8 +1444,11 @@ class RaceSim {
     final lock = lockTarget(r, item);
     switch (item) {
       case PowerUp.apexTrident:
-        // Auto-lock: the volley is aimed at the locked rival and each bolt
-        // steers for it; with no rival in range it fires straight.
+        // A rival keeps priority. Otherwise a visible throat in the
+        // firing cone can take all three bolts from one timed volley.
+        final target = lock == null
+            ? dragons.where((jaw) => jaw.canAim(r, time)).firstOrNull
+            : null;
         final (ax, ay) = lock == null ? (nx, ny) : _aim(r, lock);
         final volley = _volleys + 1;
         for (final a in const [-PowerUpTuning.tridentSpread, 0.0, PowerUpTuning.tridentSpread]) {
@@ -1085,6 +1456,11 @@ class RaceSim {
           final s = _spawnShot(r, WeaponType.tridentBolt, ax * ca + ay * sa, -ax * sa + ay * ca,
               PowerUpTuning.tridentSpeed, PowerUpTuning.tridentLife);
           s?.volley = volley;
+          if (s != null && target != null) {
+            final flight = (target.y-s.y)/(s.vy+target.swimSpeed);
+            s.vx = (target.xAt(target.age+flight)-s.x+a*106)/flight;
+            s.vh = (target.hAt(target.age+flight)-s.h)/flight;
+          }
           if (s != null && lock != null) {
             s
               ..homing = true
@@ -1156,11 +1532,17 @@ class RaceSim {
   /// Slipwarp: tear forward [dist] along the course; if the far side is rock,
   /// land on the racing line instead.
   void _blink(Racer r, double dist) {
+    if (fairCombat) _blinkMask |= 1 << r.index;
     final ty = r.y + dist;
     var tx = r.x, th = r.h;
     if (track.solidAt(tx, ty, th) || _rockAt(tx, ty, DescentTuning.podRadius, th) != 0) {
       tx = track.lineXAt(ty);
       th = track.lineHAt(ty);
+      final p = track.passageAt(ty,40);
+      if(p!=null) {
+        tx=p.fitX(tx,42);
+        th=th.clamp(p.sill(tx)+28,p.roof(tx)-30);
+      }
     }
     r
       ..x = tx
@@ -1195,6 +1577,7 @@ class RaceSim {
     if (x - r < track.leftAt(y) || x + r > track.rightAt(y)) return 1;
     if (h < track.floorAt(y) - 4) return 2;
     if (track.solidAt(x, y, h)) return 2;
+    if(track.course.id==OceanId.sunlitShelf)return 0;
     final ly = track.local(y);
     for (final g in track.gates) {
       if (g.y > ly + 20) break;
@@ -1238,11 +1621,11 @@ class RaceSim {
       if ((u.y - track.local(y)).abs() > radius + 20) continue;
       final dx = u.x - x;
       final dy = u.y - track.local(y);
-      if (dx * dx + dy * dy < (radius + 10) * (radius + 10)) _burstUrchin(i);
+      if (dx * dx + dy * dy < (radius + 10) * (radius + 10)) _burstUrchin(i, y);
     }
   }
 
-  void _burstUrchin(int i) {
+  void _burstUrchin(int i, double sourceY) {
     if (!urchinReady(i)) return;
     urchinBurstAt[i] = time;
     final u = track.urchins[i];
@@ -1250,7 +1633,7 @@ class RaceSim {
     if (c != null) {
       c
         ..x = u.x - u.side * 40
-        ..y = u.y + (human != null ? (human!.y - track.local(human!.y)) : 0)
+        ..y = u.y + (sourceY - track.local(sourceY))
         ..h = u.h + 20
         ..age = 0
         ..owner = -1
@@ -1262,6 +1645,13 @@ class RaceSim {
 
   void _weapons() {
     const rad = DescentTuning.podRadius;
+
+    // Release visual cables so the four pooled slots can serve later hooks.
+    for (final t in tethers) {
+      if (!t.active) continue;
+      t.timer = math.max(0, t.timer - dt);
+      if (t.timer <= 1e-9) t.active = false;
+    }
 
     // Projectiles.
     for (final s in shots) {
@@ -1295,7 +1685,8 @@ class RaceSim {
           final gy = o.y - s.y;
           if (gy < 0) continue;
           final d = gy + (o.x - s.x).abs();
-          if (d < bestD) {
+          if (d < bestD || (fairCombat && d == bestD && best != null &&
+              _priority(o) < _priority(best))) {
             bestD = d;
             best = o;
           }
@@ -1367,6 +1758,22 @@ class RaceSim {
       s.y = ny;
       s.h = nh;
 
+      for (final jaw in dragons) {
+        if (!jaw.active || jaw.fade < .5 || time < jaw.stunnedUntil || (jaw.y - s.y).abs() > 35 ||
+            jaw.extension(time) < .5 || (jaw.throatX(time) - s.x).abs() > 48 || (s.h - jaw.height).abs() > 55) {
+          continue;
+        }
+        s.active = false;
+        events.add(RaceEventType.shotImpact, s.owner, s.x, s.y, -1, s.type.index);
+        if (++jaw.hits == 3) {
+          jaw.hits = 0;
+          jaw.stunnedUntil = time + 4;
+          owner.lumen += 50;
+          events.add(RaceEventType.dragonStagger, s.owner, jaw.eyeX, jaw.y);
+        }
+        break;
+      }
+      if (!s.active) continue;
       // Kinetic shots clear jellies on contact.
       for (var i = 0; i < track.jellies.length; i++) {
         final j = track.jellies[i];
@@ -1392,7 +1799,7 @@ class RaceSim {
         if (dx * dx + dy * dy <
             (DescentTuning.urchinRadius + 10) *
                 (DescentTuning.urchinRadius + 10)) {
-          _burstUrchin(i);
+          _burstUrchin(i, s.y);
           s.active = false;
           break;
         }
@@ -1414,6 +1821,8 @@ class RaceSim {
         if (!s.active) continue;
       }
 
+      Racer? contact;
+      var closest = double.infinity;
       for (final r in racers) {
         if (r.index == s.owner || r.finished || r.eliminated) continue;
         if (r.rolling) continue; // a barrel roll slips every shot
@@ -1422,6 +1831,22 @@ class RaceSim {
         if ((r.x - s.x).abs() > rad + DescentTuning.shotRadius + 6) continue;
         if ((r.y - s.y).abs() > DescentTuning.podHalfSpan + rad + 8) continue;
         if ((r.h - s.h).abs() > 30) continue;
+        if (!fairCombat) {
+          contact = r;
+          break;
+        }
+        // Overlapping hit boxes share one projectile. Resolve the nearest
+        // eligible hull at impact, even when the roster is reversed.
+        final dx = r.x - s.x, dy = r.y - s.y, dh = r.h - s.h;
+        final distance = dx * dx + dy * dy + dh * dh;
+        if (distance < closest || (distance == closest &&
+            contact != null && _priority(r) < _priority(contact))) {
+          contact = r;
+          closest = distance;
+        }
+      }
+      if (contact != null) {
+        final r = contact;
         s.hitMask |= 1 << r.index;
         if (s.type == WeaponType.tridentBolt) {
           // One volley = one hit per hull: auto-locked bolts converge, so the
@@ -1443,7 +1868,7 @@ class RaceSim {
         if (s.type != WeaponType.tridentBolt) s.active = false;
         if (_aegisBlocks(r)) {
           events.add(RaceEventType.aegisBlock, r.index, r.x, r.y, s.owner, -1, r.h);
-          break;
+          continue;
         }
         switch (s.type) {
           case WeaponType.cavitationTorpedo:
@@ -1524,7 +1949,6 @@ class RaceSim {
           case WeaponType.hydroShockNova:
             break;
         }
-        break;
       }
     }
 
@@ -1542,7 +1966,7 @@ class RaceSim {
       }
       final rr = p.radius;
       for (final r in racers) {
-        if (r.index == p.owner || r.finished) continue;
+        if (r.index == p.owner || r.finished || r.eliminated) continue;
         if (p.hitMask & (1 << r.index) != 0) continue;
         final dx = r.x - p.x;
         final dy = r.y - p.y;
@@ -1579,7 +2003,7 @@ class RaceSim {
       for (var i = 0; i < track.urchins.length; i++) {
         final u = track.urchins[i];
         if (u.side == v.side && (u.y - v.y).abs() < 44 && urchinReady(i)) {
-          _burstUrchin(i);
+          _burstUrchin(i, (human ?? leader).y);
         }
       }
     }
@@ -1593,9 +2017,12 @@ class RaceSim {
     const hScale = 2.0; // hulls are thin: vertical reach ~15
     for (var i = 0; i < racers.length; i++) {
       for (var j = i + 1; j < racers.length; j++) {
-        final a = racers[i];
-        final b = racers[j];
-        if (a.eliminated || b.eliminated) continue;
+        final a = fairCombat ? _field[i] : racers[i];
+        final b = fairCombat ? _field[j] : racers[j];
+        if (a.eliminated || b.eliminated ||
+            (authoritative && (a.finished || b.finished))) {
+          continue;
+        }
         // The warp bubble slips straight through rivals.
         if (a.isUsing(ShipSpecial.zeroDragWarp) || b.isUsing(ShipSpecial.zeroDragWarp)) continue;
         final dx = b.x - a.x;
@@ -1607,7 +2034,7 @@ class RaceSim {
         final d = math.sqrt(d2);
         double nx, ny, nh;
         if (d < 1e-4) {
-          nx = a.index < b.index ? 1 : -1;
+          nx = fairCombat || a.index < b.index ? 1 : -1;
           ny = 0;
           nh = 0;
         } else {
@@ -1660,10 +2087,10 @@ class RaceSim {
           b.bumps++;
           events.add(
             RaceEventType.bump,
-            i,
+            a.index,
             a.x + nx * lat,
             a.y + ny * lat,
-            j,
+            b.index,
             -1,
             a.h + nh * lat / hScale,
           );
@@ -1684,8 +2111,17 @@ class RaceSim {
       }
       order[k + 1] = v;
     }
+    applyPlaces();
+  }
+
+  /// Preserve the host's stable row order. Exact online ties share a
+  /// competition place (1, 1, 3), including on corrected client snapshots.
+  void applyPlaces() {
     for (var i = 0; i < order.length; i++) {
-      racers[order[i]].place = i + 1;
+      final r = racers[order[i]];
+      final tied = authoritative && i > 0 && r.finished &&
+          r.finishTime == racers[order[i - 1]].finishTime;
+      r.place = tied ? racers[order[i - 1]].place : i + 1;
     }
   }
 
@@ -1890,7 +2326,12 @@ class RaceSim {
             o.y > r.y &&
             o.y - r.y < range)
           o,
-    ]..sort((a, b) => (a.y - r.y).compareTo(b.y - r.y));
+    ]..sort((a, b) {
+      final ahead = (a.y - r.y).compareTo(b.y - r.y);
+      if (!fairCombat || ahead != 0) return ahead;
+      final lateral = (a.x - r.x).abs().compareTo((b.x - r.x).abs());
+      return lateral != 0 ? lateral : _priority(a).compareTo(_priority(b));
+    });
     return out;
   }
 

@@ -35,6 +35,32 @@ class _PieceData {
 /// Coordinates are track-local: `u` lateral from the lane centre, `v` along
 /// the piece from its entry, `w` height above the piece floor.
 class CoursePiece {
+  // The shelf is swept around its own centerline. Its interior is open
+  // water. Keep the original piece IDs and distances for progression.
+  CoursePiece._shelf(this.index, _PieceData d, this.s0)
+    : name = d.name, length = d.length, u0 = -360,
+      nu = 60, nv = (d.length / cell).ceil(), nw = 40,
+      gates = const [], _bits = Uint8List(0),
+      _path = Int32List((d.length ~/ rowStep + 1) * 5),
+      _rows = Int16List((d.length ~/ rowStep + 1) * 6) {
+    final bend = switch (name) {
+      'caldera' => 2.25, 'charybdis' => -0.92,
+      'ruins_avenue' => -0.48, _ => 0.76,
+    };
+    var x = 0.0, z = 0.0;
+    for (var i = 0; i < rowCount; i++) {
+      final t = i * rowStep / length;
+      final a = bend * (t - math.sin(2*math.pi*t)/(2*math.pi));
+      final wave = math.pow(math.sin(math.pi*t), 2).toDouble();
+      if (i > 0) {
+        x += rowStep * math.sin(a);
+        z += rowStep * math.cos(a);
+      }
+      _path!.setAll(5*i, [x.round(), (-95*wave).round(), z.round(),
+        (1000*a).round(), (-50*bend*wave).round()]);
+      _rows.setAll(6*i, [0, (95+30*wave).round(), -360, 360, 32, 340]);
+    }
+  }
   CoursePiece._(this.index, _PieceData d, this.s0)
     : name = d.name,
       length = d.length,
@@ -100,6 +126,7 @@ class CoursePiece {
   /// Solid rock / hull at local (u, v, w)? Outside the lateral grid is solid.
   bool solid(double u, double v, double w) {
     if (v < 0 || v >= nv * cell) return false;
+    if (_bits.isEmpty) return u.abs() >= 360 || w < 0 || w >= 420;
     if (w < 0) return true;
     final iw = (w / cell).floor();
     if (iw >= nw) return true;
@@ -240,7 +267,9 @@ class OceanCourse {
     for (final name in names) {
       final i = _pieceData.indexWhere((d) => d.name == name);
       assert(i >= 0, 'unknown structure $name');
-      final p = CoursePiece._(i, _pieceData[i], s);
+      final p = id == OceanId.sunlitShelf
+          ? CoursePiece._shelf(i, _pieceData[i], s)
+          : CoursePiece._(i, _pieceData[i], s);
       pieces.add(p);
       sections.add(CourseSection(SectionKind.piece, s, s + p.length, b, piece: p));
       s += p.length;

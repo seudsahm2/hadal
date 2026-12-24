@@ -69,11 +69,11 @@ void main() {
           'hits ${counts[RaceEventType.shotHit] ?? 0}');
     }
     final avg = times.reduce((a, b) => a + b) / times.length;
-    // Urchin bursts and creature grazes are rare (~1 race in 6) and bot paths are chaotic, so a
+    // Jelly clears, urchin bursts and creature grazes are rare (~1 race in 6) and bot paths are chaotic, so a
     // 12-race sample can miss them by chance (it did once hull HP shifted the
     // lines). Widen the sample for coverage only, until it shows up.
     for (var seed = 13;
-        seed <= 48 && ((totals[RaceEventType.urchinBurst] ?? 0) == 0 || (totals[RaceEventType.creatureGraze] ?? 0) == 0);
+        seed <= 48 && ((totals[RaceEventType.jellyCleared] ?? 0) == 0 || (totals[RaceEventType.urchinBurst] ?? 0) == 0 || (totals[RaceEventType.creatureGraze] ?? 0) == 0);
         seed++) {
       _run(_botRace(seed * 104729)).forEach((k, v) => totals[k] = (totals[k] ?? 0) + v);
     }

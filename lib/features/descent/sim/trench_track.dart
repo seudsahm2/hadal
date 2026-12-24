@@ -1,9 +1,75 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:hadal/features/descent/sim/race_entities.dart' show PowerUp;
+
 import 'package:hadal/features/descent/sim/descent_rng.dart';
 import 'package:hadal/features/descent/sim/descent_tuning.dart';
 import 'package:hadal/features/descent/sim/ocean_course.dart';
+
+enum PassageKind { arch, arcade, stack, wreck, lift, crane, iris, jaws }
+
+/// The mesh, collision, bot targets and pickup placement use the same opening.
+/// Coordinates are absolute across the track, local along a lap.
+class ShelfPassage {
+  const ShelfPassage(this.kind, this.y, this.x, this.half, this.top, this.index);
+  final PassageKind kind;
+  final double y, x, half, top;
+  final int index;
+  bool get split => kind == PassageKind.stack;
+  double get depth => switch (kind) {
+    PassageKind.arch => 84,
+    PassageKind.arcade => 51,
+    PassageKind.stack => 98,
+    PassageKind.wreck => 81,
+    PassageKind.lift => 74,
+    PassageKind.crane => 64,
+    PassageKind.iris => 69,
+    PassageKind.jaws => 77,
+  };
+
+  // A cut through the arch has a flattened crown and steeper haunches.
+  double roof(double at) {
+    final u = ((at - x) / half).abs().clamp(0.0,1.0);
+    return switch(kind){
+      PassageKind.arch => top - 62*u*u*u,
+      PassageKind.crane => top,
+      PassageKind.wreck => top + .26*(at-x),
+      PassageKind.iris => 153 + 118*math.sqrt(1-u*u),
+      PassageKind.jaws => top - u*u*57,
+      _ => double.infinity,
+    };
+  }
+
+  double sill(double at){
+    final u = ((at-x)/half).abs().clamp(0.0,1.0);
+    return switch(kind){
+      PassageKind.iris => 153 - 118*math.sqrt(1-u*u),
+      PassageKind.lift => 116,
+      PassageKind.jaws => 49+u*u*30,
+      _ => 0,
+    };
+  }
+
+  String get cue=>switch(kind){
+    PassageKind.lift=>'CLIMB   /   POWER CONDUIT',
+    PassageKind.crane=>'DIVE   /   CARGO LIFT',
+    PassageKind.iris=>'CENTER   /   INTAKE',
+    PassageKind.jaws=>'THREAD   /   FOSSIL JAWS',
+    PassageKind.wreck=>'BREACH   /   SUNKEN HULL',
+    _=>'',
+  };
+
+  double fitX(double at,double margin) {
+    if(split) {
+      if((at-x).abs() >= half+margin) return at;
+      return x+(at<x ? -1 : 1)*(half+margin);
+    }
+    return at.clamp(x-half+margin,x+half-margin);
+  }
+
+  bool solid(double at, double h) => fitX(at,0)!=at || h>roof(at) || h<sill(at);
+}
 
 class Pillar {
   Pillar(this.x, this.y, this.r, this.shapeSeed);
@@ -32,7 +98,8 @@ class Crystal {
 }
 
 class CacheSpot {
-  CacheSpot(this.x, this.y, [this.h = DescentTuning.cruiseAltitude]);
+  CacheSpot(this.x, this.y, [this.h = DescentTuning.cruiseAltitude, this.power]);
+  final PowerUp? power;
   final double x;
   final double y;
   final double h;
@@ -295,6 +362,17 @@ class TrenchTrack {
   double get startY => DescentTuning.startY;
   double get finishY => DescentTuning.startY + lapLength * laps;
 
+  int lapAt(double y) => (1 + ((y - startY) / lapLength).floor()).clamp(1, laps);
+
+  /// Which crossing this physical gantry represents, in race coordinates.
+  String gateLabel(double gateY) {
+    final crossing = ((gateY-startY)/lapLength).round();
+    if (crossing <= 0) return 'START';
+    if (crossing >= laps) return 'FINISH';
+    if (crossing == laps - 1) return 'FINAL LAP';
+    return 'LAP ${crossing+1} / $laps';
+  }
+
   /// Length of the course data (one lap).
   double get totalLength => lapLength;
 
@@ -324,13 +402,66 @@ class TrenchTrack {
   double rightAt(double y) => _sample(right, y);
   double floorAt(double y) => _sample(floor, y);
   double ceilAt(double y) => _sample(ceil, y);
-  double lineXAt(double y) => _sample(lineX, y);
-  double lineHAt(double y) => _sample(lineH, y);
+  double fairwayXAt(double y) => _sample(lineX, y);
+  double lineXAt(double y) {
+    final base=fairwayXAt(y);
+    final p=passageAt(y,540);
+    if(p==null) return base;
+    final d=(local(y)-p.y).abs();
+    // Use a single flank throughout the approach to a split.
+    final target=p.split ? p.x-p.half-61 : p.fitX(base,65);
+    final t=1-_smooth(p.depth+12, p.depth+540,d);
+    return base+(target-base)*t;
+  }
+  double lineHAt(double y) {
+    final base=_sample(lineH,y);
+    final p=passageAt(y,530);
+    if(p==null) return base;
+    final target=switch(p.kind){
+      PassageKind.lift=>184.0,PassageKind.crane=>80.0,
+      PassageKind.iris=>153.0,PassageKind.jaws=>126.0,
+      _=>base,
+    };
+    return base+(target-base)*(1-_smooth(p.depth+10,p.depth+520,(local(y)-p.y).abs()));
+  }
+  final passages = <ShelfPassage>[];
+
+  ShelfPassage? passageAt(double y, [double extra = 0]) {
+    if (passages.isEmpty) return null;
+    final s=local(y);
+    for (final p in passages) {
+      if (p.y - p.depth > s+extra) break;
+      if ((p.y-s).abs() <= p.depth+extra) return p;
+    }
+    return null;
+  }
+
+  void _buildPassages() {
+    const a=PassageKind.arch,b=PassageKind.arcade,c=PassageKind.stack;
+    // Station, lateral offset from fairway, aperture half-width (or stack
+    // radius), crown height. Keep a run-out before each dragon.
+    for(final (kind,y,dx,w,top) in const <(PassageKind,double,double,double,double)>[
+      (a,2700,-110,144,251),(a,4100,43,122,229),(a,5340,-106,124,236),
+      (a,6800,42,121,214),(a,8260,138,120,248),
+      (b,10600,-108,117,0),(PassageKind.wreck,11840,134,124,254),(b,13100,-42,114,0),
+      (PassageKind.lift,14660,110,136,0),(PassageKind.crane,16100,-135,141,166),
+      (c,28200,20,66,0),(PassageKind.iris,29600,130,144,271),(c,31000,0,53,0),
+      (PassageKind.jaws,32500,-122,137,231),(a,34480,37,114,220),(a,37100,-66,125,232),
+    ]) {
+      final mid=(leftAt(y)+rightAt(y))*.5;
+      passages.add(ShelfPassage(kind,y,mid+dx,w,top,passages.length));
+    }
+  }
+
   double islandHalfAt(double y) => 0;
   double islandCxAt(double y) => center;
 
   /// Solid set-piece geometry at (x, y, h)?
   bool solidAt(double x, double y, double h) {
+    if (course.id==OceanId.sunlitShelf) {
+      if (passageAt(y)?.solid(x,h) ?? false) return true;
+      return x<leftAt(y)||x>rightAt(y)||h>ceilAt(y)||h<floorAt(y)-12||h<finTop(x,y);
+    }
     final p = course.pieceAt(y);
     if (p == null) return false;
     return p.solid(x - center, course.wrap(y) - p.s0, h);
@@ -382,8 +513,56 @@ class TrenchTrack {
     return t * t * (3 - 2 * t);
   }
 
+  // Along-track station, horizontal offset, half-width, floor, ceiling.
+  // Cubic approaches are long enough for a base hull to change lanes
+  // before a pinch. Every row also drives the actual mesh in the renderer.
+  static const _shelf = <(double,double,double,double,double)>[
+    (0,0,360,32,340),(2000,0,360,32,340),
+    (4100,138,195,35,325),(5550,-60,296,32,340),
+    (6800,-143,180,34,234),(8100,-40,268,42,273),(9400,0,360,32,340),
+    (10700,83,241,40,340),(11800,0,290,32,340),
+    (13100,-146,180,39,258),(14500,38,305,32,340),
+    (15100,98,222,48,340),(16200,0,360,32,340),
+    (18100,136,197,63,256),(19900,0,360,32,340),
+    (22100,-124,192,52,340),(23200,0,357,32,340),
+    (24400,0,360,32,340),(25800,-28,310,32,340),
+    (26800,132,185,91,334),(29000,0,360,32,340),
+    (31400,-118,222,42,330),(32700,0,336,32,340),
+    (34500,151,173,42,258),(35800,-52,278,32,332),
+    (36700,-133,186,66,275),(38700,0,360,32,340),
+  ];
+  static const forkY=23800.0;
+
+  // A low karst fin: pass on either flank or climb over the crest.
+  double finTop(double x,double y) {
+    final d=(local(y)-forkY).abs();
+    if(d>=460)return 0;
+    final u=(x-center).abs()/97;
+    if(u>=1)return 0;
+    return 206*(1-u*u)*(1-(d/460)*(d/460));
+  }
+
+  void _shapeShelf(int i,double s){
+    var j=1;
+    while(j<_shelf.length-1 && s>_shelf[j].$1){j++;}
+    final a=_shelf[j-1],b=_shelf[j];
+    final t=_smooth(a.$1,b.$1,s);
+    double blend(double l,double r)=>l+(r-l)*t;
+    final x=center+blend(a.$2,b.$2),w=blend(a.$3,b.$3);
+    left[i]=x-w;
+    right[i]=x+w;
+    floor[i]=blend(a.$4,b.$4);
+    ceil[i]=blend(a.$5,b.$5);
+    final split=1-_smooth(180,1510,(s-forkY).abs());
+    lineX[i]=x-158*split;
+    lineH[i]=floor[i]+69+13*math.sin(s*.0021);
+  }
+
   static TrenchTrack generate(int seed, {int laps = 1, OceanCourse? course}) {
     course ??= OceanCourse.instance;
+    if (laps < 1) {
+      throw ArgumentError.value(laps, 'laps');
+    }
     final rng = DescentRng(seed);
     final rows = (course.length / rowStep).ceil() + 1;
     final t = TrenchTrack._(seed, course, rows, laps);
@@ -395,6 +574,10 @@ class TrenchTrack {
       final y = math.min(i * rowStep, course.length - 0.01);
       final sec = course.sectionAt(y);
       final pc = sec.piece;
+      if (course.id == OceanId.sunlitShelf) {
+        t._shapeShelf(i,y);
+        continue;
+      }
       if (pc != null) {
         final v = y - pc.s0;
         t.left[i] = center + pc.laneL(v);
@@ -434,6 +617,8 @@ class TrenchTrack {
       }
     }
 
+    if (course.id == OceanId.sunlitShelf) t._buildPassages();
+
     // 2. Hazards, rewards and skill features.
     for (final sec in course.sections) {
       if (sec.kind == SectionKind.road) {
@@ -443,8 +628,57 @@ class TrenchTrack {
       }
     }
 
+    if (course.id == OceanId.sunlitShelf) {
+      // These are scoring planes. Solid contact is resolved by the cross section.
+      t.rings.clear();
+      t.gates.clear();
+      for (final y in const <double>[4100,6800,13100,15100,22100,26800,34500,36700]) {
+        final dir = t.lineXAt(y)>center ? 1 : -1;
+        final p=t.passageAt(y,120);
+        final x=p==null?t.lineXAt(y)+dir*72:p.x+dir*27;
+        t.rings.add(BoostRing(x,y,t.lineHAt(y),p==null?73:51));
+      }
+      for (final y in const <double>[10700,18100,31400]) {
+        t.gates.add(KnifeGate(t.passageAt(y,160)?.x ?? t.lineXAt(y),y,gapHalf:130,plateHalf:0,h0:0,h1:420));
+      }
+    }
     t.crystals.sort((a, b) => a.y.compareTo(b.y));
     t.caches.sort((a, b) => a.y.compareTo(b.y));
+    if (course.id == OceanId.sunlitShelf) {
+      // One shared draft per course. Race order and cooldowns cannot change
+      // a visible offer. Keep simultaneous alternatives distinct at deck seams.
+      final draft = DescentRng(seed ^ 0x5a17);
+      final deck = <PowerUp>[];
+      for (var i = 0; i < t.caches.length; i++) {
+        final c = t.caches[i];
+        final dx=c.x.clamp(t.leftAt(c.y)+46,t.rightAt(c.y)-46);
+        final opening=t.passageAt(c.y,245);
+        final safeX=opening?.fitX(dx,50) ?? (t.finTop(dx,c.y)>0 ? center+151.0 : dx);
+        final safeH=c.h.clamp(math.max(t.floorAt(c.y),opening?.sill(safeX)??0.0)+28,
+            math.min(t.ceilAt(c.y),opening?.roof(safeX)??double.infinity)-34);
+        if (deck.isEmpty) deck.addAll(PowerUp.values);
+        final choices = deck.where((power) {
+          for (var j = i - 1; j >= 0 && c.y - t.caches[j].y < 100; j--) {
+            if (power == t.caches[j].power) return false;
+          }
+          return true;
+        }).toList();
+        final pool = choices.isEmpty ? deck : choices;
+        final power = pool[draft.nextInt(pool.length)];
+        deck.remove(power);
+        t.caches[i] = CacheSpot(safeX, c.y, safeH, power);
+      }
+    }
+    if(t.passages.isNotEmpty) {
+      for(var i=0;i<t.crystals.length;i++){
+        final c=t.crystals[i];
+        final pass=t.passageAt(c.y,240);
+        if(pass==null) continue;
+        final tip=pass.fitX(c.tipX,46);
+        t.crystals[i]=Crystal(tip-c.dir*c.size*.6,c.y,c.dir,c.size,c.shapeSeed,
+          math.max(c.h,math.max(t.floorAt(c.y),pass.sill(tip))+24));
+      }
+    }
     t.jellies.sort((a, b) => a.y.compareTo(b.y));
     t.vents.sort((a, b) => a.y.compareTo(b.y));
     t.urchins.sort((a, b) => a.y.compareTo(b.y));
@@ -469,7 +703,15 @@ class TrenchTrack {
       final y = p.s0 + v;
       final x = t.lineXAt(y);
       final h = t.lineHAt(y);
-      t.caches.add(CacheSpot(x, y, h));
+      if (t.course.id == OceanId.sunlitShelf) {
+        final fork=(y-forkY).abs()<620;
+        final flank = fork ? 316.0 : ((v~/500).isEven ? -1 : 1) * math.min(155.0, (t.rightAt(y)-t.leftAt(y))*.32);
+        t.caches.add(CacheSpot(x + flank, y, h + 12));
+        t.caches.add(CacheSpot(x, y + 45, h));
+        // Leave one line empty for an unobstructed pass.
+      } else {
+        t.caches.add(CacheSpot(x, y, h));
+      }
     }
   }
 

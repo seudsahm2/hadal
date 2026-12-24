@@ -58,6 +58,9 @@ void main() {
             if (ev.racer != 0) continue;
             final hit = ev.type == RaceEventType.scrape || ev.type == RaceEventType.wingClip || ev.type == RaceEventType.headOn;
             final p = sim.track.course.pieceAt(ev.y);
+            // Deliberate slalom misses are measured against steered runs in
+            // sunlit_shelf_test. Keep counting all incidental wall collisions.
+            if (hit && sim.track.passageAt(ev.y,195)!=null) continue;
             if (hit && p != null) contacts[p.name] = (contacts[p.name] ?? 0) + 1;
           }
         }

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:hadal/features/descent/sim/descent_rng.dart';
 import 'package:hadal/features/descent/sim/descent_tuning.dart';
+import 'package:hadal/features/descent/sim/ocean_course.dart';
 import 'package:hadal/features/descent/sim/race_entities.dart';
 import 'package:hadal/features/descent/sim/race_sim.dart';
 import 'package:hadal/features/descent/sim/trench_track.dart';
@@ -74,8 +75,31 @@ class BotPilot {
     final ly = track.local(r.y);
     _knife = false;
 
+    // React only after the shared warning. Higher tiers commit sooner.
+    for (final jaw in sim.dragons) {
+      final gap = jaw.y - r.y;
+      if (!jaw.active || gap < 0 || sim.time < jaw.stunnedUntil ||
+          gap > jaw.warningRange(r.vy) * (.22 + .15 * tier)) {
+        continue;
+      }
+      _targetX = jaw.escapeX + (r.index % 3 - 1)*8;
+      _lineVx = _lineVh = 0;
+      _targetH = track.lineHAt(jaw.y);
+      return;
+    }
     // Inside a designer set piece: fly the precomputed 3D racing line.
     final course = track.course;
+    // Commit to the gap early, then hold the line until the tail clears it.
+    for(final p in track.passages) {
+      if(p.y < ly-p.depth-20) continue;
+      if(p.y > ly+math.max(840.0,r.vy*.86)) break;
+      final side=r.index.isEven ? -1.0 : 1.0;
+      _targetX=p.x+side*(p.split ? p.half+72 : 26)+_noise*.3;
+      _targetH=math.min(track.lineHAt(p.y),p.top>0?p.top-70:200);
+      _lineVx=0;
+      _lineVh=0;
+      return;
+    }
     final aim = r.y + _lookahead * 0.28;
     if (course.pieceAt(r.y) != null || course.pieceAt(aim) != null) {
       final wobble = _noiseAmp * 0.6;
@@ -86,10 +110,16 @@ class BotPilot {
       final ff = r.isHuman ? 0.0 : r.vy / 80;
       _lineVx = (track.lineXAt(aim + 40) - track.lineXAt(aim - 40)) * ff;
       _lineVh = (track.lineHAt(aim + 40) - track.lineHAt(aim - 40)) * ff;
+      // Commit to a flank before the split. The two lines have the same
+      // clearance and converge again before the dragon ambush.
+      if (course.id == OceanId.sunlitShelf && (ly-TrenchTrack.forkY).abs()<1520 && r.index.isOdd) {
+        _targetX=2*TrenchTrack.center-_targetX;
+        _lineVx= -_lineVx;
+      }
       for (final g in track.rings) {
         if (g.y < ly + 40) continue;
         if (g.y > ly + _lookahead) break;
-        if (_rng.chance(_grazeSeek)) {
+        if (_rng.chance(course.id==OceanId.sunlitShelf && tier==1 ? .42 : _grazeSeek)) {
           _targetX = g.x;
           _targetH = g.h;
         }
