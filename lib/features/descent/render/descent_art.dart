@@ -80,11 +80,22 @@ class DescentArt {
     'bg_abyssal_anglerfish',
   ];
 
-  static Future<DescentArt> load() async {
+  bool _shelfOnly = false;
+
+  static Future<DescentArt> load({bool shelfOnly = false}) async {
     final art = DescentArt._();
     final files = <String>{for (final s in ShipSpec.all) s.sprite};
     for (final f in files) {
       art.pods[f] = await loadAsset(f, 128);
+    }
+    if (shelfOnly) {
+      art._shelfOnly = true;
+      art.glow = _bakeGlow();
+      for (final w in WeaponType.values) {
+        art.weapons[w] = await loadAsset(w == WeaponType.bioluminescentSwarm
+            ? 'proj_bioluminescent_swarm.png' : w.asset, 64);
+      }
+      return art;
     }
     for (final f in faunaNames) {
       art.fauna[f] = await loadAsset('$f.png', 256);
@@ -282,6 +293,13 @@ class DescentArt {
   void dispose() {
     for (final i in [...pods.values, ...fauna.values]) {
       i.dispose();
+    }
+    if (_shelfOnly) {
+      for (final i in weapons.values) {
+        i.dispose();
+      }
+      glow.dispose();
+      return;
     }
     for (final i in [
       ...weapons.values,

@@ -6,6 +6,14 @@ import 'package:hadal/features/descent/sim/ship_spec.dart';
 import 'package:hadal/features/descent/sim/race_entities.dart';
 import 'package:hadal/features/descent/sim/race_sim.dart';
 
+/// Local perspective only. Seat identity never changes ship stats or collisions.
+Color pilotTint(RaceSim sim, Racer r) {
+  if (sim.viewerSeat == null) return Color(r.pilot.colorArgb);
+  if (r.index == sim.viewerSeat) return const Color(0xff94f5e5);
+  const rivals = [0xffffad63,0xffb99aff,0xffff7786,0xff78bcff,0xffebd76a];
+  return Color(rivals[r.index < sim.viewerSeat! ? r.index : r.index-1]);
+}
+
 class HudToast {
   const HudToast(this.id, this.text, this.color, {this.big = false});
   final int id;
@@ -121,17 +129,17 @@ class DescentHudModel {
   }
 
   void sync(RaceSim sim) {
-    final h = sim.human;
+    final h = sim.viewPilot;
     phase.value = sim.phase;
     countdown.value = sim.phase == RacePhase.countdown
         ? sim.countdown.ceil()
         : 0;
     // Freeze the clock at the player's finish (the sim keeps running for rivals).
-    final shown = sim.human?.finishTime ?? sim.time;
+    final shown = sim.viewPilot?.finishTime ?? sim.time;
     raceTime.value = (shown * 10).floorToDouble() / 10;
     final dots = <RailDot>[
       for (final r in sim.racers)
-        RailDot(sim.progressOf(r), Color(r.pilot.colorArgb), r.isHuman),
+        RailDot(sim.progressOf(r), pilotTint(sim,r), r == h),
     ];
     if (!listEquals(dots, rail.value)) rail.value = dots;
     if (h == null) return;

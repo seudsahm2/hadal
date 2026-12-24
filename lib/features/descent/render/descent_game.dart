@@ -1,3 +1,6 @@
+import '../../multiplayer/data/race_metrics.dart';
+import 'frame_policy.dart';
+import 'graphics_settings.dart';
 import 'dart:io' show GZipCodec;
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -6,13 +9,17 @@ import 'dart:ui' as ui;
 import 'package:flame/events.dart';
 import 'package:flutter/animation.dart' show Curves;
 import 'package:flame/game.dart';
+import 'package:flutter/foundation.dart' show ValueNotifier, kDebugMode;
 import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show KeyEventResult;
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hadal/core/audio/hadal_audio_engine.dart';
+import 'package:hadal/features/multiplayer/data/battle_session.dart';
 import 'package:hadal/features/descent/render/descent_art.dart';
 import 'package:hadal/features/descent/render/descent_hud_model.dart';
+import 'package:hadal/features/descent/render/combat_marks.dart';
+import 'pickup_relic.dart';
 import 'package:hadal/features/descent/render/descent_palette.dart';
 import 'package:hadal/features/descent/render/fx_system.dart';
 import 'package:hadal/features/descent/render/ocean_water.dart';
@@ -28,9 +35,17 @@ import 'package:hadal/features/descent/ui/ship_model_view.dart'
     show shipHullColor, shipModelAsset;
 
 part 'course_mesh.dart';
+part 'sunlit_shelf.dart';
+part 'shelf_passages.dart';
+part 'shelf_jelly.dart';
+part 'reef_guardian.dart';
+part 'shelf_crossings.dart';
+part 'shelf_landmarks.dart';
 part 'structure_mesh.dart';
 part 'water_fx.dart';
 part 'trench_3d.dart';
+part 'combat_water.dart';
+part 'trident.dart';
 
 class RaceConfig {
   const RaceConfig({
@@ -42,12 +57,14 @@ class RaceConfig {
     this.timeLimit = 0,
     this.eventId,
     this.ocean = OceanId.sunlitShelf,
+    this.laps,
   });
 
   final int seed;
 
   /// Which ocean world the race is held in (V3-4).
   final OceanId ocean;
+  final int? laps;
   final List<RacerSetup> setups;
   final String label;
   final bool isDaily;
@@ -153,12 +170,26 @@ class _PodVisual {
 class DescentGame extends FlameGame with KeyboardEvents {
   DescentGame({
     required RaceConfig config,
+    this.battle,
     this.onRaceComplete,
     HadalAudioEngine? audio,
   }) : _config = config,
        _audio = audio ?? HadalAudioEngine.instance;
 
   RaceConfig _config;
+  final BattleSession? battle;
+  double _viewX(Racer r, double a) => r.prevX + (r.x - r.prevX) * a +
+      (battle?.seat == r.index ? battle!.preview.x : battle?.rivals[r.index].x ?? 0.0);
+  double _viewY(Racer r, double a) => r.prevY + (r.y - r.prevY) * a +
+      (battle?.rivals[r.index].y ?? 0.0);
+  double _viewH(Racer r, double a) => r.prevH + (r.h - r.prevH) * a +
+      (battle?.seat == r.index ? battle!.preview.h : battle?.rivals[r.index].h ?? 0.0);
+  double _viewBank(Racer r) => r.bank +
+      (battle?.seat == r.index ? battle!.preview.bank : 0.0);
+  double _viewRoll(Racer r) => r.rollAngle +
+      (battle?.seat == r.index ? battle!.preview.bank * (1 - r.knife) : 0.0);
+  double _viewPitch(Racer r) => r.pitch +
+      (battle?.seat == r.index ? battle!.preview.pitch : 0.0);
   RaceConfig get config => _config;
   final void Function(RaceOutcome outcome)? onRaceComplete;
   final HadalAudioEngine _audio;
@@ -167,6 +198,7 @@ class DescentGame extends FlameGame with KeyboardEvents {
   late RaceSim sim;
   late DescentArt art;
   bool _artLoaded = false;
+  final ValueNotifier<bool> readyForInput = ValueNotifier(false);
   late FxSystem fx;
   late _GlowBatch _glow;
   final List<_PodVisual> _pods = [];
@@ -191,6 +223,13 @@ class DescentGame extends FlameGame with KeyboardEvents {
   static CourseMeshes? _meshCache;
   static ui.Image? _detailCache;
   static ui.Image? _sandCache;
+
+  // A loaded course keeps its own references. Never dispose textures that
+  // a live renderer could still be using after the app comes back.
+  static void releaseCourseCache() {
+    _meshCache = null;
+    _detailCache = _sandCache = _causticsCache = null;
+  }
   final List<_Creature3D> _creatures = [];
   final Paint _faunaPaint = Paint()..filterQuality = FilterQuality.low;
 
@@ -218,17 +257,38 @@ class DescentGame extends FlameGame with KeyboardEvents {
     _flashColor = Color.lerp(color, const Color(0xFFFFFFFF), 0.5)!;
     _burnUntil[victim] = _clock + (big ? 2.2 : 1.1);
     _r3.spin(victim, big ? 2 : 1);
-    // The blast: dome + shock rings, a second ring, sparks and hull debris.
-    _r3.spawnFx(PowerUp.apexTrident, PowerUpPart.blast, r.x, r.y, h, life: big ? 0.8 : 0.55, r0: 20, r1: big ? 240 : 150, follow: victim);
-    _r3.spawnFx(PowerUp.stingerSwarm, PowerUpPart.blast, r.x, r.y, h, life: big ? 0.9 : 0.6, r0: 30, r1: big ? 300 : 190, follow: victim);
-    fx.emit(r.x, r.y, count: big ? 70 : 44, color: color, speed: big ? 520 : 400, size: 9, life: 0.7);
-    fx.emit(r.x, r.y, count: big ? 40 : 24, color: const Color(0xFFFFF1C8), speed: 300, size: 5, life: 0.5);
-    fx.emit(r.x, r.y, count: big ? 30 : 16, color: const Color(0xFF39434C), speed: 260, size: 10, life: 1.1); // debris
+    // Only a breach throws hull debris. Ordinary strikes use their own impact.
+    if (big) {
+      _r3.spawnFx(PowerUp.stingerSwarm, PowerUpPart.blast, r.x, r.y, h,
+          life: .85, r0: 20, r1: 175, follow: victim, impact: true);
+      fx.emit(r.x, r.y, count: 40, color: color, speed: 420, size: 7, life: .65);
+      fx.emit(r.x, r.y, count: 24, color: const Color(0xFF39434C), speed: 260, size: 10, life: 1.1);
+    }
     _sfx(HadalSfx.explosion, gap: 60);
     _shake(big ? 0.85 : 0.55);
     HapticFeedback.heavyImpact();
   }
   double _clock = 0;
+  // Tactical changes must not wait for the slower HUD stats refresh.
+  final guardianCue = ValueNotifier<String>('');
+  String _guardianWarning() {
+    final pilot = sim.viewPilot;
+    if (pilot == null || sim.phase != RacePhase.racing) return '';
+    var warning = '';
+    for (final jaw in sim.dragons) {
+      final distance = jaw.y - pilot.y;
+      if (!jaw.active || distance < 0 || distance > jaw.warningRange(pilot.vy)) continue;
+      if (pilot.item == PowerUp.apexTrident && jaw.canAim(pilot, sim.time) &&
+          sim.lockTarget(pilot, PowerUp.apexTrident) == null) {
+        return 'CRUSH-JAW    /    FIRE TRIDENT';
+      }
+      warning = jaw.stunnedUntil > sim.time
+          ? 'JAW STUNNED'
+          : 'CRUSH-JAW    /    DODGE ${jaw.side > 0 ? "LEFT" : "RIGHT"}';
+    }
+    return warning;
+  }
+
   double _hudTimer = 0;
   int _bgBucket = -1;
   bool _reported = false;
@@ -260,6 +320,40 @@ class DescentGame extends FlameGame with KeyboardEvents {
     );
 
   bool get hasHuman => _config.hasHuman;
+  _ShelfOcean? _shelf;
+
+  // Shared by the player and every rival, including future hulls.
+  double get _hullScale => _shelf == null ? 1.0 : _shelfHullScale;
+  // Keep physics at 60Hz. Fade distant scenery first if presentation
+  // cannot keep up. Recovery is deliberately slower than reduction.
+  double _shelfLoad = 0;
+  double _slowFrames = 0;
+  int _worldHeight = 720;
+  static const _path=String.fromEnvironment('HADAL_RENDER_PATH',defaultValue:'adaptive');
+  FramePolicy policy=FramePolicy();
+  RaceMetrics _localMetrics=RaceMetrics();
+  RaceMetrics get metrics=>battle?.metrics??_localMetrics;
+  final _cadence=WorldCadence();
+  ui.Image? _previousWorld;
+  double _aspect=0;
+  bool get adaptive => _shelf!=null && hasHuman && _path=='adaptive';
+  void resetFrameHistory({bool memory=false}) {
+    policy.resetWindow();
+    if(memory)policy.pressure();
+    _previousWorld?.dispose();
+    _previousWorld=null;
+  }
+  void saveGraphics(){
+    if(adaptive && _aspect>0){
+      GraphicsSettings.save(policy,_aspect);
+      if(metrics.hasSample){
+        final seat=battle==null?'Offline':'Online · Seat ${battle!.seat+1}';
+        GraphicsSettings.remember('$seat · ${_worldHeight}p\n${metrics.report(_config.seed)}');
+      }
+    }
+  }
+
+  final _worldFilter = Paint()..filterQuality = FilterQuality.low;
 
   /// (camX, camY, camH) — for snapshot debugging.
   (double, double, double) get debugCamera => (_cam.x, _cam.y, _cam.h);
@@ -281,7 +375,7 @@ class DescentGame extends FlameGame with KeyboardEvents {
 
   /// 0 cruise .. 1 boost / surge / warp, smoothed (lens speed streaks).
   double lensSpeed = 0;
-  Racer? get human => sim.human;
+  Racer? get human => sim.viewPilot;
 
   // ------------------------------------------------------------- lifecycle
 
@@ -293,12 +387,31 @@ class DescentGame extends FlameGame with KeyboardEvents {
     await super.onLoad();
     // 3D hulls load in parallel (cached after the first race); if one fails
     // that racer falls back to the legacy jet, then to the painted sprites.
+    final shelf = _config.ocean == OceanId.sunlitShelf;
+    if (shelf) {
+      // Decode compact hulls in sequence so Android can service input
+      // between allocations. Avoid the legacy scene and full-size meshes.
+      _shelf = await _ShelfOcean.load();
+      art = await DescentArt.load(shelfOnly: true);
+      for (final id in ShipId.values) {
+        await ShipModel.loadAsset(shipModelAsset(id, far: true));
+        if ((id == ShipId.rov7 || id == ShipId.shadowRay) && _config.setups.any((r) =>
+            r.isHuman && (r.loadout?.ship.id ?? r.pilot.homeShip)==id)) {
+          await ShipModel.loadAsset(shipModelAsset(id));
+        }
+        if (!kDebugMode) await Future<void>.delayed(Duration.zero);
+      }
+      for (final asset in PowerUpFx.raceAssets) {
+        await ShipModel.loadAsset(asset).then<void>((_) {}, onError: (Object _) {});
+        if (!kDebugMode) await Future<void>.delayed(Duration.zero);
+      }
+    } else {
     final modelF = Future.wait([
       ShipModel.load().then<void>((_) {}, onError: (Object _) {}),
       for (final id in ShipId.values)
         for (final far in const [false, true])
           ShipModel.loadAsset(shipModelAsset(id, far: far)).then<void>((_) {}, onError: (Object _) {}),
-      for (final a in PowerUpFx.allAssets) ShipModel.loadAsset(a).then<void>((_) {}, onError: (Object _) {}),
+      for (final a in PowerUpFx.raceAssets) ShipModel.loadAsset(a).then<void>((_) {}, onError: (Object _) {}),
       OceanWater.load().then<void>((_) {}, onError: (Object _) {}),
     ]);
     art = await DescentArt.load();
@@ -311,19 +424,16 @@ class DescentGame extends FlameGame with KeyboardEvents {
     // Baked set-piece meshes (every ocean's structures) + detail textures.
     final course = OceanCourse.instance;
     try {
-      _meshCache ??= await CourseMeshes.load(course);
-      _detailCache ??= await _loadImage('assets/ocean/detail.png');
-      _sandCache ??= await _loadImage('assets/ocean/sand.png');
-      _causticsCache ??= await _loadImage('assets/ocean/caustics.png');
+      _meshes = _meshCache ??= await CourseMeshes.load(course);
+      _detail = _detailCache ??= await _loadImage('assets/ocean/detail.png');
+      _sand = _sandCache ??= await _loadImage('assets/ocean/sand.png');
+      _caustics = _causticsCache ??= await _loadImage('assets/ocean/caustics.png');
     } catch (_) {
       // Missing assets: roads still render; set pieces fall back to nothing.
     }
     // Road structures (helixes...) of the ocean being raced.
     await StructureMesh.loadFor(OceanCourse.of(_config.ocean));
-    _meshes = _meshCache;
-    _detail = _detailCache;
-    _sand = _sandCache;
-    _caustics = _causticsCache;
+    }
     _artLoaded = true;
     fx = FxSystem(art.glow, capacity: 900);
     _glow = _GlowBatch(art.glow);
@@ -334,6 +444,8 @@ class DescentGame extends FlameGame with KeyboardEvents {
       _audio.playMusic(HadalMusic.raceA);
     }
     _startRace(_config);
+    readyForInput.value = true;
+    battle?.loaded();
   }
 
   static Future<ui.Image> _loadImage(String asset) async {
@@ -344,12 +456,17 @@ class DescentGame extends FlameGame with KeyboardEvents {
 
   void _startRace(RaceConfig config) {
     _config = config;
+    guardianCue.value = '';
     sim = RaceSim(
+      authoritative: battle != null,
+      fairCombat: battle?.fairCombat ?? false,
+      viewerSeat: battle?.seat,
       seed: config.seed,
       setups: config.setups,
       mode: config.mode,
       timeLimit: config.timeLimit,
       ocean: config.ocean,
+      laps: config.laps,
     );
     // Each ocean has its own course loop (curve), built once.
     final course = sim.track.course;
@@ -361,7 +478,7 @@ class DescentGame extends FlameGame with KeyboardEvents {
       const w = 30.0;
       final h = w * img.height / img.width;
       TextPainter? tag;
-      if (!rc.isHuman) {
+      if (rc != sim.viewPilot) {
         tag = TextPainter(
           text: TextSpan(
             text: rc.callsign,
@@ -369,7 +486,7 @@ class DescentGame extends FlameGame with KeyboardEvents {
               fontSize: 11,
               fontWeight: FontWeight.w700,
               letterSpacing: 1.4,
-              color: Color(rc.pilot.colorArgb).withValues(alpha: 0.9),
+              color: pilotTint(sim,rc).withValues(alpha: 0.9),
             ),
           ),
           textDirection: TextDirection.ltr,
@@ -380,13 +497,17 @@ class DescentGame extends FlameGame with KeyboardEvents {
           img,
           w,
           h,
-          Color(rc.pilot.colorArgb),
+          pilotTint(sim,rc),
           tag,
           tint: rc.loadout.ship.tintArgb,
         ),
       );
     }
     fx.clear();
+    _r3.clearCombat();
+    _burnUntil.clear();
+    _slowmo = _punch = _flash = 0;
+    _lastSwarmCine = -9;
     _acc = 0;
     _reported = false;
     _finalStretch = false;
@@ -409,6 +530,7 @@ class DescentGame extends FlameGame with KeyboardEvents {
   /// Sea giants that glide high over the trench (pass overhead as you dive).
   void _spawnCreatures(int seed) {
     _creatures.clear();
+    if (_shelf != null) return;
     final rng = math.Random(seed ^ 0xFA7A);
     final fin = sim.track.finishY;
     const poses = {
@@ -455,6 +577,9 @@ class DescentGame extends FlameGame with KeyboardEvents {
 
   /// Restart with a new config (e.g. "Race again").
   void restart(RaceConfig config) {
+    saveGraphics();
+    _localMetrics=RaceMetrics();
+    resetFrameHistory();
     if (config.hasHuman) _audio.playMusic(HadalMusic.raceA);
     _startRace(config);
   }
@@ -463,6 +588,12 @@ class DescentGame extends FlameGame with KeyboardEvents {
   void onGameResize(Vector2 size) {
     super.onGameResize(size);
     _cam.resize(size.x, size.y);
+    if(size.y>0 && size.x>0){
+      final aspect=size.x/size.y;
+      resetFrameHistory();
+      if(_aspect==0 || (_aspect>2)!=(aspect>2))policy=GraphicsSettings.create(aspect);
+      _aspect=aspect;
+    }
     _vignette.shader = ui.Gradient.radial(
       Offset(size.x / 2, size.y * 0.45),
       math.max(size.x, size.y) * 0.72,
@@ -474,6 +605,7 @@ class DescentGame extends FlameGame with KeyboardEvents {
 
   @override
   void onRemove() {
+    resetFrameHistory();
     _audio.setMuffled(false);
     // HUD notifiers are not disposed here: sibling HUD widgets may still be
     // detaching their listeners in this same frame. They are GC'd with the game.
@@ -484,24 +616,41 @@ class DescentGame extends FlameGame with KeyboardEvents {
   // ------------------------------------------------------------------ input
 
   void setSteer(double v) {
-    final h = sim.human;
+    if (battle != null) {
+      battle!.steer = v.clamp(-1.0,1.0);
+      return;
+    }
+    final h = sim.viewPilot;
     if (h != null) h.steer = v.clamp(-1.0, 1.0);
   }
 
   void setClimb(double v) {
-    final h = sim.human;
+    if (battle != null) {
+      battle!.climb = v.clamp(-1.0,1.0);
+      return;
+    }
+    final h = sim.viewPilot;
     if (h != null) h.climb = v.clamp(-1.0, 1.0);
   }
 
-  void pressRoll() => sim.human?.rollPressed = true;
-
-  void setKnife(bool on) => sim.human?.knifeHeld = on;
-
-  void pressBoost() => sim.human?.boostPressed = true;
-
-  void pressItem() => sim.human?.itemPressed = true;
-
-  void pressSpecial() => sim.human?.specialPressed = true;
+  void pressRoll() {
+    if (battle != null) { battle!.taps |= 2; } else { sim.viewPilot?.rollPressed = true; }
+  }
+  void setKnife(bool on) {
+    if (battle != null) { battle!.knife = on; } else { sim.viewPilot?.knifeHeld = on; }
+  }
+  void pressBoost() {
+    if (battle != null) { battle!.taps |= 1; } else { sim.viewPilot?.boostPressed = true; }
+  }
+  void pressItem() {
+    if (battle != null) { battle!.taps |= 4; } else { sim.viewPilot?.itemPressed = true; }
+  }
+  void pressSpecial() {
+    if (battle != null) { battle!.taps |= 8; } else { sim.viewPilot?.specialPressed = true; }
+  }
+  void requestMove(FlightMove move) {
+    if (battle != null) { battle!.move = move; } else { sim.viewPilot?.requestedMove = move; }
+  }
 
   final Set<LogicalKeyboardKey> _keys = {};
 
@@ -538,7 +687,7 @@ class DescentGame extends FlameGame with KeyboardEvents {
   // ----------------------------------------------------------------- update
 
   Racer _focus() {
-    final h = sim.human;
+    final h = sim.viewPilot;
     if (h != null) return h;
     return sim.leader;
   }
@@ -547,6 +696,22 @@ class DescentGame extends FlameGame with KeyboardEvents {
   void update(double dt) {
     super.update(dt);
     final real = math.min(dt, 0.1);
+    if(adaptive){
+      _cadence.advance(real);
+      _shelfLoad=policy.scenery;
+    } else if (_shelf != null && real > 0 && _path=='legacy') {
+      _slowFrames += ((real > 0.019 ? 1 : 0) - _slowFrames) * real * 3;
+      final change = _slowFrames > 0.20 ? 1.5 : (_slowFrames < 0.055 ? -0.085 : 0);
+      _shelfLoad = (_shelfLoad + real * change).clamp(0.0, 1.0);
+      if (_shelfLoad > .75) {
+        _worldHeight = 480;
+      } else if (_shelfLoad > .35 && _worldHeight == 720 ||
+          _shelfLoad < .50 && _worldHeight == 480) {
+        _worldHeight = 600;
+      } else if (_shelfLoad < .12) {
+        _worldHeight = 720;
+      }
+    }
     // Slow motion eases back to full speed over its length.
     var scale = 1.0;
     if (_slowmo > 0) {
@@ -558,11 +723,13 @@ class DescentGame extends FlameGame with KeyboardEvents {
     _flash = math.max(0, _flash - real * 2.8);
     final frame = real * scale;
     _clock += frame;
-    final me = sim.human;
+    final me = sim.viewPilot;
     final fast = me != null && (me.boosting || me.surgeTimer > 0 || me.isUsing(ShipSpecial.zeroDragWarp)) ? 1.0 : 0.0;
     lensSpeed += (fast - lensSpeed) * math.min(1.0, frame * 5);
 
-    if (_hitStop > 0) {
+    if (battle != null) {
+      _acc = battle!.advance(real, sim, _handleEvents);
+    } else if (_hitStop > 0) {
       _hitStop -= frame;
     } else {
       _acc += frame;
@@ -604,22 +771,23 @@ class DescentGame extends FlameGame with KeyboardEvents {
       sim.phase,
       sim.countdown,
       sim.postFinishTime,
-      focusX: f.prevX + (f.x - f.prevX) * a,
+      focusX: _viewX(f, a),
       focusY: f.prevY + (f.y - f.prevY) * a,
-      focusH: f.prevH + (f.h - f.prevH) * a,
+      focusH: _viewH(f, a),
     );
 
-    final hh = sim.human;
+    final hh = sim.viewPilot;
     // Doc: music muffles underwater-style below 25 % hull and during a breach.
     _audio.setMuffled(
       hh != null && !hh.finished && sim.phase == RacePhase.racing && (hh.hullCritical || hh.breached),
     );
     if (hh != null && !_finalStretch && hh.y > sim.track.finishY - 4700) {
       _finalStretch = true;
-      hud.showToast('FINAL STRETCH\nTHE LANTERN AWAITS', DescentColors.gold, big: true);
+      if (_shelf==null) hud.showToast('FINAL STRETCH\nTHE LANTERN AWAITS', DescentColors.gold, big: true);
       _sfx(HadalSfx.current);
     }
 
+    if (_shelf != null && hasHuman) guardianCue.value = _guardianWarning();
     _hudTimer -= frame;
     if (_hudTimer <= 0) {
       _hudTimer = 0.1;
@@ -638,7 +806,7 @@ class DescentGame extends FlameGame with KeyboardEvents {
       _startRace(RaceConfig(seed: _config.seed + 1, setups: _config.setups));
     }
 
-    if (hasHuman &&
+    if (battle == null && hasHuman &&
         !_reported &&
         sim.phase == RacePhase.finished &&
         sim.postFinishTime > 1.6) {
@@ -655,18 +823,18 @@ class DescentGame extends FlameGame with KeyboardEvents {
 
   RaceOutcome _buildOutcome() {
     final standings = sim.finalStandings();
-    final h = sim.human!;
+    final h = sim.viewPilot!;
     return RaceOutcome(
       place: standings.indexOf(h) + 1,
       time: h.finishTime ?? sim.projectedFinish(h),
       standings: [
         for (final r in standings)
           StandingEntry(
-            callsign: r.isHuman ? 'YOU' : r.callsign,
+            callsign: r == sim.viewPilot ? 'YOU' : r.callsign,
             pilot: r.pilot,
             ship: r.loadout.ship,
             time: sim.projectedFinish(r),
-            isHuman: r.isHuman,
+            isHuman: r == sim.viewPilot,
             eliminated: r.eliminated,
           ),
       ],
@@ -712,7 +880,7 @@ class DescentGame extends FlameGame with KeyboardEvents {
       i >= 0 && i < sim.racers.length ? sim.racers[i].callsign : '';
 
   void _handleEvents() {
-    final h = sim.human;
+    final h = sim.viewPilot;
     final hi = h?.index ?? -99;
     for (var i = 0; i < sim.events.count; i++) {
       final e = sim.events[i];
@@ -723,6 +891,23 @@ class DescentGame extends FlameGame with KeyboardEvents {
           ? e.h
           : (e.racer >= 0 && e.racer < sim.racers.length ? sim.racers[e.racer].h : 60);
       switch (e.type) {
+        case RaceEventType.dragonWarning:
+          if (mine) _sfx(HadalSfx.dragonGrowl);
+        case RaceEventType.dragonBite:
+          if (mine) _sfx(HadalSfx.dragonSlam);
+        case RaceEventType.dragonStagger:
+          if (mine) hud.showToast('JAW STUNNED  +50 LUMEN', DescentColors.gold);
+        case RaceEventType.flightMove:
+          final move=FlightMove.values[e.kind];
+          final color=move==FlightMove.brake ? const Color(0xffffc081) : const Color(0xff86f7f3);
+          if(visible) {
+            fx.ring(e.x,e.y,color,grow:move==FlightMove.brake?190:96,life:.28);
+            fx.emit(e.x,e.y-24,count:12,color:color,speed:156,life:.34,size:4);
+          }
+          if(mine) {
+            _sfx(HadalSfx.current,gap:200);
+            hud.showToast(move.title,color);
+          }
         case RaceEventType.barrelRoll:
           if (visible) {
             fx.ring(e.x, e.y, const Color(0x997DF9FF), grow: 160, life: 0.35);
@@ -746,7 +931,7 @@ class DescentGame extends FlameGame with KeyboardEvents {
           }
           if (mine) {
             _sfx(HadalSfx.graze, gap: 80);
-            hud.showToast('RING  +BOOST', DescentColors.gold);
+            hud.showToast(_shelf==null ? 'RING  +BOOST' : 'CLEAN LINE  +BOOST', DescentColors.gold);
           }
         case RaceEventType.wingClip:
           if (visible && OceanWater.instance == null) _bubbles.burst(e.x, e.y, fx.emitH, 10, size: 3);
@@ -916,15 +1101,11 @@ class DescentGame extends FlameGame with KeyboardEvents {
           }
         case RaceEventType.pickup:
           if (visible) {
-            // The pod bursts open: its device flashes outward and fades.
-            final ph = e.h >= 0 ? e.h : sim.racers[e.racer].h;
-            _r3.spawnFx(PowerUp.values[e.kind], PowerUpPart.core, e.x, e.y, ph, life: 0.3, r0: 22, r1: 60);
             fx.emit(e.x, e.y, count: 14, color: PowerUpFx.glow(PowerUp.values[e.kind]), speed: 240, size: 5, life: 0.4);
           }
           if (mine) {
             _sfx(HadalSfx.pickup);
-            // No popup over the course: the HUD slot pops the 3D capsule of
-            // exactly this power-up, in its colour.
+            // Keep the course clear. The slot shows the collected insignia.
             HapticFeedback.selectionClick();
           }
         case RaceEventType.weaponFire:
@@ -942,13 +1123,10 @@ class DescentGame extends FlameGame with KeyboardEvents {
           }
         case RaceEventType.itemUse:
           final pu = PowerUp.values[e.kind];
+          _r3.launch(e.racer, pu);
           if (mine) {
-            // Unmistakable "fired": the device bursts out of your hull in its
-            // colour, with a kick.
-            _r3.spawnFx(pu, PowerUpPart.core, e.x, e.y, e.h >= 0 ? e.h : sim.racers[e.racer].h,
-                life: 0.35, r0: 30, r1: 90, follow: e.racer);
-            fx.emit(e.x, e.y + 40, count: 22, color: PowerUpFx.glow(pu), speed: 340, size: 6, life: 0.45);
-            _shake(0.22);
+            _r3.used(pu, e.racer);
+            if (pu.role == PowerUpRole.attack) _shake(.16);
           }
           if (mine || visible) {
             _sfx(switch (pu) {
@@ -965,10 +1143,6 @@ class DescentGame extends FlameGame with KeyboardEvents {
           if (visible) {
             switch (pu) {
               case PowerUp.slipwarpSurge:
-                // Tear-out flash where the ship left; the warp bubble rides
-                // the hull (trench_3d) while the surge lasts.
-                _r3.spawnFx(PowerUp.slipwarpSurge, PowerUpPart.warp, e.x, e.y - PowerUpTuning.slipBlink, e.h,
-                    life: 0.35, r0: 70, r1: 30);
                 fx.emit(e.x, e.y, count: 18, color: const Color(0xFF9FF6FF), speed: 300, size: 5, life: 0.45);
               case PowerUp.forceAegis:
                 fx.emit(e.x, e.y, count: 14, color: const Color(0xFFFFD27A), speed: 220, size: 4, life: 0.4);
@@ -981,20 +1155,23 @@ class DescentGame extends FlameGame with KeyboardEvents {
           if (mine && pu == PowerUp.slipwarpSurge) _shake(0.3);
         case RaceEventType.aegisBlock:
           if (visible || mine) {
-            // Kinetic ripple on the dome + the dome bursting outward.
-            _r3.spawnFx(PowerUp.forceAegis, PowerUpPart.ripple, e.x, e.y, e.h, life: 0.4, r0: 30, r1: 80, follow: e.racer);
-            _r3.spawnFx(PowerUp.forceAegis, PowerUpPart.shield, e.x, e.y, e.h, life: 0.45, r0: 66, r1: 120, follow: e.racer);
-            fx.emit(e.x, e.y, count: 20, color: const Color(0xFFFFE6A8), speed: 260, size: 5, life: 0.4);
+            _r3.deflect(e.racer, e.other);
             _sfx(HadalSfx.pwrAegisDeflect, gap: 80);
           }
-          if (mine) hud.showToast('AEGIS BLOCKED IT', const Color(0xFF9FFFE0));
+          if (mine) _r3.cue(PowerUp.forceAegis, 'BLOCKED', priority: 3);
           if (byMe) _r3.hitMarker(e.racer, 'BLOCKED', PowerUpFx.glow(PowerUp.forceAegis));
         case RaceEventType.anchored:
           if (mine) {
+            _r3.cue(PowerUp.anchorVortex, 'SNARED', priority: 2);
             hud.showToast('SNARED — BOOST OUT', const Color(0xFF8E7CFF));
             _sfx(HadalSfx.shock, gap: 400);
           }
-          if (byMe) _r3.hitMarker(e.racer, 'SNARED', PowerUpFx.glow(PowerUp.anchorVortex));
+          if (byMe) {
+            _r3.cue(PowerUp.anchorVortex, 'TRAP HIT', priority: 2);
+            if (e.y > sim.racers[hi].y) {
+              _r3.hitMarker(e.racer, 'SNARED', PowerUpFx.glow(PowerUp.anchorVortex));
+            }
+          }
         case RaceEventType.disrupted:
           if (mine || visible) _sfx(HadalSfx.pwrDisruptorHit, gap: 120);
           if (e.other >= 0) {
@@ -1002,6 +1179,7 @@ class DescentGame extends FlameGame with KeyboardEvents {
                 life: 0.3, r0: 22, r1: 34, from: e.other, to: e.racer);
           }
           if (mine) {
+            _r3.cue(PowerUp.sonarDisruptor, 'JAMMED', priority: 2);
             _shake(0.35);
             hud.showToast('SONAR SCRAMBLED', const Color(0xFFFF5A4E), big: true);
           }
@@ -1013,31 +1191,23 @@ class DescentGame extends FlameGame with KeyboardEvents {
           if (e.type == RaceEventType.towHit && _r3.isNetHit(e.racer)) {
             _r3._netUntil[e.racer] = _clock + PowerUpTuning.hookStun;
           }
-          if (visible) {
-            final c = switch (e.type) {
-              RaceEventType.swarmHit => const Color(0xFFFF9A3C),
-              RaceEventType.novaHit => const Color(0xFFC6FF24),
-              RaceEventType.towHit => const Color(0xFFA58BFF),
-              _ => const Color(0xFF8FF8FF),
-            };
-            fx.emit(
-              e.x,
-              e.y,
-              count: e.type == RaceEventType.swarmHit ? 8 : 22,
-              color: c,
-              speed: 260,
-              size: 6,
-            );
-            final h = e.racer >= 0 ? sim.racers[e.racer].h : DescentTuning.cruiseAltitude;
-            final kind = e.kind >= 0 && e.kind < WeaponType.values.length ? WeaponType.values[e.kind] : null;
-            if (e.type == RaceEventType.swarmHit) {
-              _r3.spawnFx(PowerUp.stingerSwarm, PowerUpPart.blast, e.x, e.y, h, life: 0.35, r0: 8, r1: 42);
-            } else if (e.type == RaceEventType.shotHit &&
-                (kind == WeaponType.tridentBolt || kind == WeaponType.cavitationTorpedo)) {
-              _r3.spawnFx(PowerUp.apexTrident, PowerUpPart.blast, e.x, e.y, h, life: 0.45, r0: 12, r1: 64);
-            } else if (e.type == RaceEventType.shotHit) {
-              fx.ring(e.x, e.y, c, grow: 240);
+          final strike = switch (e.type) {
+            RaceEventType.swarmHit => PowerUp.stingerSwarm,
+            RaceEventType.novaHit => PowerUp.helixNova,
+            RaceEventType.towHit => PowerUp.pulsenetHook,
+            _ when e.kind == WeaponType.tridentBolt.index ||
+                e.kind == WeaponType.cavitationTorpedo.index => PowerUp.apexTrident,
+            _ => null,
+          };
+          if (strike != null) {
+            if (e.type == RaceEventType.shotHit && e.kind == WeaponType.tridentBolt.index) {
+              _r3.tridentHit(e.racer,e.x);
+            } else if (visible || mine) {
+              _r3.strike(strike, e.racer);
             }
+            if (mine) _r3.cue(strike, e.type == RaceEventType.towHit ? 'HOOKED' : 'HIT', priority: 2);
+          } else if (visible) {
+            fx.ring(e.x, e.y, const Color(0xFF8FF8FF), grow: 240);
           }
           final label = switch (e.type) {
             RaceEventType.swarmHit => 'SWARM',
@@ -1106,7 +1276,13 @@ class DescentGame extends FlameGame with KeyboardEvents {
             final heavy = e.type != RaceEventType.swarmHit || sim.time - _lastSwarmCine > 1.2;
             if (heavy) {
               if (e.type == RaceEventType.swarmHit) _lastSwarmCine = sim.time;
-              _cinematicHit(e.racer, col);
+              if (e.type == RaceEventType.shotHit && hitKind == WeaponType.tridentBolt) {
+                _punch = math.max(_punch, .46);
+                _shake(.24);
+                HapticFeedback.mediumImpact();
+              } else if (e.type != RaceEventType.towHit) {
+                _cinematicHit(e.racer, col);
+              }
             }
           }
         case RaceEventType.shotImpact:
@@ -1436,7 +1612,7 @@ class DescentGame extends FlameGame with KeyboardEvents {
     }
     // The v3 ocean water carries its own bubble streams and snow: no more
     // painted bubble spray from engines, wing tips, vents and arches.
-    if (OceanWater.instance != null) return;
+    if (_shelf != null || OceanWater.instance != null) return;
     _bubbleTick += dt;
     if (_bubbleTick < 1 / 30) return;
     _bubbleTick = 0;
@@ -1493,15 +1669,16 @@ class DescentGame extends FlameGame with KeyboardEvents {
           t[k * 6 + c] = t[(k - 1) * 6 + c];
         }
       }
-      final a = r.rollAngle;
-      const span = 37.0;
+      final a = _viewRoll(r);
+      final span = 37.0 * _hullScale;
       final ca = math.cos(a), sa = math.sin(a);
-      t[0] = r.x - span * ca;
-      t[1] = r.y - 8;
-      t[2] = r.h + span * sa;
-      t[3] = r.x + span * ca;
-      t[4] = r.y - 8;
-      t[5] = r.h - span * sa;
+      final x = _viewX(r, 1), h = _viewH(r, 1);
+      t[0] = x - span * ca;
+      t[1] = _viewY(r, 1) - 8 * _hullScale;
+      t[2] = h + span * sa;
+      t[3] = x + span * ca;
+      t[4] = t[1];
+      t[5] = h - span * sa;
       if (_trailCount[i] < _trailN) _trailCount[i]++;
     }
   }
@@ -1520,7 +1697,7 @@ class DescentGame extends FlameGame with KeyboardEvents {
         fx.emit(r.contactX, r.contactY, count: 3, color: const Color(0xFFFFC27A), speed: 260, life: 0.35, size: 4, drag: 3);
       }
       fx.emitH = r.h;
-      final tailY = r.y - pv.height / 2;
+      final tailY = r.y - pv.height * _hullScale / 2;
       // Damage you can read at a glance: a breached hull trails sparks and
       // dark smoke; a critical one sparks now and then.
       if (r.breached) {
@@ -1540,7 +1717,12 @@ class DescentGame extends FlameGame with KeyboardEvents {
         drag: 1,
         vy: -40,
       );
-      if (r.boosting) {
+      if (_shelf != null && r.h < 56 && r.vy > 350) {
+        fx.emitH = 12;
+        fx.emit(r.x,tailY,count:2,color:const Color(0x35d4c29b),speed:65,life:0.65,size:13,drag:2);
+        fx.emitH = r.h;
+      }
+      if (r.boosting && _shelf==null) {
         fx.emit(
           r.x,
           tailY,
@@ -1566,13 +1748,8 @@ class DescentGame extends FlameGame with KeyboardEvents {
       }
     }
     for (final sh in sim.shots) {
-      if (!sh.active || !_onScreen(sh.y)) continue;
-      final c = switch (sh.type) {
-        WeaponType.tridentBolt => const Color(0xFFFFE6A0),
-        WeaponType.bioluminescentSwarm => const Color(0xFFC08BFF),
-        WeaponType.trenchBouncerFlak => const Color(0xFF7DF9FF),
-        _ => const Color(0xFFBFEFFF),
-      };
+      if (!sh.active || !_onScreen(sh.y) || sh.type != WeaponType.trenchBouncerFlak) continue;
+      const c = Color(0xFF7DF9FF);
       fx.emit(sh.x, sh.y, count: 1, color: c, speed: 20, life: 0.3, size: 5);
     }
     for (var i = 0; i < sim.track.reefs.length; i++) {
@@ -1611,8 +1788,50 @@ class DescentGame extends FlameGame with KeyboardEvents {
 
   // ----------------------------------------------------------------- render
 
+  // Always render the local transponder after the world pass, at HUD resolution.
+  final _beaconPaint = Paint();
+  late final _you = TextPainter(
+    text:const TextSpan(text:'YOU',style:TextStyle(color:Color(0xff02202a),fontSize:10,fontWeight:FontWeight.w900,letterSpacing:1.1)),
+    textDirection:TextDirection.ltr)..layout();
+
+  double _beaconX=0,_beaconY=0;
+  bool _hasBeacon=false;
+  void _markOwnShip(Canvas c,double a,bool refresh) {
+    if(refresh){
+    _hasBeacon=false;
+    final r=sim.viewPilot;
+    if(r==null || r.eliminated || !_cam.project(_viewX(r,a),r.prevY+(r.y-r.prevY)*a,_viewH(r,a))) return;
+    final z=1.06*(1+.14*Curves.easeOut.transform(_punch.clamp(0.0,1.0)));
+    final dx=(_cam.px-_cam.cx)*z,dy=(_cam.py-_cam.horizon)*z;
+    final sin=math.sin(_cam.roll),cos=math.cos(_cam.roll);
+    final x=_cam.cx+dx*cos-dy*sin;
+    final y=_cam.horizon+dx*sin+dy*cos;
+    final gap=(34*_cam.ps*_hullScale*z).clamp(24.0,50.0);
+    final cy=(y-gap-15).clamp(66.0,math.max(66.0,size.y-20)).toDouble();
+    _beaconX=x;
+    _beaconY=cy;
+    _hasBeacon=true;
+    }
+    if(!_hasBeacon)return;
+    c.save();
+    c.translate(_beaconX,_beaconY);
+    final p=_beaconPaint..style=PaintingStyle.fill;
+    const mint=Color(0xff94f5e5), ink=Color(0xff021822);
+    c.drawRRect(RRect.fromLTRBR(-22,-10,22,10,const Radius.circular(6)),p..color=ink);
+    c.drawRRect(RRect.fromLTRBR(-20,-8,20,8,const Radius.circular(4)),p..color=mint);
+    _you.paint(c,Offset(-_you.width/2,-_you.height/2));
+    p..style=PaintingStyle.stroke..strokeCap=StrokeCap.round;
+    for(final dark in [true,false]){
+      p..strokeWidth=(dark?6:3)..color=(dark?ink:mint);
+      c.drawLine(const Offset(-6,12),const Offset(0,16),p);
+      c.drawLine(const Offset(0,16),const Offset(6,12),p);
+    }
+    c.restore();
+  }
+
   @override
   void render(Canvas canvas) {
+    if (size.x < 1 || size.y < 1) return;
     final f = _focus();
     final progress = sim.progressOf(f);
     final shake = _trauma * _trauma * 10;
@@ -1622,17 +1841,50 @@ class DescentGame extends FlameGame with KeyboardEvents {
     _cam.shakeY = shake == 0
         ? 0.0
         : (_shakeRand.nextDouble() - 0.5) * 2 * shake;
-    _paintBackground(canvas, progress);
+    if(_shelf==null)_paintBackground(canvas, progress);
     final alpha = (_acc / RaceSim.dt).clamp(0.0, 1.0);
-    canvas.save();
-    canvas.translate(_cam.cx, _cam.horizon);
-    canvas.rotate(_cam.roll);
+    // Limit underwater overdraw on high-density phones. Keep the HUD,
+    // input coordinates and camera projection at their original scale.
+    final nativeHeight=size.y*(ui.PlatformDispatcher.instance.implicitView?.devicePixelRatio??1);
+    if(adaptive) _worldHeight=policy.height(size.x/size.y,nativeHeight);
+    final paced=adaptive && policy.target==30;
+    final reduce= paced || ((adaptive || (_path=='legacy' && battle!=null && _shelf!=null)) && nativeHeight>_worldHeight);
+    final width=(size.x*_worldHeight/size.y).ceil();
+    if(_previousWorld!=null && (!paced || _previousWorld!.width!=width || _previousWorld!.height!=_worldHeight)){
+      _previousWorld!.dispose();
+      _previousWorld=null;
+    }
+    final refresh=!paced || _cadence.due(policy.target,_previousWorld!=null);
+    if(refresh){
+    if(sim.phase==RacePhase.racing && adaptive) metrics.worldDraws++;
+
+    final recorder = reduce ? ui.PictureRecorder() : null;
+    final world = recorder == null ? canvas : Canvas(recorder);
+
+    world.save();
+    if (reduce) world.scale(width / size.x, _worldHeight / size.y);
+    world.translate(_cam.cx, _cam.horizon);
+    world.rotate(_cam.roll);
     // 1.06 hides the corners the roll would expose; the punch-in zooms the
     // shot on a cinematic hit.
-    canvas.scale(1.06 * (1 + 0.14 * Curves.easeOut.transform(_punch.clamp(0.0, 1.0))));
-    canvas.translate(-_cam.cx, -_cam.horizon);
-    _r3.render(canvas, alpha);
-    canvas.restore();
+    world.scale(1.06 * (1 + 0.14 * Curves.easeOut.transform(_punch.clamp(0.0, 1.0))));
+    world.translate(-_cam.cx, -_cam.horizon);
+    _r3.render(world, alpha);
+    world.restore();
+    if (recorder != null) {
+      final picture = recorder.endRecording();
+      final frame = picture.toImageSync(width, _worldHeight);
+      picture.dispose();
+      canvas.drawImageRect(frame, Rect.fromLTWH(0, 0, width.toDouble(), _worldHeight.toDouble()),
+          Rect.fromLTWH(0, 0, size.x, size.y), _worldFilter);
+      if(paced){
+        _previousWorld?.dispose();
+        _previousWorld=frame;
+      }else{frame.dispose();}
+    }
+    }else{
+      canvas.drawImageRect(_previousWorld!,Rect.fromLTWH(0,0,width.toDouble(),_worldHeight.toDouble()),Rect.fromLTWH(0,0,size.x,size.y),_worldFilter);
+    }
     if (_flash > 0) {
       canvas.drawRect(
         Offset.zero & Size(size.x, size.y),
@@ -1641,10 +1893,12 @@ class DescentGame extends FlameGame with KeyboardEvents {
           ..color = _flashColor.withValues(alpha: _flash * 0.5),
       );
     }
-    _paintGodRays(canvas, progress);
+    if(_shelf==null) _paintGodRays(canvas, progress);
     _paintBehindIndicators(canvas);
-    _paintSpeedLines(canvas);
+    if(_shelf==null) _paintSpeedLines(canvas);
     _paintScreenOverlays(canvas);
+    _r3.combatOverlay(canvas);
+    if (battle != null) _markOwnShip(canvas,alpha,refresh);
     super.render(canvas);
   }
 
@@ -1814,10 +2068,10 @@ class DescentGame extends FlameGame with KeyboardEvents {
 
   /// Rivals right behind you (off-camera) show as chevrons at the bottom edge.
   void _paintBehindIndicators(Canvas canvas) {
-    if (!hasHuman) return;
+    if (!hasHuman || size.x < 60 || size.y < 28) return;
     for (var i = 0; i < sim.racers.length; i++) {
       final r = sim.racers[i];
-      if (r.isHuman || r.eliminated || r.finished) continue;
+      if (r == sim.viewPilot || r.eliminated || r.finished) continue;
       final gap = r.y - _cam.y;
       if (gap > Cam3D.nearPlane + 10 || gap < -500) continue;
       final x = (size.x / 2 + (r.x - _cam.x) * 2.2).clamp(30.0, size.x - 30);
@@ -1837,7 +2091,7 @@ class DescentGame extends FlameGame with KeyboardEvents {
   }
 
   void _paintSpeedLines(Canvas canvas) {
-    final h = sim.human;
+    final h = sim.viewPilot;
     if (h == null ||
         !(h.boosting ||
             h.isUsing(ShipSpecial.zeroDragWarp) ||
@@ -1866,9 +2120,9 @@ class DescentGame extends FlameGame with KeyboardEvents {
 
   void _paintScreenOverlays(Canvas canvas) {
     final rect = Rect.fromLTWH(0, 0, size.x, size.y);
-    _paintWaterVolume(canvas, rect);
-    canvas.drawRect(rect, _vignette);
-    final h = sim.human;
+    if (_shelf==null) _paintWaterVolume(canvas, rect);
+    if(_shelf==null)canvas.drawRect(rect, _vignette);
+    final h = sim.viewPilot;
     if (h == null) return;
     if (h.viewInk > 0) {
       final k = (h.viewInk / DescentTuning.sporeViewSeconds).clamp(0.0, 1.0);

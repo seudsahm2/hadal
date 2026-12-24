@@ -15,6 +15,7 @@ class Cam3D implements TrackProjector {
   /// in and drifting back out every other frame.
   double baseX = TrenchTrack.center;
   double baseY = 0;
+  double shelfDistance = 150;
   double baseH = 120;
   double pull = 1;
   double pullVel = 0;
@@ -23,6 +24,7 @@ class Cam3D implements TrackProjector {
   void place(double px, double py, double ph) {
     x = baseX = px;
     y = baseY = py;
+    shelfDistance = back;
     h = baseH = ph;
     pull = 1;
     pullVel = 0;
@@ -223,6 +225,7 @@ class _Trench3D {
   // Kinds for the depth-sorted pass.
   static const int kCrystal = 1, kCache = 2, kJelly = 3, kUrchin = 4, kKelp = 5;
   static const int kPatrol = 7, kOrb = 8, kDrone = 9, kShot = 10, kSpore = 11, kRacer = 12;
+  static const int kPassage = 39;
   static const int kVent = 13, kStartGate = 14, kLantern = 15, kCreature = 16;
   static const int kChunk = 17, kRing = 18, kGate = 19, kFish = 20, kColonnade = 21;
   static const int kAnchor = 22, kPulse = 23, kFx = 24, kRigid = 25;
@@ -236,11 +239,13 @@ class _Trench3D {
 
   /// Racers wrapped in a Pulse-Net (renderer clock time it expires).
   final Map<int, double> _netUntil = {};
+  final _feedback = _PowerFeedback();
+  final _pierced = <int, (double, double)>{};
 
   void spawnFx(PowerUp p, PowerUpPart part, double x, double y, double h,
-      {double life = 0.45, double r0 = 10, double r1 = 60, int follow = -1, int from = -1, int to = -1, double? yaw}) {
+      {double life = 0.45, double r0 = 10, double r1 = 60, int follow = -1, int from = -1, int to = -1, double? yaw, bool impact = false}) {
     if (_mfx.length > 24) _mfx.removeAt(0);
-    _mfx.add(_ModelFx(p, part, x, y, h, g._clock, life, r0, r1, follow, from, to, yaw));
+    _mfx.add(_ModelFx(p, part, x, y, h, g._clock, life, r0, r1, follow, from, to, yaw, impact));
   }
 
   /// Hit markers on rivals you hit: (racer, born, colour, label).
@@ -265,19 +270,19 @@ class _Trench3D {
     for (final m in _markers) {
       if (m.racer != i) continue;
       final t = (g._clock - m.born) / 0.9;
-      if (t > 1 || !cam.project(x, y, h)) continue;
+      if (t > 1 || !cam.project(x, y, h) || cam.dz < 180) continue;
       final cx = cam.px, cy = cam.py;
       final s = math.max(0.5, cam.ps);
       // Crosshair snaps in (big -> tight) then holds.
       final k = Curves.easeOutBack.transform((t / 0.25).clamp(0.0, 1.0));
-      final r = (90 - 50 * k) * s + 14;
+      final r = ((64 - 28 * k) * s * g._hullScale + 10).clamp(22.0, math.max(22.0, cam.hgt * .17));
       final a = (1 - ((t - 0.7) / 0.3).clamp(0.0, 1.0));
       _stroke
         ..strokeWidth = 4
         ..strokeCap = StrokeCap.round
         ..blendMode = BlendMode.srcOver
         ..color = m.color.withValues(alpha: a);
-      for (var q = 0; q < 4; q++) {
+      for (var q = 0; q < 4 && !_pierced.containsKey(i); q++) {
         final ang = q * math.pi / 2 + math.pi / 4;
         final ca = math.cos(ang), sa = math.sin(ang);
         canvas.drawLine(Offset(cx + ca * r, cy + sa * r), Offset(cx + ca * r * 0.45, cy + sa * r * 0.45), _stroke);
@@ -286,7 +291,7 @@ class _Trench3D {
       // Label rises above the hull.
       final tp = m.painter;
       final ly = cy - r - 8 - t * 26 * s - tp.height;
-      canvas.saveLayer(null, Paint()..color = Color.fromRGBO(0, 0, 0, a));
+      canvas.saveLayer(Rect.fromLTWH(cx - tp.width / 2, ly, tp.width, tp.height).inflate(8), Paint()..color = Color.fromRGBO(0, 0, 0, a));
       tp.paint(canvas, Offset(cx - tp.width / 2, ly));
       canvas.restore();
     }
@@ -318,7 +323,7 @@ class _Trench3D {
   void _drawLockReticle(Canvas canvas, double x, double y, double h) {
     if (!cam.project(x, y, h)) return;
     final t = g._clock;
-    final r = math.max(26.0, 70 * cam.ps) * (1 + 0.12 * math.sin(t * 9));
+    final r = math.max(26.0, 70 * cam.ps * g._hullScale) * (1 + 0.12 * math.sin(t * 9));
     final cx = cam.px, cy = cam.py;
     _stroke
       ..strokeWidth = 3
@@ -337,9 +342,9 @@ class _Trench3D {
     canvas.restore();
     g._glow.add(cx, cy, r * 0.5, _lockColor.withValues(alpha: 0.35));
   }
-  double _rx(int i) => g.sim.racers[i].prevX + (g.sim.racers[i].x - g.sim.racers[i].prevX) * _a;
-  double _ry(int i) => g.sim.racers[i].prevY + (g.sim.racers[i].y - g.sim.racers[i].prevY) * _a;
-  double _rh(int i) => g.sim.racers[i].prevH + (g.sim.racers[i].h - g.sim.racers[i].prevH) * _a;
+  double _rx(int i) => g._viewX(g.sim.racers[i], _a);
+  double _ry(int i) => g._viewY(g.sim.racers[i], _a);
+  double _rh(int i) => g._viewH(g.sim.racers[i], _a);
 
   /// A baked power-up part at a track position, fogged like the ships.
   bool _part(Canvas canvas, PowerUp p, PowerUpPart part, double x, double y, double h, double radius,
@@ -353,6 +358,12 @@ class _Trench3D {
     final px = radius * math.max(1.0, stretchZ) * cam.ps;
     if (px < 6) return false;
     if (px < 22) glow = 0;
+    // A full-screen burst must leave the next opening visible.
+    if (g._shelf != null && radius > 42 && px > cam.hgt*.13) {
+      final transmission=(cam.hgt*.13/px).clamp(.18,1.0);
+      glow*=transmission*transmission;
+      alpha*=transmission;
+    }
     final fogT = math.pow((cam.dz / Cam3D.drawDist).clamp(0.0, 1.0), 0.9).toDouble() * 0.85;
     return PowerUpFx.draw(canvas, cam, m,
         x: x, y: y, h: h, radius: radius, yaw: yaw, pitch: pitch, roll: roll, alpha: alpha,
@@ -542,11 +553,16 @@ class _Trench3D {
     // ahead, so the curve stays on screen instead of a wall.
     final course = track.course;
     bool rigidAt(double s) => course.pieceAt(s)?.rigid ?? false;
-    final inRigid = rigidAt(focusY) || rigidAt(focusY + 500);
+    final inRigid = g._shelf!=null || rigidAt(focusY) || rigidAt(focusY + 500);
     _ride += ((inRigid ? 1.0 : 0.0) - _ride) * math.min(1.0, dt * 1.6);
     final ride = phase == RacePhase.countdown ? 0.0 : _ride;
     var targetH = focusH + 46 + _rideLift * ride;
     var targetBack = 150.0 + speed * 0.03 + _rideBack * ride;
+    if (g._shelf != null) {
+      // Leave room above the vanishing point for the roof of each passage.
+      targetH = focusH + 56;
+      targetBack += 44;
+    }
     if (phase == RacePhase.countdown) {
       // Cinematic swoop from high above the grid down into chase position.
       final t = (1 - countdown / DescentTuning.countdownSeconds).clamp(0.0, 1.0);
@@ -554,6 +570,11 @@ class _Trench3D {
       targetH = 300 + (focusH + 46 - 300) * e;
       targetBack = 520 + (150 - 520) * e;
       tx = TrenchTrack.center + (tx - TrenchTrack.center) * e;
+      if(g._shelf!=null){
+        targetBack=950-136*e;
+        targetH=341-37*e;
+        tx=TrenchTrack.center + (focusX-TrenchTrack.center)*.35*e;
+      }
     } else if (phase == RacePhase.finished && focus.finished) {
       final k = (postFinish / 2.5).clamp(0.0, 1.0);
       targetH = focusH + 46 + 90 * k;
@@ -565,8 +586,22 @@ class _Trench3D {
     // Tighter sideways follow inside structures: a lagging camera beside a
     // weaving hull ends up staring at the next spire.
     cam.baseX += (tx - cam.baseX) * math.min(1.0, dt * (3.2 + 6.8 * ride));
+    if(g._shelf!=null && phase==RacePhase.racing) {
+      cam.baseX = cam.baseX.clamp(focusX-48,focusX+48);
+      cam.baseH = cam.baseH.clamp(focusH+54,focusH+110);
+    }
     final targetY = focusY - cam.back;
-    cam.baseY = phase == RacePhase.countdown ? targetY : cam.baseY + (targetY - cam.baseY) * math.min(1.0, dt * 12);
+    if (g._shelf != null) {
+      // Smooth the chase distance itself. A Slipwarp translates both ends
+      // of the camera rig together, even between two 120 Hz render frames.
+      final targetDistance = cam.back + speed / 12;
+      cam.shelfDistance = phase == RacePhase.countdown
+          ? cam.back
+          : cam.shelfDistance + (targetDistance - cam.shelfDistance) * math.min(1.0, dt * 7);
+      cam.baseY = focusY - cam.shelfDistance;
+    } else {
+      cam.baseY = phase == RacePhase.countdown ? targetY : cam.baseY + (targetY - cam.baseY) * math.min(1.0, dt * 12);
+    }
     final lo = track.leftAt(cam.baseY) + 20;
     final hi = track.rightAt(cam.baseY) - 20;
     if (lo < hi) cam.baseX = cam.baseX.clamp(lo, hi);
@@ -611,7 +646,7 @@ class _Trench3D {
     final c = cam.curve;
     c.at(cam.y + 160);
     final bankRoll = _bankRoll + (1 - _bankRoll) * ride;
-    cam.roll += (-focus.bank * 0.22 + c.b * bankRoll - cam.roll) * math.min(1.0, dt * 4);
+    cam.roll += (-g._viewBank(focus) * 0.22 + c.b * bankRoll - cam.roll) * math.min(1.0, dt * 4);
     // Yaw with the course ahead, pitch with its slope.
     c.at(cam.y + 120);
     var fx = c.tx, fz = c.tz;
@@ -653,6 +688,15 @@ class _Trench3D {
     var pt = slope * 0.85 - (phase == RacePhase.countdown ? 0.0 : 0.04);
     pt += (lookPitch - pt) * ride;
     cam.pitch += (pt - cam.pitch) * math.min(1.0, dt * 3);
+    if(g._shelf!=null && phase==RacePhase.racing && cam.w>0){
+      cam.prepare();
+      if(cam.project(focusX,focusY,focusH)){
+        final y=cam.py/cam.hgt;
+        cam.pitch+=(y.clamp(0.68,0.72)-y)*cam.hgt/cam.focal;
+        final x=cam.px/cam.w;
+        cam.heading+=math.atan((x-x.clamp(0.405,0.595))*cam.w/cam.focal);
+      }
+    }
 
     for (var i = 0; i < _snowN; i++) {
       if (_snow[i * 3 + 1] < cam.y + Cam3D.nearPlane) {
@@ -676,6 +720,7 @@ class _Trench3D {
 
     // ---- collect drawables
     _n = 0;
+    final shelf=g._shelf;
     final y0 = cam.y + Cam3D.nearPlane;
     final y1 = cam.y + Cam3D.drawDist;
     bool inView(double y) => y > y0 - 40 && y < y1;
@@ -705,11 +750,13 @@ class _Trench3D {
     for (var i = 0; i < track.vents.length; i++) {
       addLocal(track.vents[i].y, kVent, i);
     }
-    for (var i = 0; i < track.rings.length; i++) {
-      addLocal(track.rings[i].y, kRing, i);
-    }
-    for (var i = 0; i < track.gates.length; i++) {
-      addLocal(track.gates[i].y, kGate, i);
+    if (shelf == null) {
+      for (var i = 0; i < track.rings.length; i++) {
+        addLocal(track.rings[i].y, kRing, i);
+      }
+      for (var i = 0; i < track.gates.length; i++) {
+        addLocal(track.gates[i].y, kGate, i);
+      }
     }
     for (var i = 0; i < sim.orbs.length; i++) {
       if (sim.orbs[i].active && inView(sim.orbs[i].y)) _add2(sim.orbs[i].y, kOrb, i);
@@ -731,7 +778,7 @@ class _Trench3D {
     }
     _a = alpha;
     // Auto-lock reticle: the rival your held attack power-up will hit.
-    final me = sim.human;
+    final me = sim.viewPilot;
     final held = me?.item;
     final lock = me == null || held == null || me.finished ? null : sim.lockTarget(me, held);
     _lockIdx = lock?.index ?? -1;
@@ -745,7 +792,7 @@ class _Trench3D {
     for (var i = 0; i < sim.racers.length; i++) {
       final r = sim.racers[i];
       if (r.eliminated) continue;
-      final ry = r.prevY + (r.y - r.prevY) * alpha;
+      final ry = g._viewY(r, alpha);
       if (inView(ry)) _add2(ry, kRacer, i);
     }
     for (var i = 0; i < g._creatures.length; i++) {
@@ -764,7 +811,53 @@ class _Trench3D {
     }
     final gateY = _near(DescentTuning.startY);
     if (inView(gateY)) _add2(gateY, kStartGate, 0);
-    if (inView(track.finishY)) _add2(track.finishY, kLantern, 0);
+    if (shelf==null && inView(track.finishY)) _add2(track.finishY, kLantern, 0);
+    if(shelf!=null){
+      shelf.background(canvas, cam, g._clock, g._shelfLoad, track);
+      shelf.currents(canvas,cam,track,g._clock,compact:g.adaptive && g.policy.level>=3);
+      shelf.finishJets(canvas,cam,sim);
+      for(final pass in track.passages) {
+        addLocal(pass.y,kPassage,pass.index);
+      }
+      for(var i=0;i<track.rings.length;i++){
+        addLocal(track.rings[i].y,kRing,i);
+      }
+      for(var i=0;i<sim.dragons.length;i++){
+        final jaw=sim.dragons[i];
+        if(jaw.active && jaw.y+555>cam.y+70 && jaw.y<y1) {
+          _add2(jaw.y+72,kCreature,i);
+        }
+      }
+      final visible=_pool.sublist(0,_n)..sort((a,b)=>b.key.compareTo(a.key));
+      for(final d in visible){
+        if(d.kind==kPassage){
+          final p=track.passages[d.index];
+          final key=d.y.roundToDouble();
+          final mesh=shelf.passages.putIfAbsent(key,()=>_PassageMesh(p,key,cam.curve,track));
+          mesh.draw(canvas,cam,shelf);
+          continue;
+        }
+        if(d.kind==kStartGate){
+          shelf.timing(canvas,cam,d.y,sim);
+          continue;
+        }
+        if(d.kind==kRing){
+          shelf.boostLine(canvas,cam,d.y,track.rings[d.index],sim);
+          continue;
+        }
+        if(shelf.environment(canvas,cam,d,sim))continue;
+        if(d.kind==kCreature){
+          shelf.dragon(canvas,cam,sim.dragons[d.index],sim.time);
+        }else{
+          _drawObject(canvas,d,alpha,pal);
+        }
+      }
+      _drawCables(canvas);
+      if (g._shelfLoad < 0.8) _drawSnow(canvas);
+      g.fx.renderProjected(canvas,cam);
+      g._glow.flush(canvas);
+      return;
+    }
     // Set-piece mesh slices (this lap and the next).
     final ms = meshes;
     if (ms != null) {
@@ -836,8 +929,8 @@ class _Trench3D {
         if (d.kind == kRigid) continue;
         if (d.kind == kRacer) {
           final r = sim.racers[d.index];
-          final rx = r.prevX + (r.x - r.prevX) * alpha;
-          final rh = r.prevH + (r.h - r.prevH) * alpha;
+          final rx = g._viewX(r, alpha);
+          final rh = g._viewH(r, alpha);
           if (cam.project(rx, d.y, rh)) {
             d.key = cam.y + cam.dz;
             _shipDepth.add(cam.dz);
@@ -1206,6 +1299,18 @@ class _Trench3D {
       if (!cam.project(fx + hx * 9, fy + hy * 9, fh)) continue;
       final qx = cam.px, qy = cam.py;
       final flash = math.sin(a * 3 + ph) > 0.85;
+      if(g._shelf!=null){
+        if(fy-cam.y<165)continue;
+        final len=(qx-px).abs()+s*2.4;
+        final dx=(qx>px?1:-1)*len;
+        final h=s*1.9;
+        _fill..shader=null..color=flash?const Color(0x8899dbdf):const Color(0xb3073446);
+        _path..reset()..moveTo(px+dx,py)..quadraticBezierTo(px,py-h*1.8,px-dx*0.5,py)
+          ..quadraticBezierTo(px,py+h*1.65,px+dx,py)
+          ..moveTo(px-dx*0.4,py)..lineTo(px-dx*0.95,py-h)..lineTo(px-dx*0.9,py+h)..close();
+        canvas.drawPath(_path,_fill);
+        continue;
+      }
       _stroke
         ..strokeWidth = math.max(1.0, 4.2 * s)
         ..strokeCap = StrokeCap.round
@@ -1601,22 +1706,7 @@ class _Trench3D {
       case kAnchor:
         _drawAnchor(canvas, sim.anchors[d.index]);
       case kPulse:
-        final p = sim.pulses[d.index];
-        final grow = (p.age / DescentTuning.novaGrow).clamp(0.0, 1.0);
-        final fade = 1 - (p.age - DescentTuning.novaGrow).clamp(0.0, 0.3) / 0.3;
-        // Twin-helix blast: the radius tracks the sim's damage ring. Your own
-        // blast surrounds the chase camera, so it draws as a see-through
-        // shockwave instead of a wall of light.
-        final own = p.owner == sim.human?.index;
-        _part(canvas, PowerUp.helixNova, PowerUpPart.blast, p.x, p.y, p.h, math.max(14.0, p.radius) * 1.05,
-            yaw: clock * 2.6,
-            alpha: fade * (1 - grow * 0.5) * (own ? 0.25 : 1),
-            glow: fade * (own ? 0.7 : 1.4),
-            flash: (1 - grow) * (own ? 0.15 : 0.5));
-        if (cam.project(p.x, p.y, p.h)) {
-          g._glow.add(cam.px, cam.py, (40 + p.radius * 0.6) * cam.ps, const Color(0xFFC6FF24).withValues(alpha: 0.35 * fade));
-          g._glow.flush(canvas);
-        }
+        _nova(canvas, sim.pulses[d.index]);
       case kFx:
         _drawModelFx(canvas, _mfx[d.index]);
       case kChunk:
@@ -1633,7 +1723,7 @@ class _Trench3D {
         _drawGate(canvas, track.gates[d.index], d.y);
       case kCrystal:
         final c = track.crystals[d.index];
-        final spent = c.grazedMask & (1 << (sim.human?.index ?? 7)) != 0;
+        final spent = c.grazedMask & (1 << (sim.viewPilot?.index ?? 7)) != 0;
         final s = c.size * 2.6;
         if (cam.project(c.tipX, d.y, c.h + 10)) {
           g._glow.add(cam.px, cam.py, s * 1.1 * cam.ps, spent ? const Color(0x22FFD166) : DescentColors.lumen.withValues(alpha: 0.55));
@@ -1646,6 +1736,12 @@ class _Trench3D {
         final c = track.caches[d.index];
         final ready = c.cooldown <= 0;
         final hh = c.h + math.sin(clock * 2.4 + c.x) * 5;
+        if(g._shelf!=null){
+          if (ready && d.y > g._focus().y + 20 && sim.mode != RaceMode.targetRange) {
+            g._shelf!.supply(canvas, cam, c.x, d.y, hh, clock, c.power!, g._shelfLoad);
+          }
+          break;
+        }
         if (!_drawCapsule(canvas, c.x, d.y, hh, d.index, ready)) {
           _drawCrate(canvas, c.x, d.y, hh, 15, clock * 1.4 + c.x * 0.05, ready);
         }
@@ -1796,7 +1892,7 @@ class _Trench3D {
     canvas = cv;
     final dz = y - cam.y;
     if (dz < 90) return;
-    final passed = ring.passedMask & (1 << (g.sim.human?.index ?? 7)) != 0;
+    final passed = ring.passedMask & (1 << (g.sim.viewPilot?.index ?? 7)) != 0;
     final rock = Color.lerp(const Color(0xFF8FA4AC), _pal.rim, 0.18)!;
     final far = Color(_farColor);
     final front = _fogColor(rock, far, dz);
@@ -1931,7 +2027,7 @@ class _Trench3D {
       spire(x1, x0, -1);
     }
     _flushGeometry(cv, _rockPaint);
-    final threaded = gate.threadedMask & (1 << (g.sim.human?.index ?? 7)) != 0;
+    final threaded = gate.threadedMask & (1 << (g.sim.viewPilot?.index ?? 7)) != 0;
     final pulse = 0.6 + 0.4 * math.sin(g._clock * 6 + gate.y);
     final c = threaded ? const Color(0xFF3CF5B6) : const Color(0xFF7DF9FF);
     final yf = y - t - 1;
@@ -2007,8 +2103,8 @@ class _Trench3D {
   final ShipLook _look = ShipLook();
   final List<double> _mp = [0, 0, 0];
 
-  /// Model scale (world units per model unit): ~83 long, ~76 wingspan.
-  static const double modelScale = 7.0;
+  // Keep the simulation and the other oceans at their authored scale.
+  double get modelScale => 7.0 * g._hullScale;
 
   /// On-screen hull length (px) around which the far LOD switches.
   static const double _farLodPx = 150;
@@ -2018,23 +2114,32 @@ class _Trench3D {
     final sim = g.sim;
     final r = sim.racers[i];
     final pv = g._pods[i];
-    final x = r.prevX + (r.x - r.prevX) * alpha;
-    final y = r.prevY + (r.y - r.prevY) * alpha;
-    final h = r.prevH + (r.h - r.prevH) * alpha;
+    final x = g._viewX(r, alpha);
+    final y = g._viewY(r, alpha);
+    final h = g._viewH(r, alpha);
     if (!cam.project(x, y, h)) return;
     // Rivals sliding past the lens fade out instead of smearing across it.
-    final shipFade = ((cam.dz - 70) / 60).clamp(0.0, 1.0);
+    final shipFade = g._shelf != null && r != sim.viewPilot && sim.viewPilot!=null ?
+        ((cam.dz-163)/120).clamp(0.0,1.0) : ((cam.dz - 70) / 60).clamp(0.0, 1.0);
     if (shipFade <= 0) return;
 
     // Soft shadow on the floor (fades as the jet climbs).
     final fl = track.floorAt(y);
     final sh = (1 - (h - fl) / 260).clamp(0.0, 1.0);
-    if (sh > 0.05 && track.course.pieceAt(y) == null && cam.project(x, y, 1)) {
+    if (sh > 0.05 && (g._shelf!=null || track.course.pieceAt(y) == null) && cam.project(x, y, 1)) {
       final s = cam.ps;
       _fill
         ..shader = null
         ..color = Color.fromRGBO(0, 0, 0, 0.32 * sh * shipFade);
-      canvas.drawOval(Rect.fromCenter(center: Offset(cam.px, cam.py), width: 80 * s, height: 30 * s), _fill);
+      if (g._shelf != null) {
+        final o = Offset(cam.px, cam.py);
+        final radius = 63 * s * g._hullScale;
+        _fill.shader = ui.Gradient.radial(o, radius, const [Color(0xff04212b),Color(0x0004212b)]);
+        canvas.drawCircle(o, radius, _fill);
+        _fill.shader = null;
+      } else {
+        canvas.drawOval(Rect.fromCenter(center: Offset(cam.px, cam.py), width: 80 * s, height: 30 * s), _fill);
+      }
     }
 
     // Distance LOD: small hulls draw the 2.3k-vertex version. Hysteresis
@@ -2042,10 +2147,12 @@ class _Trench3D {
     // between models.
     if (!cam.project(x, y, h)) return;
     final px = 12 * modelScale * cam.ps;
-    final wasFar = _farLod[i] ?? false;
-    final far = wasFar ? px < _farLodPx + 15 : px < _farLodPx - 10;
-    _farLod[i] = far;
     final id = r.loadout.ship.id;
+    final wasFar = _farLod[i] ?? false;
+    final far = g._shelf!=null
+        ? (g.adaptive && g.policy.level>=3) || !(r == sim.viewPilot && (id == ShipId.rov7 || id == ShipId.shadowRay))
+        : (wasFar ? px < _farLodPx + 15 : px < _farLodPx - 10);
+    _farLod[i] = far;
     final model =
         ShipModel.cached(shipModelAsset(id, far: far)) ??
         ShipModel.cached(shipModelAsset(id)) ??
@@ -2053,14 +2160,19 @@ class _Trench3D {
     if (model == null) return;
     final vy = math.max(r.vy, 300.0);
     // Wing-tip light trails (drawn under the hull).
-    _drawTrails(canvas, i, pv.color);
+    if(g._shelf!=null){
+      g._shelf!.wake(canvas,cam,g._trails[i],g._trailCount[i],r,g._clock,compact:g.adaptive && g.policy.level>=2);
+    }else{
+      _drawTrails(canvas, i, pv.color);
+    }
+    final kick = _tridentKick(i);
     _pose
       ..x = x
       ..y = y
       ..h = h
       ..yaw = (r.vx / vy * 1.3).clamp(-0.4, 0.4) + r.tumbleYaw
-      ..roll = r.rollAngle + _spinRoll(i)
-      ..pitch = r.pitch * 0.9 + r.tumblePitch + math.sin(g._clock * 1.7 + i) * 0.012
+      ..roll = g._viewRoll(r) + _spinRoll(i) + kick
+      ..pitch = g._viewPitch(r) * 0.9 + kick.abs() * .36 + r.tumblePitch + math.sin(g._clock * 1.7 + i) * 0.012
       ..scale = modelScale
       ..time = g._clock + i * 0.37
       ..boosting = r.boosting
@@ -2072,6 +2184,10 @@ class _Trench3D {
       ..flash = (r.hitFlash / 0.45).clamp(0.0, 1.0) * 0.55
       ..fog = _farColor
       ..fogT = math.pow((cam.dz / Cam3D.drawDist).clamp(0.0, 1.0), 0.9).toDouble() * 0.85;
+    if(g._shelf!=null){
+      _look.fog=0xff115573;
+      _look.fogT=(_look.fogT+0.26*(1-_ShelfSection.sun(y))).clamp(0.0,1.0);
+    }
     if (!model.draw(canvas, cam, _pose, _look)) return;
     // Afterburners: always lit, a white-hot core inside a pilot-colour flame
     // that stretches back and flickers; boost doubles it.
@@ -2079,17 +2195,21 @@ class _Trench3D {
     final boost = r.boosting ? 1.0 : 0.0;
     final flick = 0.85 + 0.15 * math.sin(g._clock * 37 + i * 3);
     for (var k = 0; k < ex.length ~/ 3; k++) {
-      for (var seg = 0; seg < 5; seg++) {
+      for (var seg = 0; seg < (g._shelf==null?5:1); seg++) {
         final back = seg * (0.9 + 1.1 * boost);
         if (!model.projectModel(cam, ex[k * 3], ex[k * 3 + 1], ex[k * 3 + 2] - back, _mp)) continue;
         final s = _mp[2] * modelScale;
+        if (seg == 0 && _surging(r)) {
+          _jet(canvas, model, k, Offset(_mp[0], _mp[1]), s, shipFade, r.surgeTimer);
+        }
         final fall = 1 - seg / 5;
         g._glow.add(_mp[0], _mp[1], (0.55 + 0.5 * boost) * s * (0.5 + 0.6 * fall) * flick, pv.color.withValues(alpha: (0.45 + 0.4 * boost) * fall));
         if (seg < 2) g._glow.add(_mp[0], _mp[1], (0.28 + 0.3 * boost) * s * fall, const Color(0xDDFFFFFF));
       }
     }
     if (r.specialActive) _drawSpecialAura(canvas, model, r, x, y, h, pv.color);
-    _drawShipPowerUps(canvas, r, x, y, h, _pose.yaw, shipFade);
+    _statuses(canvas, r, x, y, h, shipFade);
+    if (_pierced.containsKey(i)) _fracture(canvas,i,x,y,h,shipFade);
     if (i == _lockIdx) _drawLockReticle(canvas, x, y, h);
     _drawHitMarkers(canvas, i, x, y, h);
     if (r.knife > 0.5 && cam.project(x, y, h)) {
@@ -2098,7 +2218,15 @@ class _Trench3D {
     g._glow.flush(canvas);
 
     final tag = pv.tag;
-    if (tag != null && cam.project(x, y, h + 44)) {
+    if (g.battle != null && tag != null && r.cloakTimer<=0 && shipFade>.55 &&
+        cam.project(x,y,h+42*g._hullScale) && cam.dz>300 && cam.dz<1220) {
+      final dx=cam.px-tag.width/2,dy=cam.py-tag.height;
+      final box=Rect.fromLTWH(dx-6,dy-2,tag.width+12,tag.height+4);
+      canvas.drawRRect(RRect.fromRectAndRadius(box,const Radius.circular(4)),
+        _fill..shader=null..color=const Color(0xe0021523));
+      canvas.drawRect(Rect.fromLTWH(dx-3,box.bottom-1,tag.width+6,1.5),_fill..color=pv.color);
+      tag.paint(canvas,Offset(dx,dy));
+    } else if (g.battle==null && tag != null && cam.project(x, y, h + 44 * g._hullScale) && (g._shelf==null || cam.dz>340 && cam.dz<1220)) {
       tag.paint(canvas, Offset(cam.px - tag.width / 2, cam.py - tag.height));
     }
   }
@@ -2117,7 +2245,7 @@ class _Trench3D {
   /// designer's sockets so each effect comes from the right part.
   void _drawSpecialAura(Canvas canvas, ShipModel model, Racer r, double x, double y, double h, Color team) {
     if (!cam.project(x, y, h)) return;
-    final s = cam.ps;
+    final s = cam.ps * g._hullScale;
     final pulse = 0.75 + 0.25 * math.sin(g._clock * 18);
     switch (r.shipSpecial) {
       case ShipSpecial.vortexCharge:
@@ -2154,142 +2282,60 @@ class _Trench3D {
 
   // ------------------------------------------------------- power-ups
 
-  /// Track pickup: the designers' glass capsule. The item is rolled on
+  /// Outside the Shelf the item is rolled on
   /// collection (placement odds), so the pod cycles through all eight.
   bool _drawCapsule(Canvas canvas, double x, double y, double h, int index, bool ready) {
     final clock = g._clock;
     final cyc = clock * 1.1 + index * 2.7;
     final p = PowerUp.values[cyc.floor() % PowerUp.values.length];
     final swap = 1 - (cyc - cyc.floor()).clamp(0.0, 0.18) / 0.18;
-    if (PowerUpFx.model(p, PowerUpPart.core) == null) return false;
-    // Playtest: only the power-up's own icon model is shown (no rings,
-    // halos or light columns around it).
-    _part(canvas, p, PowerUpPart.core, x, y, h, 40,
-        yaw: clock * 1.6 + index, pitch: 0.25, alpha: ready ? 1 : 0.12, glow: ready ? 1 : 0.1, flash: ready ? 0.12 + swap * 0.5 : 0);
+    if (!cam.project(x,y,h)) return false;
+    if(ready && p!=PowerUp.slipwarpSurge && PickupRelic.icon(p)!=null){
+      canvas.save();
+      canvas.translate(cam.px,cam.py);
+      canvas.scale(.54*cam.ps);
+      PickupRelic.render(canvas,p,math.sin(clock*2+index));
+      canvas.restore();
+      return true;
+    }
+    final r = (37 + 5 * swap) * cam.ps;
+    canvas.drawImageRect(CombatMarks.image(p), const Rect.fromLTWH(0,0,160,160),
+        Rect.fromCircle(center: Offset(cam.px,cam.py),radius:r),
+        Paint()..filterQuality=FilterQuality.medium..color=Color.fromRGBO(255,255,255, ready ? 1 : .14));
     return true;
   }
 
   /// Projectiles as their real models, nose along the flight path.
   bool _drawShotModel(Canvas canvas, Shot sh) {
-    final (PowerUp p, PowerUpPart part, double radius, Color glow) = switch (sh.type) {
-      WeaponType.tridentBolt => (PowerUp.apexTrident, PowerUpPart.bolt, 46.0, const Color(0xCC61FAFF)),
-      WeaponType.cavitationTorpedo => (PowerUp.apexTrident, PowerUpPart.bolt, 44.0, const Color(0xAA9FE8FF)),
-      WeaponType.bioluminescentSwarm => (PowerUp.stingerSwarm, PowerUpPart.missile, 28.0, const Color(0xCCFF8F1F)),
-      WeaponType.vortexTowHarpoon => (PowerUp.pulsenetHook, PowerUpPart.claw, 22.0, const Color(0xCC8F5CFF)),
-      _ => (PowerUp.apexTrident, PowerUpPart.capsule, 0.0, const Color(0x00000000)),
+    final (PowerUp p, PowerUpPart part, double radius) = switch (sh.type) {
+      WeaponType.tridentBolt => (PowerUp.apexTrident, PowerUpPart.bolt, 46.0),
+      WeaponType.cavitationTorpedo => (PowerUp.apexTrident, PowerUpPart.bolt, 44.0),
+      WeaponType.bioluminescentSwarm => (PowerUp.stingerSwarm, PowerUpPart.missile, 28.0),
+      WeaponType.vortexTowHarpoon => (PowerUp.pulsenetHook, PowerUpPart.claw, 22.0),
+      _ => (PowerUp.apexTrident, PowerUpPart.capsule, 0.0),
     };
-    if (radius == 0 || PowerUpFx.model(p, part) == null) return false;
-    final (yaw, pitch) = PowerUpFx.aim(sh.vx, sh.vy, sh.vh);
-    // Tracer: a glowing streak along the flight path so every shot can be
-    // followed from launch to impact.
-    if (cam.project(sh.x - sh.vx * 0.09, sh.y - sh.vy * 0.09, sh.h - sh.vh * 0.09)) {
-      final tx = cam.px, ty = cam.py;
-      if (cam.project(sh.x, sh.y, sh.h)) {
-        final w = math.max(2.5, radius * 0.28 * cam.ps);
-        _fill
-          ..shader = ui.Gradient.linear(Offset(tx, ty), Offset(cam.px, cam.py), [glow.withValues(alpha: 0), glow])
-          ..blendMode = BlendMode.plus;
-        _stroke
-          ..strokeWidth = w
-          ..strokeCap = StrokeCap.round
-          ..blendMode = BlendMode.plus
-          ..shader = _fill.shader
-          ..color = const Color(0xFFFFFFFF);
-        canvas.drawLine(Offset(tx, ty), Offset(cam.px, cam.py), _stroke);
-        _stroke
-          ..shader = null
-          ..blendMode = BlendMode.srcOver;
-        _fill
-          ..shader = null
-          ..blendMode = BlendMode.srcOver;
-      }
-    }
-    if (cam.project(sh.x, sh.y, sh.h)) {
-      g._glow.add(cam.px, cam.py, radius * 1.1 * cam.ps, glow);
-      g._glow.flush(canvas);
-    }
-    _part(canvas, p, part, sh.x, sh.y, sh.h, radius,
-        yaw: yaw, pitch: pitch, roll: g._clock * 9, centred: false);
+    if (radius == 0) return false;
+    _missile(canvas, sh, p, part, radius);
     return true;
-  }
-
-  /// Anchor Vortex snare: the anchor device inside its whirlpool.
-  void _drawAnchor(Canvas canvas, AnchorTrap t) {
-    final clock = g._clock;
-    final life = t.age / PowerUpTuning.anchorSeconds;
-    final grow = Curves.easeOutBack.transform((t.age / 0.35).clamp(0.0, 1.0));
-    final fade = (1 - (life - 0.8) / 0.2).clamp(0.0, 1.0);
-    final r = PowerUpTuning.anchorRadius * 1.15 * grow;
-    if (r < 4) return;
-    _part(canvas, PowerUp.anchorVortex, PowerUpPart.vortex, t.x, t.y, t.h + r * 0.15, r,
-        yaw: clock * 2.2, alpha: fade, glow: fade * 1.2);
-    _part(canvas, PowerUp.anchorVortex, PowerUpPart.device, t.x, t.y, t.h - r * 0.2, 26 * grow,
-        yaw: -clock * 3, alpha: fade, glow: fade);
-    if (cam.project(t.x, t.y, t.h)) {
-      g._glow.add(cam.px, cam.py, 60 * cam.ps, Color.fromRGBO(56, 245, 255, 0.35 * fade));
-      g._glow.flush(canvas);
-    }
-  }
-
-  /// Braided energy tether from the Pulse-Net model, stretched between ends.
-  void _tether(Canvas canvas, double ax, double ay, double ah, double bx, double by, double bh) {
-    final m = PowerUpFx.model(PowerUp.pulsenetHook, PowerUpPart.tether);
-    final dx = bx - ax, dy = by - ay, dh = bh - ah;
-    final len = math.sqrt(dx * dx + dy * dy + dh * dh);
-    if (m == null || len < 8) return;
-    final (yaw, pitch) = PowerUpFx.aim(dx, dy, dh);
-    const k = 11.0; // world units per model unit across the braid
-    _part(canvas, PowerUp.pulsenetHook, PowerUpPart.tether, (ax + bx) / 2, (ay + by) / 2, (ah + bh) / 2, k * m.radius,
-        yaw: yaw, pitch: pitch, roll: g._clock * 6, stretchZ: len / (k * PowerUpFx.tetherLength), glow: 1.3);
-  }
-
-  /// Power-up states worn by a ship: Aegis dome, Slipwarp bubble, scramble
-  /// rings, Pulse-Net.
-  void _drawShipPowerUps(Canvas canvas, Racer r, double x, double y, double h, double yaw, double fade) {
-    final clock = g._clock;
-    if (r.shielded) {
-      final age = PowerUpTuning.aegisSeconds - r.aegisTimer;
-      final pop = Curves.easeOutBack.transform((age / 0.3).clamp(0.0, 1.0));
-      final end = (r.aegisTimer / 0.6).clamp(0.0, 1.0);
-      final blink = r.aegisTimer < 1.2 ? (0.6 + 0.4 * math.sin(clock * 24)) : 1.0;
-      _part(canvas, PowerUp.forceAegis, PowerUpPart.shield, x, y, h, 66 * pop,
-          yaw: yaw + clock * 0.7, alpha: fade * end * blink, glow: fade * end * blink * 1.2);
-    }
-    if (r.surgeTimer > 0 && r.surgeMul >= PowerUpTuning.slipMultiplier - 1e-6) {
-      final end = (r.surgeTimer / 0.4).clamp(0.0, 1.0);
-      _part(canvas, PowerUp.slipwarpSurge, PowerUpPart.warp, x, y - 10, h, 92,
-          yaw: yaw, roll: clock * 5, alpha: fade * end * 0.9, glow: fade * end * 1.3);
-    }
-    if (r.disruptTimer > 0) {
-      final end = (r.disruptTimer / 0.4).clamp(0.0, 1.0);
-      _part(canvas, PowerUp.sonarDisruptor, PowerUpPart.ailment, x, y, h + 6, 58,
-          yaw: clock * 3.5, alpha: fade * end, glow: fade * end * (0.8 + 0.4 * math.sin(clock * 30)));
-    }
-    final net = _netUntil[r.index];
-    if (net != null && net > clock) {
-      final end = ((net - clock) / 0.3).clamp(0.0, 1.0);
-      _part(canvas, PowerUp.pulsenetHook, PowerUpPart.net, x, y, h, 62,
-          yaw: yaw, roll: clock * 2, alpha: fade * end, glow: fade * end * 1.2);
-    }
   }
 
   void _drawModelFx(Canvas canvas, _ModelFx f) {
     final t = ((g._clock - f.born) / f.life).clamp(0.0, 1.0);
     var x = f.x, y = f.y, h = f.h;
-    var yaw = f.yaw ?? f.born * 7.0 + (g._clock - f.born) * 1.5, pitch = 0.0;
+    final yaw = f.yaw ?? f.born * 7.0 + (g._clock - f.born) * 1.5, pitch = 0.0;
     if (f.follow >= 0) {
       x = _rx(f.follow);
       y = _ry(f.follow);
       h = _rh(f.follow);
     } else if (f.from >= 0 && f.to >= 0) {
-      // Travelling pulse dish: shooter -> victim.
-      final ax = _rx(f.from), ay = _ry(f.from) + 50, ah = _rh(f.from);
-      final bx = _rx(f.to), by = _ry(f.to), bh = _rh(f.to);
-      x = ax + (bx - ax) * t;
-      y = ay + (by - ay) * t;
-      h = ah + (bh - ah) * t;
-      (yaw, pitch) = PowerUpFx.aim(bx - ax, by - ay, bh - ah);
+      _sonar(canvas, f.from, f.to, t);
+      return;
     }
+    if (f.impact) {
+      _burst(canvas, f, x, y, h, t);
+      return;
+    }
+    // Legacy ship specials use their authored meshes.
     final ease = Curves.easeOutCubic.transform(t);
     final r = f.r0 + (f.r1 - f.r0) * ease;
     // Long effects (special auras) hold, then fade over their last 30 %.
@@ -2441,7 +2487,6 @@ class _Trench3D {
   // ------------------------------------------------- floor & air effects
 
   void _floorEffects(Canvas canvas) {
-    final sim = g.sim;
     final clock = g._clock;
 
     // Siphonophore current ribbons drifting through the water. (They draw
@@ -2486,6 +2531,11 @@ class _Trench3D {
       }
     }
 
+    _drawCables(canvas);
+  }
+
+  void _drawCables(Canvas canvas) {
+    final sim = g.sim;
     // Braided plasma tethers: hook / harpoon in flight, then the tow line.
     for (final tt in sim.tethers) {
       if (!tt.active) continue;
@@ -2538,12 +2588,13 @@ class _Creature3D {
 /// One short-lived power-up model effect (see `_Trench3D.spawnFx`).
 class _ModelFx {
   _ModelFx(this.p, this.part, this.x, this.y, this.h, this.born, this.life, this.r0, this.r1, this.follow, this.from, this.to,
-      this.yaw);
+      this.yaw, this.impact);
   final PowerUp p;
   final PowerUpPart part;
   final double x, y, h, born, life, r0, r1;
   final int follow, from, to;
   final double? yaw;
+  final bool impact;
 }
 
 class _HitMarker {
