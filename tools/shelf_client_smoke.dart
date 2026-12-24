@@ -604,7 +604,9 @@ Future<void> delayedResumeTrial() async {
       'type': 'frame',
       'tick': tick,
       'steps': List.filled(3, List.filled(8, 0)),
-      'hulls': [[], []],
+      'time': 0,
+      'order': [0, 1],
+      'hulls': [List.filled(17, null), List.filled(17, null)],
       'ack': [-1, -1],
     });
     socket.listen((raw) {

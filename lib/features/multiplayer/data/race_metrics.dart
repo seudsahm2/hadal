@@ -1,5 +1,6 @@
 import '../../descent/render/frame_policy.dart';
 import 'race_clock_sync.dart';
+import 'race_timing.dart';
 
 /// Bounded, per-race measurements shared by all arenas and art sets.
 class RaceMetrics {
@@ -7,6 +8,9 @@ class RaceMetrics {
   final int Function()? _monotonicUs;
   int get _now => _monotonicUs?.call() ?? _clock.elapsedMicroseconds;
   final _sync = RaceClockSync();
+  final timing = RaceTiming();
+  void played(int tick) => timing.played(tick, _now);
+  void stepped() => timing.stepped(_now);
   double? get estimatedHostTick => _sync.hostTick(_now);
   double? get playbackTarget => _sync.playbackTarget(_now);
   FramePolicy? policy;
@@ -16,6 +20,7 @@ class RaceMetrics {
     _lastPacket = null;
     _sent.clear();
     _sync.reset();
+    timing.breakWindow();
   }
 
   final _clock = Stopwatch()..start();
@@ -31,7 +36,13 @@ class RaceMetrics {
     _sent[seq] = _now;
   }
 
-  void received(int ack, {int? tick, int? applied}) {
+  void received(
+    int ack, {
+    int? tick,
+    int? applied,
+    Object? host,
+    int seat = 0,
+  }) {
     final us = _now;
     final now = us ~/ 1000;
     if (_lastPacket != null && _packets.length < 4000) {
@@ -39,6 +50,22 @@ class RaceMetrics {
     }
     _lastPacket = now;
     final start = _sent[ack];
+    if (tick != null) {
+      timing.received(
+        tick,
+        us,
+        // A stalled upload lands as one burst and only its newest control is
+        // acknowledged. Every control it carried waited, so count them all.
+        sent: applied == null || start == null
+            ? const []
+            : [
+                for (final e in _sent.entries)
+                  if (e.key <= ack) e.value,
+              ],
+        host: host,
+        seat: seat,
+      );
+    }
     if (start != null) {
       if (_acks.length < 4000) _acks.add(now - start ~/ 1000);
       if (tick != null && applied != null) {
@@ -89,7 +116,7 @@ class RaceMetrics {
         : '\nWorld $world FPS  ·  ${p.mode.name}  L${p.level}  ·  ${p.target} target\n${p.changes.isEmpty ? 'Balanced load' : p.changes.last}';
     final network = _packets.isEmpty
         ? ''
-        : 'Input to server reply ${_p95(_acks)}\nPacket interval ${_p95(_packets)}\nPeak buffered ticks $maxBuffered  ·  Empty frames $starvedFrames\n';
+        : 'Input to server reply ${_p95(_acks)}\nPacket interval ${_p95(_packets)}\nPeak buffered ticks $maxBuffered  ·  Empty frames $starvedFrames\n${timing.report()}';
     return 'Course $seed  •  $fps FPS\n'
         'Median UI ${_median(_ui)}  ·  Raster ${_median(_raster)} ms\n'
         '95th percentile in milliseconds\n'

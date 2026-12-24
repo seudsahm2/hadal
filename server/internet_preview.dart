@@ -63,6 +63,21 @@ Future<void> main() async {
   if (Platform.environment['HADAL_RECOVERY_TRACE'] == '1') {
     host.recoveryTrace = stdout.writeln;
   }
+  if (Platform.environment['HADAL_RACE_TIMING'] != '0') {
+    // Appended beside the ignored build output. Seats and numbers only.
+    final log = File('build/race-timing.log');
+    host.timingTrace = (line) {
+      stdout.writeln(line);
+      try {
+        log.writeAsStringSync(
+          '${DateTime.now().toIso8601String()} $line\n',
+          mode: FileMode.append,
+        );
+      } on FileSystemException {
+        // Diagnostics must never interrupt a race.
+      }
+    };
+  }
   await host.start(port: 18789);
   host.stopOnSignal();
   stdout.writeln('Internet preview ready on loopback port 18789');

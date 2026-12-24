@@ -430,6 +430,8 @@ class BattleSession {
         metrics.received(
           (m['ack'] as List)[seat] as int,
           tick: _received,
+          host: m['srv'],
+          seat: seat,
           applied:
               applied is int &&
                   _focused &&
@@ -557,6 +559,7 @@ class BattleSession {
       playedTick: sim.ticks,
     );
     if (!_clock.playing) return 0;
+    if (_frames.isNotEmpty && budget > 0) metrics.stepped();
     while (_frames.isNotEmpty && budget-- > 0) {
       final packet = _frames.first;
       final steps = packet['steps'] as List;
@@ -573,6 +576,7 @@ class BattleSession {
       if (_offset == steps.length) {
         _offset = 0;
         _frames.removeFirst();
+        metrics.played(packet['tick'] as int);
         _correct(sim, packet);
       }
     }
@@ -629,8 +633,20 @@ class BattleSession {
     if (frame['type'] == 'finish') {
       order = standings;
       times = [for (final r in sim.racers) r.finishTime];
+      _reportTiming();
       _stage(BattleStage.finished);
       _socket?.close(4001);
+    }
+  }
+
+  /// One small diagnostic per finished race. Hosts may ignore it.
+  void _reportTiming() {
+    final socket = _socket;
+    if (socket == null || socket.readyState != WebSocket.open) return;
+    try {
+      socket.add(jsonEncode({'type': 'timing', 'ms': metrics.timing.summary()}));
+    } on StateError {
+      // The result is already confirmed. Losing a diagnostic is harmless.
     }
   }
 

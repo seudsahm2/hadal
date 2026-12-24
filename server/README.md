@@ -77,6 +77,19 @@ After assignment, prepare the scene and send `{"type":"loaded"}`. Every pilot ha
 
 Both axes must be finite within −1 to +1. Button bits 1, 2, 4 and 8 mean boost, roll, use and special. Bit 16 holds the knife-edge control. The room drops unknown fields, replayed samples and invalid ranges. It neutralizes held controls after 15 ticks without input. The server takes 60 fixed steps per second, broadcasting one identical frame every three ticks and a final frame when everyone finishes. See `BattleRoom.takeFrame` for the current compact list fields.
 
+## Race timing
+
+Every frame carries `srv: [sentUs, [arrivedUs per seat]]` on the host's monotonic clock. At the finish each client sends one `timing` message of whole numbers. The internet host appends both sides to `build/race-timing.log` (set `HADAL_RACE_TIMING=0` to disable). Lines hold the course, seat and numbers only. Clients and hosts without this support ignore it. Nothing here affects playback, hits or results.
+
+- `slowUp`, `slowHold`, `slowDown` split the slowest 5% of controls into upload, server and download milliseconds. Upload and download are relative to the fastest exchange of that race. `floor` is that fastest path.
+- `buffer95` is the wait before a received packet is played. `screen95` runs from sending a control to simulating it on the phone.
+- `stalls`, `stallMax`, `stallSum` are pauses over 50 ms in race motion.
+- Host `tickLate95` shows whether this PC kept up. Discard a race when it is far above 20 ms. `inputGap95` is the spacing of accepted controls per seat.
+
+The older "Input to server reply" counts only the newest control in a burst and understates stalled uploads. `trip95` counts every control.
+
+Check the attribution with `dart --packages=.dart_tool/package_config.json tools/shelf_timing_smoke.dart`. It runs one real-time loopback race with added delays. Run it without other heavy work.
+
 ## Remaining work
 
 - Add TLS, shared seat reservations across hosts, match IDs, session revocation checks, skill and latency matching, rate limits and bandwidth limits before remote use. Tickets and active seats are currently in memory on one host.

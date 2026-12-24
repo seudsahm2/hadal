@@ -292,3 +292,13 @@ Online 16 restored both Supabase public client defines omitted from 15. Verified
 ## December 23 | P04.6 and P05.1 Online 16 live observation
 
 A56 hotspot PC host and S21 Ultra on mobile data, two real players. Room rejoin failed once before a successful join and completed course 347245144. S21 Race Stats showed 60.2 display FPS, 30.2 world FPS, 1282 ms p95 acknowledgement, 210 ms p95 packet spacing and 445 empty updates. [Evidence and interpretation](ONLINE_16_S21_PERFORMANCE.md). Next compare both devices and a separate host connection. Observation only, no game changes or production deployment.
+
+## December 24 | P05.1 per-stage race timing
+
+Local only. No APK, phone, internet match or deployment. Host stamps the arrival of each control and the departure of each frame. Clients split every control into upload, host, download, buffer and playback, record freezes and send one numeric summary at the finish. The internet host writes both phones to build/race-timing.log.
+
+`tools/shelf_timing_smoke.dart` ran two real-time loopback races with 400 ms stalls added every two seconds to one pilot's uploads and the other's downloads. Slowest 5% were charged 361/3 and 358/2 ms upload/download for the first pilot and 15/343 and 14/342 ms for the second. Runs made while the full test suite loaded this PC were discarded. The host ran up to 499 ms late at p95 in those, so a busy host PC is another possible cause of online lag.
+
+The previous acknowledgement figure counts one control per burst and understates upload stalls. TCP_NODELAY is already set by dart:io on both ends. Repaired the outdated slow-resume fixture in tools/shelf_client_smoke.dart, which lacked finish order fields. Version manifest advanced to 1.1.0-beta.16+17.
+
+Next build 17, restart the internet host with this code and repeat the A56 and S21 race on the old network setup, then with the PC on a separate connection. Change one variable at a time.

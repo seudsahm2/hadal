@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'battle_room.dart';
 import 'simulated_settlement.dart';
 import 'seat_tickets.dart';
+import 'race_timing.dart';
 import 'package:hadal/features/multiplayer/domain/pilot_name.dart';
 
 // One capability per verified seat. Never accepted for matchmaking or a
@@ -55,6 +56,12 @@ class LocalRaceHost {
   final _history = <BattleRoom, Queue<_Snapshot>>{};
   // Opt-in diagnostics for the private preview. No identities or keys.
   void Function(String)? recoveryTrace;
+
+  // Opt-in stage timing for the private preview. Seats and numbers only.
+  void Function(String)? timingTrace;
+  final _mono = Stopwatch()..start();
+  final _timing = <BattleRoom, HostTiming>{};
+  final _awaiting = <String, String>{};
   void _trace(BattleRoom room, String event) {
     recoveryTrace?.call('hostTick=$_ticks raceTick=${room.sim.ticks} $event');
   }
@@ -90,6 +97,13 @@ class LocalRaceHost {
       _clock.start();
       _timer = Timer.periodic(const Duration(milliseconds: 8), (_) {
         final target = _clock.elapsedMicroseconds * 60 ~/ 1000000;
+        final late =
+            _clock.elapsedMicroseconds - (_ticks + 1) * 1000000 ~/ 60;
+        if (late >= 0) {
+          for (final timing in _timing.values) {
+            timing.lateness(late);
+          }
+        }
         for (var i = 0; _ticks < target && i < 6; i++) {
           step();
         }
@@ -320,10 +334,22 @@ class LocalRaceHost {
             _leave(id, ws, explicit: true);
             ws.close(4001);
           }
+        } else if (message['type'] == 'timing') {
+          // Once per finished race, only when the host asked for it.
+          final label = _awaiting.remove(id);
+          final report = HostTiming.clientReport(message['ms']);
+          if (label != null && report != null) {
+            timingTrace?.call('$label $report');
+          }
         } else if (message['type'] == 'input') {
           for (final room in _rooms) {
             if (room.participating(id)) {
-              room.accept(id, message);
+              if (room.accept(id, message)) {
+                _timing[room]?.input(
+                  room.members.indexOf(id),
+                  _mono.elapsedMicroseconds,
+                );
+              }
               break;
             }
           }
@@ -430,6 +456,7 @@ class LocalRaceHost {
       _dnfCapable.remove(id);
       _combatCapable.remove(id);
       _lastVote.remove(id);
+      _awaiting.remove(id);
     }
   }
 
@@ -437,6 +464,7 @@ class LocalRaceHost {
     if (_stopping) return;
     if (!identical(socket, _clients[id])) return;
     _clients.remove(id);
+    _awaiting.remove(id);
     final seat = _seats[id];
     if (seat != null &&
         !explicit &&
@@ -445,6 +473,7 @@ class LocalRaceHost {
         _rooms.contains(seat.room) &&
         seat.room.sim.ticks >= 3) {
       seat.room.neutralize(id);
+      _timing[seat.room]?.detach(seat.room.members.indexOf(id));
       seat.expires = _ticks + 300;
       _trace(
         seat.room,
@@ -495,6 +524,18 @@ class LocalRaceHost {
     _settlements?.settle(room, cancel: reason != null);
     _trace(room, 'end=${reason ?? "finish"} order=${room.sim.order.join(",")}');
     _loading.remove(room);
+    final timing = _timing.remove(room);
+    if (timing != null && reason == null && timingTrace != null) {
+      final race = 'timing course=${room.sim.seed}';
+      timingTrace?.call('$race host ${jsonEncode(timing.summary())}');
+      for (var i = 0; i < room.members.length; i++) {
+        // Include a pilot who is reconnecting while the race ends.
+        final id = room.members[i];
+        if (_clients.containsKey(id) || _seats.containsKey(id)) {
+          _awaiting[id] = '$race seat=$i';
+        }
+      }
+    }
     for (final id in room.members) {
       if (!room.participating(id)) continue;
       _loaded.remove(id);
@@ -517,6 +558,7 @@ class LocalRaceHost {
       fairCombat: seats.every(_combatCapable.contains),
     )..individualDnf = seats.every(_dnfCapable.contains);
     _rooms.add(room);
+    _timing[room] = HostTiming(room.members.length);
     _settlements?.register(room);
     _loading[room] = _ticks;
     final names = _roster(room.members);
@@ -577,7 +619,13 @@ class LocalRaceHost {
       }
       room.step();
       if (room.sim.ticks % 3 == 0 || room.finished) {
-        final frame = jsonEncode(room.takeFrame(includeTiming: true));
+        final timing = _timing[room]!;
+        final began = _mono.elapsedMicroseconds;
+        final frame = jsonEncode({
+          ...room.takeFrame(includeTiming: true),
+          'srv': [began, timing.arrived],
+        });
+        timing.frame(_mono.elapsedMicroseconds - began, frame.length);
         final history = _history[room];
         if (history != null) {
           history.add((tick: room.sim.ticks, wire: frame));
