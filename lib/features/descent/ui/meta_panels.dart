@@ -11,7 +11,6 @@ import 'package:hadal/features/descent/sim/ship_spec.dart';
 import 'package:hadal/features/descent/ui/career_screens.dart';
 import 'package:hadal/features/descent/ui/descent_ui_kit.dart';
 import 'package:hadal/features/descent/ui/hadal_ui.dart';
-import 'package:hadal/features/descent/ui/save_panels.dart';
 import 'package:hadal/features/monetization/iap/revenuecat_service.dart';
 import 'package:hadal/features/profile/presentation/player_profile_controller.dart';
 import 'package:material_ui/material_ui.dart';
@@ -388,31 +387,24 @@ class StatsPanel extends ConsumerWidget {
         title: 'COMPLETION ${p.completion.toStringAsFixed(0)}%',
         titleSize: 22,
         padding: const EdgeInsets.fromLTRB(16, 34, 16, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+        child: Wrap(
+          spacing: 28,
           children: [
-            Wrap(
-              spacing: 28,
-              children: [
-                for (final (k, v) in rows)
-                  SizedBox(
-                    width: 280,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 5),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: HText(k, size: 17, align: TextAlign.left),
-                          ),
-                          HText(v, size: 17, color: HUi.gold),
-                        ],
+            for (final (k, v) in rows)
+              SizedBox(
+                width: 280,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: HText(k, size: 17, align: TextAlign.left),
                       ),
-                    ),
+                      HText(v, size: 17, color: HUi.gold),
+                    ],
                   ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            const SizedBox(width: 588, child: SaveLine()),
+                ),
+              ),
           ],
         ),
       ),

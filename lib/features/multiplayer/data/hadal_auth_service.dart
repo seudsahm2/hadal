@@ -7,7 +7,6 @@ abstract class HadalAuthGateway {
   bool get isSignedIn;
   bool get isAnonymous;
   Future<String?> ensureSignedInAnonymously();
-  Future<bool> linkExternalAccount(OAuthProvider provider);
   Future<void> syncLoadoutToCloud(PlayerProfile profile);
 }
 
@@ -38,19 +37,6 @@ class SupabaseHadalAuthService implements HadalAuthGateway {
       return res.user?.id;
     } catch (_) {
       return null;
-    }
-  }
-
-  @override
-  Future<bool> linkExternalAccount(OAuthProvider provider) async {
-    final client = _client;
-    if (client == null) return false;
-    try {
-      await ensureSignedInAnonymously();
-      await client.auth.linkIdentity(provider);
-      return true;
-    } catch (_) {
-      return false;
     }
   }
 

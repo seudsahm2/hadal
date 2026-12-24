@@ -1,0 +1,49 @@
+-- Only run with tools/test_database.ps1 in its new private cluster.
+\ir bootstrap.psql
+\ir ../migrations/001_hadal_schema.sql
+\ir ../migrations/20261218113440_guest_boundaries.sql
+\ir ../migrations/20261221195316_reserve_battle_names.sql
+\ir ../migrations/20261224143118_race_results.sql
+\ir ../migrations/20261224155115_cloud_saves.sql
+\ir ../migrations/20261224200000_delete_account.sql
+insert into auth.users select ('00000000-0000-0000-0000-00000000000' || n)::uuid
+  from generate_series(1, 2) n;
+insert into public.profiles (id) select id from auth.users;
+insert into public.battle_names select id, 'Pilot' || right(id::text, 1) from auth.users;
+select public.record_race(gen_random_uuid(), jsonb_build_object('mode', 'quick',
+  'outcome', 'finished', 'rules', 1, 'seed', 1, 'laps', 1, 'seats', jsonb_agg(
+    jsonb_build_object('seat', i, 'pilot', '00000000-0000-0000-0000-00000000000' || (i + 1),
+      'ship', 'rov7', 'status', 'finished', 'place', i + 1, 'time', 45 + i, 'lumen', 60 - i * 20))),
+  'inputs') from generate_series(0, 1) i;
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+select public.save_progress(0, gen_random_uuid(), gen_random_uuid(), '{"v":3}');
+select public.delete_account();
+-- The token outlives the account for a while. It must not bring anything back.
+select public.delete_account();
+do $$ begin
+  begin
+    perform public.save_progress(0, gen_random_uuid(), gen_random_uuid(), '{"v":3}');
+    raise exception 'save without an account';
+  exception when foreign_key_violation then null;
+  end;
+end $$;
+set request.jwt.claim.sub = '';
+reset role;
+do $$ begin
+  if (select array_agg(id::text) from auth.users) <> array['00000000-0000-0000-0000-000000000002']
+    or (select count(*) from public.profiles) <> 1
+    or (select count(*) from public.battle_names) <> 1
+    or exists (select 1 from public.cloud_saves)
+    or (select array_agg(lumen) from public.reward_ledger) <> array[40] then
+    raise exception 'left behind or deleted too much';
+  end if;
+  if (select array_agg(pilot_id::text order by seat) from public.race_seats)
+    is distinct from array[null, '00000000-0000-0000-0000-000000000002'] then
+    raise exception 'rival history';
+  end if;
+  if has_function_privilege('anon', 'public.delete_account()', 'execute') then
+    raise exception 'anon can delete';
+  end if;
+end $$;
+\echo 'Delete account checks passed'

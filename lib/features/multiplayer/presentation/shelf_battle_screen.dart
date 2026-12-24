@@ -29,9 +29,8 @@ class _ShelfBattleScreenState extends State<ShelfBattleScreen>
   Timer? refresh;
   final elapsed = Stopwatch();
   bool leaving = false;
-  static const profileKey = 'online_pilot';
   String pilot =
-      HadalStorageService.instance.readMap(profileKey)?['name'] as String? ??
+      HadalStorageService.instance.readMap(onlinePilotKey)?['name'] as String? ??
       '';
   String mode = '';
   bool prompting = false;
@@ -109,7 +108,7 @@ class _ShelfBattleScreenState extends State<ShelfBattleScreen>
     final name = await _prompt();
     if (name == null || !mounted || leaving) return false;
     setState(() => pilot = name);
-    await HadalStorageService.instance.writeMap(profileKey, {'name': name});
+    await HadalStorageService.instance.writeMap(onlinePilotKey, {'name': name});
     return mounted && !leaving;
   }
 

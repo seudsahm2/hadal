@@ -635,3 +635,20 @@ The game's own sync code ran on the PC as three installations on one temporary g
 Online winnings in the balance were tested locally only, because this account had no races. The temporary account and its save were deleted. The security advisor reports only what is intended: guests may sign in, and signed-in pilots may call `save_progress` and `pilot_cards`.
 
 Next P02.3, optional Google sign-in, recovery, logout and account deletion. Then version 24 with both, and a restore check on a real phone.
+
+## December 24 | P02.3 optional Google account, local
+
+Local only, with a simulated Google account. The live project accepts Google sign-in, but no real sign-in has been tried. `delete_account` is not on the live database.
+
+- **Guest.** Adding Google keeps the same pilot, name, save and winnings.
+- **New phone.** Google opens the existing pilot and brings back its name and save.
+- **Google account with another pilot.** The game asks before switching. The guest is deleted first, because nobody could open it again and it would keep its name reserved. Its online winnings go with it, and the question says so. Offline progress stays and goes through the save choice.
+- **Lost reply while linking.** The next try would look like a Google account that belongs to someone else, and switching would delete the pilot's own account. The server is asked who owns the session first. This path lives in the Supabase adapter and has no automated test.
+- **Sign out** saves first and keeps progress on the phone. **Delete** removes profile, name, save and rewards. Rivals keep their races, with that seat unowned.
+- An account deleted elsewhere no longer blocks online play until its session expires.
+
+The account button is on the home screen, and the save status moved there from the statistics. The old Google and Apple buttons on an unreachable screen were removed. 12 account tests, 112 related app tests and the new database suite pass. No full suite run. Apple sign-in is not built.
+
+Google is in testing mode, so only listed testers can sign in. A public release needs a home page and a privacy policy. Google Play also asks for a web page where an account can be deleted.
+
+Next add `delete_account` to the live database with the developer's approval, install version 24 on the A56 and check linking, sign out and restore with a real Google account.

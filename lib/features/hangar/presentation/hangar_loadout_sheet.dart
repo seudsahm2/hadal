@@ -5,11 +5,8 @@ import 'package:hadal/app/theme/hadal_typography.dart';
 import 'package:hadal/features/game/domain/pod_hull.dart';
 import 'package:hadal/features/game/domain/sabotage_module.dart';
 import 'package:hadal/features/hangar/domain/hull_cosmetic.dart';
-import 'package:hadal/features/multiplayer/data/hadal_auth_service.dart';
-import 'package:hadal/features/multiplayer/data/hadal_supabase_client.dart';
 import 'package:hadal/features/profile/presentation/player_profile_controller.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Hangar Pod, Cosmetic & 3-Slot Sabotage Deck Builder (`Phase 12`).
 class HangarLoadoutSheet extends ConsumerStatefulWidget {
@@ -208,49 +205,6 @@ class _HangarLoadoutSheetState extends ConsumerState<HangarLoadoutSheet> {
                   ),
                 );
               }).toList(),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              'CLOUD PILOT IDENTITY',
-              style: HadalTypography.telemetryLabel,
-            ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                Expanded(
-                  child: CockpitGlassPanel(
-                    onTap: () => SupabaseHadalAuthService.instance
-                        .linkExternalAccount(OAuthProvider.google),
-                    padding: const EdgeInsets.symmetric(vertical: 9),
-                    child: Text(
-                      HadalSupabaseClient.instance.isOnlineReady
-                          ? 'LINK GOOGLE'
-                          : 'LINK GOOGLE (OFFLINE)',
-                      textAlign: TextAlign.center,
-                      style: HadalTypography.telemetryLabel.copyWith(
-                        color: HadalColors.sonarGold,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: CockpitGlassPanel(
-                    onTap: () => SupabaseHadalAuthService.instance
-                        .linkExternalAccount(OAuthProvider.apple),
-                    padding: const EdgeInsets.symmetric(vertical: 9),
-                    child: Text(
-                      HadalSupabaseClient.instance.isOnlineReady
-                          ? 'LINK APPLE'
-                          : 'LINK APPLE (OFFLINE)',
-                      textAlign: TextAlign.center,
-                      style: HadalTypography.telemetryLabel.copyWith(
-                        color: HadalColors.sonarGold,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
             ),
           ],
         ),

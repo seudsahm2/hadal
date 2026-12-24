@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:hadal/features/multiplayer/data/hadal_supabase_client.dart';
+import 'package:hadal/features/multiplayer/data/pilot_account.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 enum ShelfIdentity { guest, linked, disabled, rateLimited, unavailable }
@@ -33,7 +34,16 @@ class ShelfAccount {
       } else if (saved.isExpired) {
         await client.auth.refreshSession();
       }
-      final user = (await client.auth.getUser()).user;
+      final User? user;
+      try {
+        user = (await client.auth.getUser()).user;
+      } on AuthException catch (error) {
+        if (!accountGone(error)) rethrow;
+        // Deleted on another phone. Without this the dead session would block
+        // online play until it expires. The next try starts a new guest.
+        await client.auth.signOut(scope: SignOutScope.local);
+        return ShelfIdentity.unavailable;
+      }
       if (user == null || user.id != client.auth.currentUser?.id) {
         return ShelfIdentity.unavailable;
       }

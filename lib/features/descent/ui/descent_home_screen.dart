@@ -9,6 +9,7 @@ import 'package:flame/game.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hadal/core/audio/hadal_audio_engine.dart';
 import 'package:hadal/core/dev/dev_mode.dart';
+import 'package:hadal/features/descent/ui/account_panel.dart';
 import 'package:hadal/features/descent/ui/dev_panel.dart';
 import 'package:hadal/features/descent/progress/descent_progress.dart';
 import 'package:hadal/features/descent/progress/save_sync.dart';
@@ -159,7 +160,7 @@ class _DescentHomeScreenState extends ConsumerState<DescentHomeScreen>
   }
 
   /// Asks once by itself, and only while the home screen is in front. After
-  /// that the stats button carries the reminder.
+  /// that the account button carries the reminder.
   bool _choiceOffered = false;
   void _offerChoice() {
     if (_choiceOffered ||
@@ -487,8 +488,12 @@ class _DescentHomeScreenState extends ConsumerState<DescentHomeScreen>
                       ),
                       iconBtn(
                         Icons.insights_rounded,
-                        alert: choosing,
                         onTap: () => _panel(const StatsPanel()),
+                      ),
+                      iconBtn(
+                        Icons.person_outline_rounded,
+                        alert: choosing,
+                        onTap: () => _panel(const AccountPanel()),
                       ),
                       iconBtn(
                         Icons.storefront_rounded,

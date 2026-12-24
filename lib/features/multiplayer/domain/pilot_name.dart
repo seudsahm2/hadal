@@ -1,3 +1,6 @@
+/// Where this phone keeps the online pilot name.
+const onlinePilotKey = 'online_pilot';
+
 final _pilotPattern = RegExp(
   r'^[\p{L}\p{N}][\p{L}\p{M}\p{N}_-]*$',
   unicode: true,

@@ -123,11 +123,11 @@ void main() {
     });
   }
 
-  testWidgets('the stats panel says where progress is kept', (tester) async {
+  testWidgets('the save line says where progress is kept', (tester) async {
     final (_, key) = await open(
       tester,
       const SaveState(SaveStatus.waiting),
-      const StatsPanel(),
+      const SaveLine(),
     );
     expect(find.textContaining('Safe on this phone'), findsOneWidget);
     expect(find.byType(Scrollable), findsNothing);
