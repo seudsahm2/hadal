@@ -499,3 +499,21 @@ Ordinary glides were off by up to 214 units on 7 of 131,230 frames. That is not 
 Eleven online test files passed, 66 tests. The signed profile APK is built with SHA-256 `67F6E1E414A5FEB88586814F2AB59AA040F7D8D5EBECC8E0235ADDE30ECCCB27`. It was not yet on the A56 when this was written. No real network race on it yet.
 
 Next install it in place, race it on LTE and compare visible freezes with the 11 in five races on build 22.
+
+## December 24 | P05.1 five races played by hand on build 23
+
+Real network, private preview. Build 23 installed in place on the A56, the installed SHA-256 matches. The developer against the scripted guest through the Addis Ababa host, Wi-Fi off. All five races finished with a result. A56 times in ms.
+
+| Course | Trip p50 / p95 | Input to screen p50 / p95 | Packet gaps | Longest gap | Visible freezes | Longest hold |
+|---|---|---|---|---|---|---|
+| 80457413 | 81 / 268 | 173 / 410 | 36 | 711 | 2 | 288 |
+| 2443717 | 79 / 161 | 163 / 227 | 28 | 117 | 0 | 49 |
+| 885560532 | 80 / 215 | 176 / 319 | 45 | 466 | 0 | 17 |
+| 436786136 | 83 / 383 | 196 / 504 | 28 | 683 | 3 | 68 |
+| 1019358485 | 79 / 158 | 163 / 214 | 40 | 117 | 0 | 50 |
+
+Visible freezes fell from 11 to 5 with 177 packet gaps against 167 on build 22, and more total gap time, 22.0 s against 15.3 s. All five were in the two races that also had a gap near 0.7 s, longer than a glide covers. The summary does not say when each freeze happened, so that link is likely, not proven. Host p95 tick lateness 7.8 ms, worst 20.0 ms.
+
+The phone reported thermal status 3, severe, after the races. Its effect on frame rate or the radio was not measured.
+
+Next get the developer's opinion, then measure heat and frame times during an online race.
