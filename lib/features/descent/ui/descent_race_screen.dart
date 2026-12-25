@@ -1,6 +1,9 @@
 import 'package:hadal/core/ui/tap_gate.dart';
 import 'package:hadal/features/multiplayer/data/battle_session.dart';
+import '../render/frame_policy.dart';
+import '../render/graphics_settings.dart';
 import '../render/phone_heat.dart';
+import 'package:hadal/app/screen_pace.dart';
 import 'dart:ui' as timings show FrameTiming, FramePhase;
 import 'dart:async';
 import 'dart:math' as math;
@@ -76,6 +79,7 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> with Widg
     _config = widget.config;
     _event = widget.event;
     _game = DescentGame(config: _config, onRaceComplete: _onComplete, battle: widget.battle);
+    HadalBinding.pace.claim();
     WidgetsBinding.instance.addTimingsCallback(_measure);
     PhoneHeat.status.addListener(_heat);
     PhoneHeat.watch();
@@ -119,12 +123,17 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> with Widg
       if(_game.adaptive || battle!=null)_game.metrics.frame(stamp,build,raster);
     }
     if(_game.adaptive)_game.metrics.policy=_game.policy;
+    // Battery Saver counts in every ocean, also where nothing else adapts.
+    HadalBinding.pace.halved=_game.adaptive
+        ? _game.policy.target==30
+        : GraphicsSettings.mode==GraphicsPreference.battery;
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _game.saveGraphics();
+    HadalBinding.pace.release();
     WidgetsBinding.instance.removeTimingsCallback(_measure);
     PhoneHeat.status.removeListener(_heat);
     _touch.dispose();
@@ -1119,17 +1128,15 @@ class _CountdownLayer extends StatelessWidget {
                       color: Colors.white, fontWeight: FontWeight.w800,
                       shadows: [Shadow(color: Color(0x99021d34), blurRadius: 10)])),
                 ),
-                const SizedBox(height: 8),
-                Container(
+                if (showHints) const SizedBox(height: 8),
+                if (showHints) Container(
                   constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.56),
                   padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
                   decoration: BoxDecoration(color: const Color(0xbb021b2c),
                     borderRadius: BorderRadius.circular(8)),
-                  child: Text(showHints
-                    ? 'Drag to steer. Hold ROLL for combos.'
-                    : 'Hold ROLL to reveal movement combos.',
+                  child: const Text('Drag to steer. Hold ROLL for combos.',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 12, height: 1.35,
+                    style: TextStyle(fontSize: 12, height: 1.35,
                       color: Color(0xffc0f4f1), fontWeight: FontWeight.w600)),
                 ),
               ]),

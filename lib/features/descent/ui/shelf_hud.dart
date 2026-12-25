@@ -65,6 +65,59 @@ class _ShelfHudState extends State<_ShelfHud> {
         ),
       );
 
+  /// Seconds to the next pilot. Keeps its place while there is none, so the
+  /// other one does not jump.
+  Widget gap(IconData icon, double? seconds, String side) => SizedBox(
+    width: 42,
+    child: seconds == null
+        ? const SizedBox(height: 14)
+        : Semantics(
+            label: '$seconds seconds $side',
+            excludeSemantics: true,
+            child: Row(
+              children: [
+                Icon(icon, size: 14, color: ice),
+                Flexible(
+                  child: label(
+                    seconds < 10
+                        ? seconds.toStringAsFixed(1)
+                        : '${math.min(99, seconds.round())}',
+                    10,
+                  ),
+                ),
+              ],
+            ),
+          ),
+  );
+
+  /// How quickly the race host answers. Colour and bars say the same, so the
+  /// colour is never needed to read it.
+  Widget signal() {
+    final bars = game.metrics.signal, ping = game.metrics.ping;
+    final color = bars >= 3
+        ? Colors.white70
+        : bars == 2
+        ? amber
+        : const Color(0xffff7d73);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          switch (bars) {
+            0 => Icons.signal_cellular_connected_no_internet_0_bar_rounded,
+            1 => Icons.signal_cellular_alt_1_bar_rounded,
+            2 => Icons.signal_cellular_alt_2_bar_rounded,
+            _ => Icons.signal_cellular_alt_rounded,
+          },
+          size: 12,
+          color: color,
+        ),
+        const SizedBox(width: 3),
+        label(ping == null || bars == 0 ? '—' : '$ping ms', 9, color),
+      ],
+    );
+  }
+
   Widget control(
     String title,
     IconData? icon,
@@ -217,6 +270,7 @@ class _ShelfHudState extends State<_ShelfHud> {
           hud.boostMeter,
           hud.hull,
           hud.phase,
+          hud.gaps,
         ]),
         builder: (_, child) {
           final active = hud.phase.value == RacePhase.racing;
@@ -252,6 +306,10 @@ class _ShelfHudState extends State<_ShelfHud> {
           final last = splits == null || splits.isEmpty ? null : splits.last;
           final splitText = last != null && game.sim.time - last < 2.3
               ? 'LAP ${splits!.length}    ${(last - (splits.length > 1 ? splits[splits.length - 2] : 0)).toStringAsFixed(2)} s'
+              : null;
+          final split = hud.split;
+          final paceText = active && split != null && game.sim.time - split.at < 2.3
+              ? 'YOUR BEST   ${split.delta <= 0 ? '−' : '+'}${split.delta.abs().toStringAsFixed(2)} s'
               : null;
           final item = hud.item.value;
           final compact = MediaQuery.sizeOf(context).width < 690;
@@ -300,6 +358,13 @@ class _ShelfHudState extends State<_ShelfHud> {
                               backgroundColor: Colors.white24,
                             ),
                           ),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              gap(Icons.arrow_drop_up_rounded, hud.gaps.value.ahead, 'ahead'),
+                              gap(Icons.arrow_drop_down_rounded, hud.gaps.value.behind, 'behind'),
+                            ],
+                          ),
                         ],
                       ),
                     ],
@@ -318,6 +383,8 @@ class _ShelfHudState extends State<_ShelfHud> {
                           warning.isEmpty
                               ? (laps == 1
                                     ? area
+                                    : lap == laps
+                                    ? 'FINAL LAP   ·   $area'
                                     : 'LAP $lap/$laps   ·   $area')
                               : warning,
                           compact ? 10 : 12,
@@ -350,6 +417,8 @@ class _ShelfHudState extends State<_ShelfHud> {
                           )
                         else if (splitText != null)
                           label(splitText, 11, amber)
+                        else if (paceText != null)
+                          label(paceText, 11, split!.delta <= 0 ? ice : amber)
                         else if (active &&
                             pilot != null &&
                             pilot.cleanPasses >= 2)
@@ -366,9 +435,15 @@ class _ShelfHudState extends State<_ShelfHud> {
                 child: Row(
                   children: [
                     IgnorePointer(
-                      child: label(
-                        '${hud.raceTime.value.toStringAsFixed(1)} s',
-                        13,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          label(
+                            '${hud.raceTime.value.toStringAsFixed(1)} s',
+                            13,
+                          ),
+                          if (game.battle != null && active) signal(),
+                        ],
                       ),
                     ),
                     IconButton(

@@ -6,6 +6,8 @@ import 'package:hadal/features/descent/sim/ship_spec.dart';
 import 'package:hadal/features/descent/sim/race_entities.dart';
 import 'package:hadal/features/descent/sim/race_sim.dart';
 
+import 'race_pace.dart';
+
 /// Local perspective only. Seat identity never changes ship stats or collisions.
 Color pilotTint(RaceSim sim, Racer r) {
   if (sim.viewerSeat == null) return Color(r.pilot.colorArgb);
@@ -115,6 +117,66 @@ class DescentHudModel {
   final ValueNotifier<bool> specialActive = ValueNotifier(false);
   final ValueNotifier<String> modeLine = ValueNotifier('');
 
+  /// Seconds to the pilots just ahead and just behind. Null when there is none.
+  final ValueNotifier<({double? ahead, double? behind})> gaps = ValueNotifier((
+    ahead: null,
+    behind: null,
+  ));
+
+  /// Seconds against the best run at the last quarter passed, and when that
+  /// was. Negative is faster.
+  ({double delta, double at})? split;
+
+  /// Quarter times of the best run so far, set by the game.
+  List<double>? best;
+  RacePace? _pace;
+  int _quarter = 0;
+  double _gapsAt = -1;
+
+  /// The pilot's own times once the finish line is crossed.
+  List<double>? finishedRun(RaceSim sim) {
+    final h = sim.viewPilot, pace = _pace;
+    return h == null || pace == null ? null : pace.run(h);
+  }
+
+  void _followPace(RaceSim sim, Racer h) {
+    var pace = _pace;
+    if (pace == null || !identical(pace.sim, sim)) {
+      pace = _pace = RacePace(sim);
+      split = null;
+      _quarter = 0;
+      _gapsAt = -1;
+    } else {
+      pace.sample();
+    }
+    if (sim.phase != RacePhase.racing || h.finished) {
+      gaps.value = (ahead: null, behind: null);
+      return;
+    }
+    final passed = pace.passed(h), best = this.best;
+    if (passed.length > _quarter) {
+      _quarter = passed.length;
+      if (best != null) {
+        split = (delta: passed.last - best[_quarter - 1], at: sim.time);
+      }
+    }
+    // Twice a second. Faster numbers cannot be read during a race.
+    if (_gapsAt >= 0 && sim.time - _gapsAt < .5) return;
+    _gapsAt = sim.time;
+    final racing = [
+      for (final i in sim.order)
+        if (!sim.racers[i].eliminated) sim.racers[i],
+    ];
+    final at = racing.indexOf(h);
+    double? tenths(double? gap) => gap == null ? null : (gap * 10).round() / 10;
+    gaps.value = (
+      ahead: at > 0 ? tenths(pace.gap(racing[at - 1], h)) : null,
+      behind: at >= 0 && at + 1 < racing.length
+          ? tenths(pace.gap(h, racing[at + 1]))
+          : null,
+    );
+  }
+
   int _toastId = 0;
 
   String _lastToast = '';
@@ -143,6 +205,7 @@ class DescentHudModel {
     ];
     if (!listEquals(dots, rail.value)) rail.value = dots;
     if (h == null) return;
+    _followPace(sim, h);
     place.value = h.place;
     boostMeter.value = (h.boostMeter * 20).floorToDouble() / 20;
     boosting.value = h.boosting;
@@ -178,6 +241,7 @@ class DescentHudModel {
       toast,
       phase,
       outcome,
+      gaps,
     ]) {
       n.dispose();
     }

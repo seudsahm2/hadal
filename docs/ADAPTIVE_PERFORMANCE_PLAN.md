@@ -16,9 +16,13 @@ The A05 missed 30 FPS on the first adaptive beta. See the build 4 measurement in
 
 For an Android compositor check use `python tools/shelf_present.py SERIAL --seconds 20 --tag auto` during the race. The script uses the HADAL layer only, rejects partial capture and saves time stamps to build. This includes reused world images, so compare with the world's draw rate in Race Stats. The controller does not choose higher refresh modes. Measurements on live traffic alone cannot establish regression or improvement across two different scenes.
 
+## Version 31 fewer pictures
+
+`ScreenPace` decides when Flutter may draw. Menus get 30 pictures a second and go back to 60 for two seconds after every touch. A race whose target is 30 FPS gets exactly 30. Before, Battery Saver drew the water 30 times but the whole screen 60 times. In oceans without the adaptive controller Battery Saver now has the same effect. Gold buttons sweep once and rest for five seconds without asking for pictures.
+
 ## Version 30 heat signal
 
-On Android 10 and later `MainActivity` passes the thermal status to `PhoneHeat`. Status 2 draws at most level 2, status 3 at most level 3, and status 4 level 4 at 30 FPS. The steps apply at once and end after the phone stayed cooler for 30 seconds. They apply to Quality and Battery Saver too. The saved starting level leaves heat out, so a cool phone does not start the next race with the detail of a hot one. Phones without the signal keep the frame measurements alone.
+On Android 10 and later `MainActivity` passes the thermal status to `PhoneHeat`. Status 2 draws at most level 2, status 3 at most level 3 at 30 FPS, and status 4 level 4 at 30 FPS. The steps apply at once and end after the phone stayed cooler for 30 seconds. They apply to Quality and Battery Saver too. The saved starting level leaves heat out, so a cool phone does not start the next race with the detail of a hot one. Phones without the signal keep the frame measurements alone.
 
 Try it with `adb shell cmd thermalservice override-status 3` and end with `adb shell cmd thermalservice reset`.
 

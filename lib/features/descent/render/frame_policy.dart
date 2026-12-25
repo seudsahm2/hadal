@@ -27,11 +27,11 @@ class FramePolicy {
   int get loadLevel => _level;
   int get level => math.max(_level, const [0, 0, 2, 3, 4][_heat]);
   int get status => _status;
-  int get target => _heat == 4 ? 30 : _target;
+  int get target => _heat >= 3 ? 30 : _target;
 
   /// Android's thermal status, from 0 for cool to 6 for shutting down. Less
-  /// detail makes less heat, before Android slows the whole phone. The picture
-  /// drops to 30 FPS only at 4, or when frames really take too long.
+  /// detail makes less heat. From 3 Android itself slows the phone, so the
+  /// picture drops to a steady 30 FPS instead of an uneven one.
   void heat(int status) => _status = status.clamp(0, 4);
 
   /// Rises at once. Falls after the phone stayed cooler for 30 seconds, so the

@@ -1,4 +1,5 @@
 import 'package:hadal/core/ui/tap_gate.dart';
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -255,17 +256,37 @@ class _ChunkyButtonState extends State<ChunkyButton>
   bool _down = false;
   late final AnimationController _sweep = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 6400),
+    duration: const Duration(milliseconds: 1400),
   );
+  Timer? _rest;
+
+  /// One sweep, then five quiet seconds. A controller that keeps running makes
+  /// the phone draw the whole page again for every picture, even while the
+  /// light cannot be seen.
+  void _shine() {
+    _rest?.cancel();
+    _rest = null;
+    if (widget.tone == ChunkyTone.steel || !widget.enabled) return;
+    _sweep.forward(from: 0).whenComplete(() {
+      if (mounted) _rest = Timer(const Duration(seconds: 5), _shine);
+    });
+  }
 
   @override
   void initState() {
     super.initState();
-    if (widget.tone != ChunkyTone.steel && widget.enabled) _sweep.repeat();
+    _shine();
+  }
+
+  @override
+  void didUpdateWidget(ChunkyButton old) {
+    super.didUpdateWidget(old);
+    if (old.enabled != widget.enabled || old.tone != widget.tone) _shine();
   }
 
   @override
   void dispose() {
+    _rest?.cancel();
     _sweep.dispose();
     super.dispose();
   }
@@ -342,8 +363,8 @@ class _ChunkyButtonState extends State<ChunkyButton>
                       animation: _sweep,
                       builder: (_, _) {
                         final t = _sweep.value;
-                        if (t > 0.22) return const SizedBox.shrink();
-                        final x = -1.4 + t / 0.22 * 2.8;
+                        if (t == 0 || t == 1) return const SizedBox.shrink();
+                        final x = -1.4 + t * 2.8;
                         return DecoratedBox(
                           decoration: BoxDecoration(
                             gradient: LinearGradient(
@@ -413,16 +434,19 @@ class _ChunkyButtonState extends State<ChunkyButton>
                                   if (widget.sublabel != null)
                                     Padding(
                                       padding: const EdgeInsets.only(top: 2),
-                                      child: Text(
-                                        widget.sublabel!.toUpperCase(),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: GoogleFonts.exo2(
-                                          fontSize: math.max(9.0, fs * 0.34),
-                                          fontWeight: FontWeight.w700,
-                                          letterSpacing: 1.2,
-                                          color: textColor.withValues(
-                                            alpha: 0.78,
+                                      // Numbers must never be cut off.
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          widget.sublabel!.toUpperCase(),
+                                          maxLines: 1,
+                                          style: GoogleFonts.exo2(
+                                            fontSize: math.max(9.0, fs * 0.34),
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: 1.2,
+                                            color: textColor.withValues(
+                                              alpha: 0.78,
+                                            ),
                                           ),
                                         ),
                                       ),

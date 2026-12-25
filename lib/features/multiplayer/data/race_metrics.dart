@@ -1,3 +1,6 @@
+import 'dart:collection';
+import 'dart:math' as math;
+
 import '../../descent/render/frame_policy.dart';
 import 'race_clock_sync.dart';
 import 'race_timing.dart';
@@ -21,6 +24,7 @@ class RaceMetrics {
     _lastPacket = null;
     _sent.clear();
     _sync.reset();
+    _replies.clear();
     timing.breakWindow();
   }
 
@@ -32,6 +36,27 @@ class RaceMetrics {
       _raster = <int>[],
       _frames = <int>[];
   int? _lastPacket, _lastFrame;
+  final _replies = Queue<int>();
+
+  /// The quickest of the last replies in milliseconds. The slower ones waited
+  /// for the host's next frame, so they say less about the connection.
+  int? get ping => _replies.isEmpty ? null : _replies.reduce(math.min);
+
+  /// From 0 without an answer to 4. The middle of the last replies decides,
+  /// because that is what the pilot feels.
+  int get signal {
+    if (_replies.isEmpty || silentMs > 800) return 0;
+    final middle = (_replies.toList()..sort())[_replies.length ~/ 2];
+    return middle < 130
+        ? 4
+        : middle < 220
+        ? 3
+        : middle < 400
+        ? 2
+        : 1;
+  }
+
+  int get silentMs => _lastPacket == null ? 0 : _now ~/ 1000 - _lastPacket!;
   void sent(int seq) {
     if (_sent.length >= 128) _sent.remove(_sent.keys.first);
     _sent[seq] = _now;
@@ -69,6 +94,8 @@ class RaceMetrics {
     }
     if (start != null) {
       if (_acks.length < 4000) _acks.add(now - start ~/ 1000);
+      _replies.add(now - start ~/ 1000);
+      if (_replies.length > 20) _replies.removeFirst();
       if (tick != null && applied != null) {
         _sync.observe(us, us - start, tick, applied);
       }

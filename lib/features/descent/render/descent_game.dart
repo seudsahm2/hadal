@@ -1,6 +1,7 @@
 import '../../multiplayer/data/race_metrics.dart';
 import 'frame_policy.dart';
 import 'phone_heat.dart';
+import 'race_pace.dart';
 import 'graphics_settings.dart';
 import 'dart:io' show GZipCodec;
 import 'dart:math' as math;
@@ -532,8 +533,13 @@ class DescentGame extends FlameGame with KeyboardEvents {
     final focus = _focus();
     _cam.place(focus.x, focus.y - _cam.back, _cam.h);
     _cam.heading = _cam.curve.heading(_cam.y + 200);
+    _paceKept=false;
+    hud.best=config.hasHuman && sim.track.course.id==OceanId.sunlitShelf ? PaceRecords.best(_paceSlot) : null;
     hud.sync(sim);
   }
+
+  bool _paceKept=false;
+  String get _paceSlot=>PaceRecords.slot(online:battle!=null,laps:sim.track.laps);
 
   /// Sea giants that glide high over the trench (pass overhead as you dive).
   void _spawnCreatures(int seed) {
@@ -800,6 +806,13 @@ class DescentGame extends FlameGame with KeyboardEvents {
     if (_hudTimer <= 0) {
       _hudTimer = 0.1;
       hud.sync(sim);
+      if(_shelf!=null && !_paceKept) {
+        final run=hud.finishedRun(sim);
+        if(run!=null) {
+          _paceKept=true;
+          PaceRecords.keep(_paceSlot,run);
+        }
+      }
       hud.zone.value = OceanCourse.biomeName(sim.track.course.sectionAt(f.y).biome);
       if (hasHuman &&
           sim.phase == RacePhase.racing &&

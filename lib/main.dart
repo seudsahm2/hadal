@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hadal/app/app.dart';
+import 'package:hadal/app/screen_pace.dart';
 import 'package:hadal/core/constants/remote_config_defaults.dart';
 import 'package:hadal/core/storage/hadal_storage_service.dart';
 import 'package:hadal/core/telemetry/crashlytics_service.dart';
@@ -11,7 +12,7 @@ import 'package:hadal/features/multiplayer/data/hadal_supabase_client.dart';
 import 'package:material_ui/material_ui.dart';
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  HadalBinding.ensureInitialized();
   // Fonts are bundled in assets/google_fonts: work offline, no network fetch.
   GoogleFonts.config.allowRuntimeFetching = false;
   await HadalStorageService.instance.init();
