@@ -102,7 +102,15 @@ class BattleSession {
   /// needs a second pilot. The host decides, with the same limits.
   int? get startsIn => count < 2 || roomCode.isNotEmpty
       ? null
-      : ((count >= 4 ? 5 : 25) - waitSeconds).clamp(0, 25);
+      : switch (_startsMs) {
+          final ms? => math.max(
+            0,
+            ((ms - _sinceQueueUpdate.elapsedMilliseconds) / 1000).ceil(),
+          ),
+          // A host from before Ranked looked at ratings.
+          null => ((count >= 4 ? 5 : 25) - waitSeconds).clamp(0, 25),
+        };
+  int? _startsMs;
 
   /// What quick races took lately to come together, if the host knows.
   Duration? usualWait;
@@ -763,6 +771,7 @@ class BattleSession {
         voted = m['voted'] == true;
         votes = m['votes'] as int? ?? 0;
         waitingMs = m['wait'] as int? ?? 0;
+        _startsMs = m['starts'] as int?;
         usualWait = switch (m['usual']) {
           final int ms => Duration(milliseconds: ms),
           _ => null,

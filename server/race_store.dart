@@ -20,8 +20,16 @@ abstract interface class RaceStore {
   Future<void> save(RaceRecord record);
 }
 
+/// What the saved races say about a pilot.
+abstract interface class PilotRecords {
+  /// Quick Battles this pilot finished. Counts to [rankedAfter] at most.
+  Future<int> finishedRaces(String pilot);
+
+  Future<double> rating(String pilot);
+}
+
 /// Calls `record_race`, the only way to write a result.
-class SupabaseRaceStore implements RaceStore {
+class SupabaseRaceStore implements RaceStore, PilotRecords {
   SupabaseRaceStore(this._project, this._key) {
     if (_project.scheme != 'https' || !_key.startsWith('sb_secret_')) {
       throw ArgumentError('Expected a project URL and a secret key');
@@ -37,7 +45,7 @@ class SupabaseRaceStore implements RaceStore {
     {'p_race_id': record.id, 'p_race': record.race, 'p_inputs': record.inputs},
   );
 
-  /// Quick Battles this pilot finished. Counts to [rankedAfter] at most.
+  @override
   Future<int> finishedRaces(String pilot) async {
     final rows = await _call(
       'GET',
@@ -53,6 +61,23 @@ class SupabaseRaceStore implements RaceStore {
       ),
     );
     return (jsonDecode(rows) as List).length;
+  }
+
+  @override
+  Future<double> rating(String pilot) async {
+    final rows = jsonDecode(
+      await _call(
+        'GET',
+        _project.replace(
+          path: '/rest/v1/pilot_ratings',
+          queryParameters: {'select': 'rating', 'pilot_id': 'eq.$pilot'},
+        ),
+      ),
+    );
+    // Nobody has a row before the first ranked race.
+    return (rows as List).isEmpty
+        ? startRating
+        : (rows.single['rating'] as num).toDouble();
   }
 
   Future<String> _call(String method, Uri url, [Object? body]) async {

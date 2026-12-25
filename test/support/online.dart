@@ -193,6 +193,22 @@ class Phone {
 
 /// A real host with real connections on this computer, and a clock that the
 /// test moves.
+/// Saved races as a test wants them. Everybody may race ranked by default.
+class Records implements PilotRecords {
+  Records({this.finished, this.ratings = const {}});
+  final Future<int> Function(String pilot)? finished;
+  Map<String, double> ratings;
+  bool down = false;
+
+  @override
+  Future<int> finishedRaces(String pilot) async =>
+      finished == null ? rankedAfter : await finished!(pilot);
+  @override
+  Future<double> rating(String pilot) async => down
+      ? throw const SocketException('down')
+      : ratings[pilot] ?? startRating;
+}
+
 class Trial {
   Trial._(this.host);
   final LocalRaceHost host;
@@ -211,7 +227,7 @@ class Trial {
       SeatTickets((id) async => id),
       course: course,
       outbox: store == null ? null : RaceOutbox(store),
-      finishedRaces: ranked ? (_) async => rankedAfter : null,
+      records: ranked ? Records() : null,
     );
     final trial = _trial = Trial._(host);
     host.recoveryTrace = trial.log.add;

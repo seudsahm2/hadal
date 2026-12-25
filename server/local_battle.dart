@@ -56,9 +56,9 @@ class _Rematch {
 
 /// Pilots who look for the same kind of public race.
 class _Search {
-  _Search(this.mode);
+  _Search(this.mode, this.queue);
   final String mode;
-  final queue = BattleQueue();
+  final BattleQueue queue;
 
   /// How long the latest races took to come together, and when.
   final _waits = <({int tick, int ms})>[];
@@ -74,10 +74,13 @@ class _Search {
 
   /// The pilots of the next race, if there is one now.
   List<String> take(int ticks) {
-    final now = ticks * 1000 ~/ 60, waited = queue.wait(now);
-    final seats = queue.take(now);
+    final now = ticks * 1000 ~/ 60, seats = queue.next(now);
     if (seats.isNotEmpty) {
-      _waits.add((tick: ticks, ms: waited));
+      _waits.add((
+        tick: ticks,
+        ms: seats.map((id) => queue.waited(id, now)).reduce(math.max),
+      ));
+      seats.forEach(queue.cancel);
       if (_waits.length > 9) _waits.removeAt(0);
     }
     return seats;
@@ -97,7 +100,7 @@ class LocalRaceHost {
     Iterable<WebSocket> peers = const [],
     this.outbox,
   }) : _tickets = null,
-       finishedRaces = null,
+       records = null,
        previewAccess = '' {
     for (final peer in peers) {
       _listen('socket-${++_serial}', peer);
@@ -107,7 +110,7 @@ class LocalRaceHost {
     SeatTickets tickets, {
     String access = '',
     this.outbox,
-    this.finishedRaces,
+    this.records,
     this.course,
   }) : _tickets = tickets,
        previewAccess = access;
@@ -116,12 +119,13 @@ class LocalRaceHost {
   final RaceOutbox? outbox;
   final _matches = <BattleRoom, ({String id, String mode})>{};
 
-  /// How many Quick Battles a pilot has finished, as saved. Without it there
-  /// are no ranked races.
-  final Future<int> Function(String pilot)? finishedRaces;
+  /// What the saved races say about a pilot. Without it there are no ranked
+  /// races.
+  final PilotRecords? records;
 
-  /// Pilots who may race ranked. Nobody loses that again.
-  final _proven = <String>{};
+  /// Pilots who may race ranked, which nobody loses again, and the rating last
+  /// heard of.
+  final _ratings = <String, double>{};
 
   /// Races out of a public search and when their pilots were put together.
   final _grids = <BattleRoom, ({_Search search, int met})>{};
@@ -178,7 +182,8 @@ class LocalRaceHost {
   final _loading = <BattleRoom, int>{};
   final _loaded = <String>{};
   final _ready = <String>{};
-  final _quick = _Search('quick'), _ranked = _Search('ranked');
+  final _quick = _Search('quick', BattleQueue());
+  final _ranked = _Search('ranked', BattleQueue(patience: rankedPatience));
   late final _searches = [_quick, _ranked];
   late final _friends = FriendRooms(_key);
   final _names = <String, String>{};
@@ -671,46 +676,52 @@ class LocalRaceHost {
   }
 
   void _search(String id, _Search search) {
-    search.queue.join(id, _ticks * 1000 ~/ 60);
+    search.queue.join(id, _ticks * 1000 ~/ 60, rating: _rating(search, id));
     _notifySearch(search);
   }
 
-  /// The phone only says what the pilot wants. Whether Ranked is open for them
-  /// comes from the saved races.
+  /// The phone only says what the pilot wants. Whether Ranked is open for them,
+  /// and their rating, come from the saved races.
   Future<void> _searchRanked(String id) async {
-    final socket = _clients[id];
-    if (!_proven.contains(id)) {
-      int? done;
+    final socket = _clients[id], from = outbox == null ? null : records;
+    // Null when the database does not answer. Quick Battle still works.
+    Future<T?> ask<T extends Object>(
+      Future<T> Function(String)? question,
+    ) async {
       try {
-        // A race that cannot be saved could not be rated either.
-        if (outbox != null) {
-          done = await finishedRaces
-              ?.call(id)
-              .timeout(const Duration(seconds: 6));
-        }
+        return await question?.call(id).timeout(const Duration(seconds: 6));
       } catch (_) {
-        // The database does not answer. Quick Battle still works.
+        return null;
       }
-      // Gone, or back on another connection, which asked for itself.
-      if (_stopping ||
-          !identical(socket, _clients[id]) ||
-          !_ready.contains(id)) {
-        return;
-      }
-      if (done == null) {
-        return _refuse(id, {'type': 'denied', 'why': 'rankedClosed'});
-      }
-      if (done < rankedAfter) {
-        return _refuse(id, {
-          'type': 'denied',
-          'why': 'rankedLater',
-          'left': rankedAfter - done,
-        });
-      }
-      _proven.add(id);
     }
+
+    final (done, rating) = await (
+      _ratings.containsKey(id)
+          ? Future.value(rankedAfter)
+          : ask(from?.finishedRaces),
+      ask(from?.rating),
+    ).wait;
+    // Gone, or back on another connection, which asked for itself.
+    if (_stopping || !identical(socket, _clients[id]) || !_ready.contains(id)) {
+      return;
+    }
+    if (done != null && done < rankedAfter) {
+      return _refuse(id, {
+        'type': 'denied',
+        'why': 'rankedLater',
+        'left': rankedAfter - done,
+      });
+    }
+    final known = rating ?? _ratings[id];
+    if (done == null || known == null) {
+      return _refuse(id, {'type': 'denied', 'why': 'rankedClosed'});
+    }
+    _ratings[id] = known;
     _search(id, _ranked);
   }
+
+  double _rating(_Search search, String id) =>
+      search == _ranked ? _ratings[id]! : startRating;
 
   List<String> _roster(List<String> seats) {
     return List.generate(seats.length, (i) {
@@ -721,19 +732,20 @@ class LocalRaceHost {
   }
 
   void _notifySearch(_Search search) {
-    final queue = search.queue;
-    final seats = queue.waiting.take(6).toList();
-    final names = _roster(seats);
-    for (final id in seats) {
+    final queue = search.queue, now = _ticks * 1000 ~/ 60;
+    for (final id in queue.waiting) {
+      final seats = queue.near(id), names = _roster(seats);
+      final starts = queue.startsAt(id);
       _clients[id]?.add(
         jsonEncode({
           'type': 'queued',
           'count': seats.length,
           'names': names,
           if (search == _ranked) 'ranked': 1,
-          'wait': queue.wait(_ticks * 1000 ~/ 60),
+          'wait': queue.wait(now),
+          if (starts != null) 'starts': math.max(0, starts - now),
           'usual': ?search.usualWait(_ticks),
-          'votes': queue.votes.length,
+          'votes': seats.where(queue.votes.contains).length,
           'voted': queue.votes.contains(id),
         }),
       );
@@ -952,7 +964,11 @@ class LocalRaceHost {
           // Left alone before the start through no fault of their own. The
           // time already waited still counts.
           _ready.add(id);
-          grid.search.queue.join(id, grid.met * 1000 ~/ 60);
+          grid.search.queue.join(
+            id,
+            grid.met * 1000 ~/ 60,
+            rating: _rating(grid.search, id),
+          );
           continue;
         }
         _cancelFor(id, reason);

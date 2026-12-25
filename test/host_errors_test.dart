@@ -39,7 +39,7 @@ void main() {
     final host = LocalRaceHost.authenticated(
       SeatTickets((id) async => id),
       outbox: RaceOutbox(store ?? MemoryStore()),
-      finishedRaces: (_) async => 0,
+      records: Records(finished: (_) async => 0),
     )..problems = ProblemLog(log.add);
     await host.start(manual: true);
     addTearDown(host.stop);

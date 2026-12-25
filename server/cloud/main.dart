@@ -52,7 +52,7 @@ Future<void> _host(ProblemLog problems) async {
           SeatTickets(project.verify, reserve: reserve),
           access: access,
           outbox: RaceOutbox(store, trace: stdout.writeln),
-          finishedRaces: store.finishedRaces,
+          records: store,
         )
         ..timingTrace = stdout.writeln
         ..problems = problems;

@@ -14,38 +14,125 @@ part 'battle_replay.dart';
 
 /// Human seats only. The caller binds identities and supplies a monotonic
 /// clock. No wall time, reported rating or client-supplied wait is trusted.
+///
+/// Whoever waited longest gathers the pilots closest in rating. Each of them
+/// joins once that wait makes up for the difference.
 class BattleQueue {
-  final _joined = <String, int>{};
+  BattleQueue({this.patience = _anyone});
+
+  /// How long a pilot waits, in ms, before racing somebody this many points
+  /// apart. Never shrinks with the difference.
+  final int Function(double gap) patience;
+  static int _anyone(double _) => 0;
+
+  static const seats = 6;
+  final _joined = <String, ({int ms, double rating})>{};
   final votes = <String>{};
-  int wait(int ms) => length == 0 ? 0 : ms - _joined.values.first;
+  ({int ms, List<String> seats})? _next;
+  bool _stale = false;
+
+  int get length => _joined.length;
+
+  /// Longest wait first.
+  Iterable<String> get waiting => _joined.keys;
+  int wait(int ms) => length == 0 ? 0 : ms - _joined.values.first.ms;
+  int waited(String id, int ms) => ms - _joined[id]!.ms;
+
   void vote(String id) {
     if (length < 2 || !_joined.containsKey(id)) return;
     if (!votes.add(id)) votes.remove(id);
+    _stale = true;
   }
 
-  int get length => _joined.length;
-  Iterable<String> get waiting => _joined.keys;
-  bool join(String id, int ms) {
+  /// [ms] can lie in the past for a pilot who had to search again.
+  bool join(String id, int ms, {double rating = 0}) {
     if (id.isEmpty || _joined.containsKey(id)) return false;
-    _joined[id] = ms;
+    final later = [
+      for (final e in _joined.entries)
+        if (e.value.ms > ms) e,
+    ];
+    for (final e in later) {
+      _joined.remove(e.key);
+    }
+    _joined[id] = (ms: ms, rating: rating);
+    _joined.addEntries(later);
+    _stale = true;
     return true;
   }
 
   void cancel(String id) {
-    _joined.remove(id);
+    if (_joined.remove(id) == null) return;
     votes.remove(id);
     if (length < 2) votes.clear();
+    _stale = true;
+  }
+
+  double _gap(String a, String b) =>
+      (_joined[a]!.rating - _joined[b]!.rating).abs();
+
+  /// This pilot and the closest others, longest wait first. What a pilot sees
+  /// while searching, and whose votes count for them.
+  List<String> near(String id) {
+    if (length <= seats) return waiting.toList();
+    final all = waiting.toList(),
+        order = {for (final (i, other) in all.indexed) other: i};
+    int longest(String a, String b) => order[a]!.compareTo(order[b]!);
+    all.sort((a, b) {
+      if (a == id || b == id) return a == id ? -1 : 1;
+      final closer = _gap(id, a).compareTo(_gap(id, b));
+      return closer != 0 ? closer : longest(a, b);
+    });
+    return all.take(seats).toList()..sort(longest);
+  }
+
+  /// When the grid around this pilot starts if nobody else comes, and who is
+  /// on it by then.
+  ({int ms, List<String> seats}) _grid(String id) {
+    final since = _joined[id]!.ms, group = near(id);
+    if (group.every(votes.contains)) return (ms: since, seats: group);
+    final needs = [for (final other in group) patience(_gap(id, other))]
+      ..sort();
+    var start = math.max(25000, needs[1]);
+    if (group.length >= 4) {
+      start = math.min(start, math.max(4500, needs[3]));
+    }
+    if (group.length == seats) start = math.min(start, needs.last);
+    return (
+      ms: since + start,
+      seats: [
+        for (final other in group)
+          if (patience(_gap(id, other)) <= start) other,
+      ],
+    );
+  }
+
+  /// When this pilot races if nobody else comes or leaves.
+  int? startsAt(String id) {
+    if (length < 2 || !_joined.containsKey(id)) return null;
+    return [
+      for (final other in waiting)
+        if (_grid(other) case final g when g.seats.contains(id)) g.ms,
+    ].reduce(math.min);
+  }
+
+  /// The next grid, once its time has come. Empty until then.
+  List<String> next(int ms) {
+    if (_stale) {
+      _stale = false;
+      _next = null;
+      if (length >= 2) {
+        for (final id in waiting) {
+          final grid = _grid(id);
+          if (_next == null || grid.ms < _next!.ms) _next = grid;
+        }
+      }
+    }
+    final due = _next;
+    return due == null || due.ms > ms ? const [] : due.seats;
   }
 
   List<String> take(int ms) {
-    if (length < 2) return const [];
-    final waited = ms - _joined.values.first;
-    if (length < 6 &&
-        votes.length != length &&
-        waited < (length >= 4 ? 4500 : 25000)) {
-      return const [];
-    }
-    final seats = _joined.keys.take(6).toList();
+    final seats = next(ms);
     seats.forEach(cancel);
     return seats;
   }

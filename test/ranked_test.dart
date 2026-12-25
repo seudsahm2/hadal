@@ -16,12 +16,14 @@ void main() {
 
   Future<LocalRaceHost> open({
     Future<int> Function(String)? finished,
+    Records? records,
     bool saves = true,
   }) async {
     final host = LocalRaceHost.authenticated(
       SeatTickets((id) async => id),
       outbox: saves ? RaceOutbox(MemoryStore()) : null,
-      finishedRaces: finished,
+      records:
+          records ?? (finished == null ? null : Records(finished: finished)),
     );
     await host.start(manual: true);
     addTearDown(host.stop);
@@ -182,6 +184,81 @@ void main() {
     expect(other.session.ranked, isTrue);
     expect([other.session.count, quick.session.count], [1, 1]);
   });
+
+  test(
+    'rivals of equal rating race first, the others once it is time',
+    () async {
+      final records = Records(ratings: {'strong': 1420, 'even': 1050});
+      final host = await open(records: records);
+      final fresh = await search(host, 'fresh');
+      final strong = await search(host, 'strong');
+      await until(() => fresh.count == 2 && strong.count == 2);
+      // 420 points apart, so not before a minute.
+      for (final s in [fresh, strong]) {
+        expect(s.startsIn, inInclusiveRange(59, 60));
+      }
+      steps(host, 1800);
+      expect(host.raceTicks, isEmpty);
+      final even = await search(host, 'even');
+      await until(() => fresh.count == 3 && even.startsIn != null);
+      steps(host, 2);
+      await until(() => even.stage == BattleStage.loading);
+      expect(fresh.stage, BattleStage.loading);
+      expect(strong.stage, BattleStage.queued);
+      await until(() => strong.count == 1);
+      expect(strong.startsIn, isNull);
+
+      // Without an answer from the database the last rating still counts.
+      even.dispose();
+      records.down = true;
+      final again = await search(host, 'fresh');
+      await until(() => again.count == 2);
+      expect(again.startsIn, inInclusiveRange(25, 30));
+      steps(host, 1799);
+      await until(() => again.stage == BattleStage.loading);
+      expect(strong.stage, BattleStage.loading);
+    },
+  );
+
+  test('quick pilots race anybody', () async {
+    final host = await open(records: Records(ratings: {'a': 1000, 'b': 1900}));
+    final a = await search(host, 'a', ranked: false);
+    final b = await search(host, 'b', ranked: false);
+    await until(() => a.count == 2 && b.count == 2);
+    expect(a.startsIn, inInclusiveRange(24, 25));
+    steps(host, 1501);
+    await until(() => a.stage == BattleStage.loading);
+  });
+
+  test(
+    'the store finds the rating, or the one everybody starts with',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      Uri? asked;
+      var rows = '[{"rating":1127.5}]';
+      server.listen((req) {
+        asked = req.uri;
+        req.response
+          ..write(rows)
+          ..close();
+      });
+      await HttpOverrides.runWithHttpOverrides(() async {
+        final store = SupabaseRaceStore(
+          Uri.parse('https://example.supabase.co'),
+          'sb_secret_x',
+        );
+        expect(await store.rating('pilot'), 1127.5);
+        rows = '[]';
+        expect(await store.rating('pilot'), startRating);
+      }, _Here(server.port));
+      expect(asked!.path, '/rest/v1/pilot_ratings');
+      expect(asked!.queryParameters, {
+        'select': 'rating',
+        'pilot_id': 'eq.pilot',
+      });
+    },
+  );
 
   test('the store counts only finished Quick Battles of this pilot', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);

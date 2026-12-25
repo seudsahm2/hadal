@@ -985,3 +985,31 @@ The ranked race with the A56 did not happen. The two guests on this computer los
 This points to the mobile link. It is **not proven**, because nobody recorded on the host whether it sent those answers. That recording is the next step for P05.1, which stays paused. Until then a phone race with guests behind the same hotspot says little about Ranked.
 
 Next: P04.2, matching by skill on the one host.
+
+## December 25 | Ranked looks for rivals of similar rating
+
+Built and tested locally, not deployed yet. The queue has one rule: how long a pilot waits before racing somebody so many points apart. The pilot who waited longest gathers the closest rivals. Quick Battle uses the same queue without that rule, so nothing changes there.
+
+`tools/match_sim.dart` runs the real queue with 4000 made-up pilots, ratings spread by 200 points. Average wait in seconds, then the share of pairs more than 200 points apart:
+
+| Rule | 2 pilots a minute | 6 | 20 | 60 |
+|---|---:|---:|---:|---:|
+| First come, first served | 20.9, 46 % | 12.2, 48 % | 4.8, 50 % | 2.2, 48 % |
+| **In use:** 100 points, 5 more per second, all after 60 s | 25.5, 35 % | 16.5, 21 % | 9.7, 13 % | 5.0, 5 % |
+| 100 points, 10 more per second, all after 45 s | 22.3, 42 % | 14.4, 37 % | 8.2, 26 % | 4.2, 12 % |
+| 200 points, 20 more per second, all after 30 s | 21.0, 46 % | 12.5, 47 % | 5.6, 45 % | 2.9, 37 % |
+
+The strictest rule gains the most and costs less than five seconds where few pilots search. Real arrivals and ratings will differ.
+
+- The host reads the rating from the database for every ranked search. If it does not answer, the last known rating counts. A pilot never seen before is refused as before.
+- With two pilots far apart the race starts after a minute at the latest. Both can agree to start at once.
+- The host now says when the race starts. The app used to work it out alone, which would be wrong here. Version 37 still does and can show "starts now" too early in Ranked. Version 38 fixes that.
+- No change to the database.
+
+Tests: `test/battle_queue_test.dart` with 300 random crowds, where nobody may be left out or wait longer than a minute once a rival is there, and new cases in `test/ranked_test.dart`. Eight parts of the rule were taken out one after another and each time a test failed.
+
+From now on only the tests of a feature and of the code it touches run, as the developer asked. Here those are the 27 test files that use the host, the session or the rules. Two anti-cheat tests failed in that run while a stopped full run was still busy on the same computer, because phones reconnect after 1.5 real seconds of silence. Alone and next to other files they pass.
+
+**Open in P04.2: region and ping.** With one host every pilot races in the same place, so there is nothing to choose. A second host, for example in Frankfurt, costs money and needs the developer's decision.
+
+Next: release the host, then P07.2, the ranks from Reef to Ocean Sovereign.
