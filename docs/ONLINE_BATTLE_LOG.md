@@ -1013,3 +1013,21 @@ From now on only the tests of a feature and of the code it touches run, as the d
 **Open in P04.2: region and ping.** With one host every pilot races in the same place, so there is nothing to choose. A second host, for example in Frankfurt, costs money and needs the developer's decision.
 
 Next: release the host, then P07.2, the ranks from Reef to Ocean Sovereign.
+
+## December 25 | Rating search live, eight ranks built
+
+**Rating search.** Production host, commit b8777df, ready at 11:49:16 UTC, no `PROBLEM` line. One Quick Battle of two scripted guests was saved with equal frames. The database answered all six questions for a rating. The ranked race itself did not take place, because the guests behind the A56 hotspot lost their connections again. Ranked grids by rating are therefore proven locally only.
+
+**Ranks.** Reef, Current from 800 points, Trench 920, Abyss 1040, Kraken 1160, Leviathan 1280, Hadal Elite 1400, Ocean Sovereign 1520. The rank follows from the rating alone, on the phone and everywhere else, so there is nothing more to save or forge. It appears after the five placement races and can be lost again.
+
+`tools/rank_sim.py` lets 300 pilots of known strength race 100 times against similar ratings. With a spread of 250 points, the shares from Reef to Ocean Sovereign are 19, 16, 22, 18, 13, 6, 3 and 1 percent. Nobody reaches the two highest within the placement races. A pilot crosses a boundary less than once in ten races. Real pilots can spread differently, so look again once enough ranked races are saved.
+
+- The results show the emblem, the points and one piece of news: first rank, new highest rank, wins in a row, or the points to the next rank. A new highest rank plays once inside its place. Going down and up again across the same boundary is not celebrated.
+- The Ranked button shows the emblem with the points.
+- Migration `rank_progress`, live as 20261225121526, adds the highest rating before a race and the ranked wins in a row to `race_summary`. The live function has the fingerprint of the tested one and answers correctly for the winner of the one real ranked race. Version 37 ignores the new fields.
+
+Tests: ranks, results and lobby on three screen sizes, and the database. They found two texts that did not fit the results on small phones, both fixed. Four parts of the database function were taken out one after another and each time its test failed.
+
+Open in P07.2: champion badges and season history come with the seasons of P12.1.
+
+Next: version 38 for the phone, then P07.4, the pilot profile.

@@ -7,6 +7,7 @@ import 'package:hadal/features/multiplayer/data/battle_session.dart';
 import 'package:hadal/features/multiplayer/data/battle_transport.dart';
 import 'package:hadal/features/multiplayer/data/ranked_standing.dart';
 import 'package:hadal/features/multiplayer/domain/ranked_rules.dart';
+import 'package:hadal/features/multiplayer/presentation/rank_emblem.dart';
 import 'package:hadal/features/multiplayer/presentation/room_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -203,10 +204,16 @@ class _Modes extends ConsumerWidget {
   Widget _ranked(BuildContext context, WidgetRef ref, double height) {
     final standing = ref.watch(rankedStandingProvider).valueOrNull;
     final open = standing?.open ?? true;
+    final rank = open ? standing?.rank : null;
     return ChunkyButton(
       label: 'RANKED',
       sublabel: standing?.label ?? 'Race for points',
-      icon: open ? Icons.emoji_events_rounded : Icons.lock_rounded,
+      leading: rank == null ? null : RankEmblem(rank, size: 34),
+      icon: rank != null
+          ? null
+          : open
+          ? Icons.emoji_events_rounded
+          : Icons.lock_rounded,
       tone: open ? ChunkyTone.teal : ChunkyTone.steel,
       height: height,
       fontSize: 17,

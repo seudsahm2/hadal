@@ -13,6 +13,7 @@ import 'package:hadal/features/descent/ui/race_factory.dart';
 import 'package:hadal/features/multiplayer/data/battle_session.dart';
 import 'package:hadal/features/multiplayer/data/ranked_standing.dart';
 import 'package:hadal/features/multiplayer/presentation/battle_lobby.dart';
+import 'package:hadal/features/multiplayer/presentation/rank_emblem.dart';
 import 'package:hadal/features/multiplayer/presentation/shelf_battle_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -262,6 +263,18 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(state.session.wantsRanked, isTrue);
       expect(state.session.invite, isEmpty);
+
+      for (final (points, label) in [
+        (1043, '1043 POINTS'),
+        (1534, '1534 POINTS'),
+      ]) {
+        final placed = RankedStanding(finished: 3, rating: points, races: 5);
+        await open(tester, null, size, placed);
+        await tester.pump();
+        expect(find.text(label), findsOneWidget);
+        expect(find.byType(RankEmblem), findsOneWidget);
+        await shot(tester, 'rank-$points-$w');
+      }
 
       await open(tester, _Search(ranked: true), size);
       expect(find.textContaining('·  RANKED'), findsOneWidget);

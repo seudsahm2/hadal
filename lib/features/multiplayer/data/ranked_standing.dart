@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hadal/features/multiplayer/data/hadal_supabase_client.dart';
+import 'package:hadal/features/multiplayer/domain/pilot_rank.dart';
 import 'package:hadal/features/multiplayer/domain/ranked_rules.dart';
 
 /// Where this pilot stands before a ranked race, as the database saved it.
@@ -25,6 +26,10 @@ class RankedStanding {
       : races < placementRaces
       ? 'Placement $races of $placementRaces'
       : '$rating points';
+
+  /// Null during the placement races, and while nobody knows the rating.
+  PilotRank? get rank =>
+      rating == null || races < placementRaces ? null : PilotRank.of(rating!);
 }
 
 /// Null while it is unknown. The host decides anyway, so a phone that cannot

@@ -1,11 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hadal/core/audio/hadal_audio_engine.dart';
 import 'package:hadal/features/descent/progress/descent_progress.dart';
 import 'package:hadal/features/descent/sim/ship_spec.dart';
 import 'package:hadal/features/descent/ui/hadal_ui.dart';
 import 'package:hadal/features/multiplayer/data/battle_session.dart';
 import 'package:hadal/features/multiplayer/data/race_rewards.dart';
+import 'package:hadal/features/multiplayer/domain/pilot_rank.dart';
 import 'package:hadal/features/multiplayer/domain/race_awards.dart';
 import 'package:hadal/features/multiplayer/domain/ranked_rules.dart';
+import 'package:hadal/features/multiplayer/presentation/rank_emblem.dart';
 import 'package:hadal/features/multiplayer/presentation/victory_card.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -324,6 +327,19 @@ class _Saved extends ConsumerWidget {
         : 'Personal best ${best.toStringAsFixed(3)} s';
   }
 
+  static String _news(RaceRating rating) {
+    final rank = rating.rank;
+    if (rank == null) return 'Placement ${rating.races} of $placementRaces';
+    if (rating.promoted) {
+      return rating.peak == null ? 'Your first rank' : 'New highest rank';
+    }
+    if (rating.streak > 1) return '${rating.streak} wins in a row';
+    return switch (rank.next) {
+      final next? => '${next.from - rating.after} to ${next.label}',
+      null => 'The highest rank',
+    };
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final progress = ref.watch(descentProgressProvider);
@@ -347,19 +363,46 @@ class _Saved extends ConsumerWidget {
             Text('+${summary.lumen}', style: HUi.display(27, color: HUi.lumen)),
             const SizedBox(width: 6),
             Text('Lumens', style: HUi.body(13, color: HUi.lumen)),
-            const Spacer(),
-            if (summary.rating case final rating?)
-              _Rating(rating)
-            else
-              Text(
-                '${summary.wins} ${summary.wins == 1 ? 'win' : 'wins'} in '
-                '${summary.races} ${summary.races == 1 ? 'race' : 'races'}',
-                style: HUi.body(12, color: HUi.mist),
+            const SizedBox(width: 10),
+            // The longest rank next to a large reward still has to fit.
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: switch (summary.rating) {
+                  final rating? => _Rating(rating),
+                  null => Text(
+                    '${summary.wins} ${summary.wins == 1 ? 'win' : 'wins'} in '
+                    '${summary.races} ${summary.races == 1 ? 'race' : 'races'}',
+                    style: HUi.body(12, color: HUi.mist),
+                  ),
+                },
               ),
+            ),
           ],
         ),
         const SizedBox(height: 4),
-        Text(_record, style: HUi.body(13)),
+        Row(
+          children: [
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(_record, style: HUi.body(13)),
+              ),
+            ),
+            if (summary.rating case final rating?) ...[
+              const SizedBox(width: 10),
+              Text(
+                _news(rating),
+                style: HUi.body(
+                  11,
+                  color: rating.promoted ? HUi.gold : HUi.mist,
+                ),
+              ),
+            ],
+          ],
+        ),
         if (ship != null) ...[
           const SizedBox(height: 7),
           ClipRRect(
@@ -384,37 +427,114 @@ class _Saved extends ConsumerWidget {
   }
 }
 
-/// The new rating and what this race did to it.
+/// The new rating, what this race did to it and the rank it gives.
 class _Rating extends StatelessWidget {
   const _Rating(this.rating);
-  final ({int before, int after, int races}) rating;
+  final RaceRating rating;
 
   @override
   Widget build(BuildContext context) {
-    final change = rating.after - rating.before;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
+    final change = rating.after - rating.before, rank = rating.rank;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Text.rich(
-          TextSpan(
-            text: '${rating.after} points  ',
-            children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            if (rank != null) Text(rank.label, style: HUi.body(15)),
+            Text.rich(
               TextSpan(
-                text: '${change < 0 ? '−' : '+'}${change.abs()}',
-                style: TextStyle(color: change < 0 ? HUi.coral : HUi.gold),
+                text: '${rating.after} points  ',
+                children: [
+                  TextSpan(
+                    text: '${change < 0 ? '−' : '+'}${change.abs()}',
+                    style: TextStyle(color: change < 0 ? HUi.coral : HUi.gold),
+                  ),
+                ],
               ),
-            ],
-          ),
-          style: HUi.body(15),
+              style: HUi.body(rank == null ? 15 : 12),
+            ),
+          ],
         ),
-        if (rating.races <= placementRaces)
-          Text(
-            'Placement ${rating.races} of $placementRaces',
-            style: HUi.body(10, color: HUi.mist),
-          ),
+        if (rank != null) ...[
+          const SizedBox(width: 8),
+          rating.promoted
+              ? _Promotion(from: rating.peak, to: rank)
+              : RankEmblem(rank, size: _Promotion.size),
+        ],
       ],
     );
   }
+}
+
+/// The old badge gives way to the new one, once. It stays inside its place in
+/// the results and never covers anything.
+class _Promotion extends StatefulWidget {
+  const _Promotion({required this.from, required this.to});
+
+  /// The highest rating before.
+  final int? from;
+  final PilotRank to;
+  static const size = 38.0;
+
+  @override
+  State<_Promotion> createState() => _PromotionState();
+}
+
+class _PromotionState extends State<_Promotion>
+    with SingleTickerProviderStateMixin {
+  late final _show = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1900),
+  )..forward();
+
+  @override
+  void initState() {
+    super.initState();
+    HadalAudioEngine.instance.playSfx(HadalSfx.lanternTouch);
+  }
+
+  @override
+  void dispose() {
+    _show.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _show,
+    builder: (_, _) {
+      final t = _show.value;
+      if (t < .3) {
+        final gone = Curves.easeIn.transform(t / .3);
+        return Opacity(
+          opacity: 1 - gone,
+          child: Transform.scale(
+            scale: 1 - .3 * gone,
+            child: switch (widget.from) {
+              final from? => RankEmblem(
+                PilotRank.of(from),
+                size: _Promotion.size,
+              ),
+              null => const SizedBox.square(dimension: _Promotion.size),
+            },
+          ),
+        );
+      }
+      final come = ((t - .3) / .35).clamp(0.0, 1.0);
+      return Opacity(
+        opacity: Curves.easeOut.transform(come),
+        child: Transform.scale(
+          scale: .6 + .4 * Curves.easeOutBack.transform(come),
+          child: RankEmblem(
+            widget.to,
+            size: _Promotion.size,
+            shine: ((t - .6) / .4).clamp(0.0, 1.0),
+          ),
+        ),
+      );
+    },
+  );
 }
 
 class _Highlights extends StatelessWidget {

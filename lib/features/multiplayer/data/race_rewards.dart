@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hadal/features/descent/progress/save_sync.dart';
 import 'package:hadal/features/multiplayer/data/hadal_supabase_client.dart';
+import 'package:hadal/features/multiplayer/domain/pilot_rank.dart';
+import 'package:hadal/features/multiplayer/domain/ranked_rules.dart';
 
 /// One race as the database saved it for this pilot.
 class RaceSummary {
@@ -25,8 +27,16 @@ class RaceSummary {
           'before': final int before,
           'after': final int after,
           'races': final int races,
+          'peak': final int? peak,
+          'streak': final int streak,
         } =>
-          (before: before, after: after, races: races),
+          RaceRating(
+            before: before,
+            after: after,
+            races: races,
+            peak: peak,
+            streak: streak,
+          ),
         _ => null,
       };
 
@@ -37,8 +47,40 @@ class RaceSummary {
   /// The best time before this race, over the same laps and rules.
   final double? best;
 
-  /// What a ranked race did to the rating, and how many there were so far.
-  final ({int before, int after, int races})? rating;
+  /// Null unless this race was ranked.
+  final RaceRating? rating;
+}
+
+/// What a ranked race did to the rating.
+class RaceRating {
+  const RaceRating({
+    required this.before,
+    required this.after,
+    required this.races,
+    this.peak,
+    this.streak = 0,
+  });
+  final int before, after;
+
+  /// Ranked races so far, this one included.
+  final int races;
+
+  /// The highest rating before this race. Null while the pilot had no rank.
+  final int? peak;
+
+  /// Ranked wins in a row, up to this race.
+  final int streak;
+
+  /// Null during the placement races.
+  PilotRank? get rank => races < placementRaces ? null : PilotRank.of(after);
+
+  /// Whether the pilot never had a rank this high. Going up and down across
+  /// the same boundary is not celebrated again.
+  bool get promoted {
+    final now = rank, best = peak;
+    if (now == null) return false;
+    return best == null || now.index > PilotRank.of(best).index;
+  }
 }
 
 enum RewardStage {

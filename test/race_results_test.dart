@@ -11,6 +11,7 @@ import 'package:hadal/features/descent/ui/hadal_ui.dart';
 import 'package:hadal/features/multiplayer/data/battle_session.dart';
 import 'package:hadal/features/multiplayer/data/race_rewards.dart';
 import 'package:hadal/features/multiplayer/domain/race_awards.dart';
+import 'package:hadal/features/multiplayer/presentation/rank_emblem.dart';
 import 'package:hadal/features/multiplayer/presentation/race_podium.dart';
 import 'package:hadal/features/multiplayer/presentation/shelf_battle_screen.dart';
 import 'package:hadal/features/multiplayer/presentation/victory_card.dart';
@@ -173,10 +174,55 @@ void main() {
   });
 
   testWidgets('A ranked race shows the new points', (tester) async {
-    for (final (rating, change) in [
-      ((before: 1000, after: 1027, races: 1), '1027 points  +27'),
-      ((before: 1027, after: 1010, races: 2), '1010 points  −17'),
-      ((before: 1300, after: 1300, races: 9), '1300 points  +0'),
+    RaceRating race(
+      int before,
+      int after,
+      int races, [
+      int? peak,
+      int streak = 0,
+    ]) => RaceRating(
+      before: before,
+      after: after,
+      races: races,
+      peak: peak,
+      streak: streak,
+    );
+    for (final (rating, change, rank, news) in [
+      (race(1000, 1027, 1), '1027 points  +27', null, 'Placement 1 of 5'),
+      (race(1027, 1010, 2), '1010 points  −17', null, 'Placement 2 of 5'),
+      (race(1010, 1036, 5), '1036 points  +26', 'Trench', 'Your first rank'),
+      (
+        race(1030, 1041, 9, 1036),
+        '1041 points  +11',
+        'Abyss',
+        'New highest rank',
+      ),
+      // Been there before.
+      (
+        race(1030, 1041, 9, 1060, 1),
+        '1041 points  +11',
+        'Abyss',
+        '119 to Kraken',
+      ),
+      (race(1041, 1038, 9, 1060), '1038 points  −3', 'Trench', '2 to Abyss'),
+      (
+        race(1541, 1552, 90, 1600, 4),
+        '1552 points  +11',
+        'Ocean Sovereign',
+        '4 wins in a row',
+      ),
+      (
+        race(1390, 1401, 40, 1450),
+        '1401 points  +11',
+        'Hadal Elite',
+        '119 to Ocean Sovereign',
+      ),
+      (
+        race(1541, 1530, 90, 1600),
+        '1530 points  −11',
+        'Ocean Sovereign',
+        'The highest rank',
+      ),
     ]) {
       for (final size in const [Size(568, 320), Size(780, 360)]) {
         await tester.pumpWidget(const SizedBox());
@@ -186,7 +232,7 @@ void main() {
           session,
           size: size,
           load: (_) async => RaceSummary(
-            lumen: 60,
+            lumen: 460,
             balance: 480,
             races: 7,
             wins: 1,
@@ -197,13 +243,20 @@ void main() {
         await tester.pump();
         expect(find.textContaining('·  RANKED'), findsOneWidget);
         expect(find.text(change), findsOneWidget);
+        expect(find.text(news), findsOneWidget);
+        await tester.pump(const Duration(seconds: 2));
         expect(
-          find.text('Placement ${rating.races} of 5'),
-          rating.races <= 5 ? findsOneWidget : findsNothing,
+          find.byType(RankEmblem),
+          rank == null ? findsNothing : findsOneWidget,
         );
+        if (rank != null) {
+          expect(find.text(rank), findsOneWidget);
+          final shown = tester.widget<RankEmblem>(find.byType(RankEmblem));
+          expect(shown.rank.label, rank);
+        }
         // The same rivals arrange that race, so it is not for points.
         expect(find.textContaining('UNRANKED'), findsOneWidget);
-        await shot(tester, 'ranked-${rating.races}-${size.width.round()}');
+        await shot(tester, 'ranked-${rating.after}-${size.width.round()}');
         expect(tester.takeException(), isNull);
       }
     }
@@ -215,9 +268,16 @@ void main() {
     expect(RaceSummary.fromJson({...json, 'rating': null}).rating, isNull);
     final rated = RaceSummary.fromJson({
       ...json,
-      'rating': {'before': 1000, 'after': 973, 'races': 1},
-    });
-    expect(rated.rating, (before: 1000, after: 973, races: 1));
+      'rating': {
+        'before': 1000,
+        'after': 973,
+        'races': 6,
+        'peak': 1004,
+        'streak': 0,
+      },
+    }).rating!;
+    expect([rated.before, rated.after, rated.races], [1000, 973, 6]);
+    expect([rated.peak, rated.streak], [1004, 0]);
   });
 
   testWidgets('A long outage is explained and still ends well', (tester) async {

@@ -9,6 +9,7 @@
 \ir ../migrations/20261224194559_race_counts.sql
 \ir ../migrations/20261225010005_race_pairs.sql
 \ir ../migrations/20261225082633_ratings.sql
+\ir ../migrations/20261225121526_rank_progress.sql
 
 create function public.pilot(n integer) returns uuid language sql immutable as
   $$ select ('00000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid $$;
@@ -185,7 +186,7 @@ begin
     raise exception 'another pilot''s rating is visible';
   end if;
   if public.race_summary(current_setting('test.mine')::uuid) -> 'rating'
-    <> '{"before": 1000, "after": 1055, "races": 1}'::jsonb then
+    <> '{"before": 1000, "after": 1055, "races": 1, "peak": null, "streak": 1}'::jsonb then
     raise exception 'summary: %', public.race_summary(current_setting('test.mine')::uuid);
   end if;
   foreach v in array array['update public.pilot_ratings set rating = 9999',
@@ -206,6 +207,37 @@ do $$ begin
   end if;
 end $$;
 reset role;
+
+-- How far a pilot had come before each race, and wins in a row. The placement
+-- races count for the streak but not for the peak. An older race keeps saying
+-- what it said, and quick races change nothing.
+do $$
+declare
+  v_ids uuid[] := array(select gen_random_uuid() from generate_series(1, 8));
+  v_places integer[] := array[1, 1, 0, 1, 1, 1, 2, 1];
+  v_streaks integer[] := array[1, 2, 0, 1, 2, 3, 0, 1];
+  v_after numeric[] := '{}';
+  v_got jsonb;
+  v_peak numeric;
+  i integer;
+begin
+  for i in 1..8 loop
+    perform public.race('ranked', array[180, 180 + i],
+      array[v_places[i], case when v_places[i] = 1 then 2 else 1 end], v_ids[i]);
+    perform public.race('quick', array[180, 180 + i], array[2, 1]);
+    v_after := v_after || round(public.rating(180)::numeric);
+  end loop;
+  perform set_config('request.jwt.claim.sub', public.pilot(180)::text, true);
+  for i in 1..8 loop
+    v_got := public.race_summary(v_ids[i]) -> 'rating';
+    v_peak := (select max(x) from unnest(v_after[5:i - 1]) x);
+    if (v_got ->> 'streak')::integer <> v_streaks[i]
+      or (v_got ->> 'peak')::numeric is distinct from v_peak
+      or (v_got ->> 'after')::numeric <> v_after[i] then
+      raise exception 'race %: % expected % %', i, v_got, v_streaks[i], v_peak;
+    end if;
+  end loop;
+end $$;
 
 -- Many races of the same few pilots saved at the same moment, as two hosts
 -- could do. None may fail or be lost, and each builds on the one before.
