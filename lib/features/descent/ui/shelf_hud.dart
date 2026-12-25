@@ -276,10 +276,7 @@ class _ShelfHudState extends State<_ShelfHud> {
   @override
   Widget build(BuildContext context) {
     final hud = game.hud;
-    final me = game.config.setups.firstWhere(
-      (s) => s.isHuman,
-      orElse: () => game.config.setups.first,
-    );
+    final me = game.mySetup;
     final special =
         (me.loadout?.ship ?? ShipSpec.of(me.pilot.homeShip)).special;
     return Positioned.fill(

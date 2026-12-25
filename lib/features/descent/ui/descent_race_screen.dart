@@ -481,9 +481,9 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> with Widg
                     bottom: 22,
                     child: _SpecialButton(
                       hud: hud,
-                      pilot: _config.setups.firstWhere((x) => x.isHuman).pilot,
+                      pilot: _game.mySetup.pilot,
                       special: () {
-                        final me = _config.setups.firstWhere((x) => x.isHuman);
+                        final me = _game.mySetup;
                         return (me.loadout?.ship ??
                                 ShipSpec.of(me.pilot.homeShip))
                             .special;

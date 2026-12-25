@@ -797,3 +797,13 @@ Practice is one lap on the Sunlit Shelf against AI with the same fair ships as o
 Tested on three screen sizes, for the hand-over from practice, and for wait and ping against a real host on this computer. There is no Ranked button yet, because there is no rating. The next step is version 33 with a new deployment of the host.
 
 The full suite stopped the first release attempt before anything was deployed. A connection that died in the same moment as the first answer to a new search was ignored, and the phone showed a search without a connection. Fixed, with a test that fails without it. The in-memory connection of the rematch tests now delivers an answer after the message it answers, like a real one.
+
+## December 25 | Versions 33 and 34 live
+
+The race host was deployed with protocol `shelf-7.3` and version 33 installed on the A56. Checked there through the cloud host:
+
+- The search showed a connection of 42 ms and kept running while the pilot practised. When two scripted guests joined, practice closed by itself and the race began.
+- The pilot flew the own Shadow Ray online, won in 45.386 s, and the race was saved.
+- The two guests lost their connection for more than 15 seconds and were placed as not finished. They run on the development PC behind the phone's hotspot, which was also short of memory. The phone was not affected.
+
+Fault found only on the phone: the special button named the special of the first seat's ship. Everybody flew the same ship before, so nothing showed it. The host always computed the right special. Fixed in version 34, with a race in the lobby test where the pilot is not in the first seat.

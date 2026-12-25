@@ -336,6 +336,15 @@ class DescentGame extends FlameGame with KeyboardEvents {
   int _worldHeight = 720;
   static const _path=String.fromEnvironment('HADAL_RENDER_PATH',defaultValue:'adaptive');
   FramePolicy policy=FramePolicy();
+
+  /// The pilot of this phone. Online every pilot is human, so the seat counts.
+  RacerSetup get mySetup {
+    if (battle case final online?) return config.setups[online.seat];
+    return config.setups.firstWhere(
+      (s) => s.isHuman,
+      orElse: () => config.setups.first,
+    );
+  }
   RaceMetrics _localMetrics=RaceMetrics();
   RaceMetrics get metrics=>battle?.metrics??_localMetrics;
   final _cadence=WorldCadence();

@@ -55,11 +55,11 @@ class _Search extends BattleSession {
     'type': 'start',
     'v': 1,
     'hz': 60,
-    'seat': 0,
+    'seat': 1,
     'size': 2,
     'seed': 5,
-    'names': ['Diver', 'MARLIN'],
-    'ships': ['rov7', 'viper'],
+    'names': ['MARLIN', 'Diver'],
+    'ships': ['rov7', 'shadowRay'],
     'dnf': 1,
     'combat': 1,
   });
@@ -201,6 +201,9 @@ void main() {
     expect(find.text('on top'), findsNothing);
     expect(race().battle, search);
     expect(find.byType(BattleLaunch), findsOneWidget);
+    // The button shows the special of the own ship, not of the first seat.
+    expect(find.text('ACOUSTIC GHOST'), findsOneWidget);
+    expect(find.text('MAG-WINCH SLINGSHOT'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

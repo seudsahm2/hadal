@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'package:hadal/features/descent/sim/race_sim.dart';
 import 'package:hadal/features/descent/sim/race_entities.dart';
+import 'package:hadal/features/descent/sim/ship_spec.dart';
 import 'package:hadal/features/multiplayer/data/battle_session.dart';
 import 'package:hadal/features/multiplayer/data/battle_transport.dart';
 import '../server/seat_tickets.dart';
@@ -122,6 +123,8 @@ Future<void> _runPeer({
         pilotName: 'Test${math.Random.secure().nextInt(9999999)}',
         invite: invite,
         transport: _DropOnce(),
+        ship: ShipId
+            .values[math.Random.secure().nextInt(ShipId.values.length)],
       );
   final token = await guest(project);
   if (token == null) throw StateError('Test sign-in failed.');
@@ -204,6 +207,7 @@ Future<void> _runPeer({
           'Peak buffered ticks ${client.metrics.maxBuffered}, '
           'playback pauses ${client.playbackPauses}, recoveries ${client.recoveries}',
         );
+        stdout.writeln('Ships: ${client.ships.map((s) => s.name).join(', ')}');
         stdout.writeln(
           'Finish order: ${client.order.map((i) => "P${i + 1}").join(", ")}',
         );
