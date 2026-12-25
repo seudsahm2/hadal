@@ -134,6 +134,9 @@ Future<void> _runRanked({bool phone = false}) async {
       ),
   ];
 
+  // As the host counts them, each pilot alone.
+  final finished = [0, 0];
+
   /// Both sessions, or null when the connection of this computer broke.
   Future<List<BattleSession>?> race({
     required bool ranked,
@@ -169,6 +172,12 @@ Future<void> _runRanked({bool phone = false}) async {
     } catch (error) {
       stdout.writeln('Race did not finish: $error');
       return null;
+    } finally {
+      for (final (i, s) in sessions.indexed) {
+        if (s.stage == BattleStage.finished && s.times[s.seat] != null) {
+          finished[i]++;
+        }
+      }
     }
   }
 
@@ -180,12 +189,15 @@ Future<void> _runRanked({bool phone = false}) async {
     }
     stdout.writeln('Ranked before any race: ${early.error}');
     early.dispose();
-    var done = 0;
-    for (var tries = 0; done < rankedAfter && tries < 8; tries++) {
-      if (await race(ranked: false) != null) {
-        stdout.writeln('Quick Battles finished: ${++done}');
-      }
+    for (
+      var tries = 0;
+      finished.any((n) => n < rankedAfter) && tries < 20;
+      tries++
+    ) {
+      await race(ranked: false);
+      stdout.writeln('Quick Battles finished: $finished');
     }
+    if (finished.any((n) => n < rankedAfter)) return;
     for (var tries = 0; tries < 4; tries++) {
       if (phone) stdout.writeln('READY FOR THE PHONE');
       final last = await race(ranked: true, phone: phone);

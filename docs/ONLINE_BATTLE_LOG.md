@@ -982,7 +982,7 @@ The ranked race with the A56 did not happen. The two guests on this computer los
 - In that moment new connections are slow too: 1.1 instead of 0.07 seconds to open, or 0.6 instead of 0.2 seconds for the first answer. Two reopened connections then got no answer to `back` within five seconds.
 - Computer load was about 20 percent, and it had to send almost nothing twice. In a separate minute, 45 of 45 short connections to the host worked.
 
-This points to the mobile link. It is **not proven**, because nobody recorded on the host whether it sent those answers. That recording is the next step for P05.1, which stays paused. Until then a phone race with guests behind the same hotspot says little about Ranked.
+This pointed to the mobile link, which later turned out to be wrong (see "Scripted guests lose their races because of Windows"). Nobody had recorded on the host whether it sent those answers. That recording is the next step for P05.1, which stays paused. Until then a phone race with guests behind the same hotspot says little about Ranked.
 
 Next: P04.2, matching by skill on the one host.
 
@@ -1033,3 +1033,19 @@ Open in P07.2: champion badges and season history come with the seasons of P12.1
 Next: version 38 for the phone, then P07.4, the pilot profile.
 
 Version 38 is installed over 37 on the A56 (SHA-256 `236B3F40186A34EF9CD3940CD0C0DB3B2B28769BBDDCE886A242B3DC0070966D`), not opened yet.
+
+## December 25 | Scripted guests lose their races because of Windows
+
+The two scripted guests on the PC lost most of their races while the A56 finished every one. The developer doubted that the internet was the reason, and that was right. Real internet, production host b8777df, each run about 85 seconds.
+
+- **Same race, same moment.** Four guests in one race. Two connected through Linux (WSL) on the PC, two through Windows. The Linux pair finished without a single reconnect. Both Windows guests lost the connection twice and did not finish.
+- Before that, races through Windows froze in 4 of 4 runs and through Linux in 1 of 5.
+- **Not the host.** While a Windows guest received nothing, its inputs kept reaching the host, with gaps of about 50 ms in several races, and the host's race clock ran on time.
+- **Not the way to the host.** During one silence of 8.4 seconds the same PC asked the same address 20 times a second over ordinary connections, and none paused for more than 0.6 seconds.
+- **Short freezes of the mobile link do exist.** In one run the phone itself, the PC and every server paused together, 1.3 seconds at the longest. The game keeps a connection for 1.5 seconds of silence, so this rarely costs a reconnect. The one Linux run that dropped had such a pause of 1.5 seconds.
+
+Not known: which part of Windows holds the data back. Recording its packets needs administrator rights. It concerns this PC and its test guests, no player and no code of the game, so nothing in the game changed.
+
+From now on scripted guests connect through Linux. Failed races of Windows guests say nothing about the game. The peer tool now counts finished races for each guest, because Ranked opens for each pilot separately.
+
+Next: a ranked race of the A56 against two scripted guests, then P07.4, the pilot profile.
