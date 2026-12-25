@@ -7,19 +7,48 @@ enum GraphicsPreference { auto, battery, quality }
 /// All durations are monotonic microseconds. Raster and UI work overlap.
 class FramePolicy {
   FramePolicy({this.mode = GraphicsPreference.auto, int initial = 1}) {
-    level = mode == GraphicsPreference.battery
+    _level = mode == GraphicsPreference.battery
         ? 3
         : mode == GraphicsPreference.quality
         ? 0
         : initial.clamp(0, 3);
     if (mode == GraphicsPreference.battery ||
         (mode == GraphicsPreference.auto && initial >= 3)) {
-      target = 30;
+      _target = 30;
     }
   }
   final GraphicsPreference mode;
-  late int level;
-  int target = 60;
+  late int _level;
+  int _target = 60;
+  int _status = 0, _heat = 0, _cooler = 0;
+
+  /// What the drawing load alone asks for. Heat passes, so a cool phone must
+  /// not start its next race with the detail of a hot one.
+  int get loadLevel => _level;
+  int get level => math.max(_level, const [0, 0, 2, 3, 4][_heat]);
+  int get status => _status;
+  int get target => _heat == 4 ? 30 : _target;
+
+  /// Android's thermal status, from 0 for cool to 6 for shutting down. Less
+  /// detail makes less heat, before Android slows the whole phone. The picture
+  /// drops to 30 FPS only at 4, or when frames really take too long.
+  void heat(int status) => _status = status.clamp(0, 4);
+
+  /// Rises at once. Falls after the phone stayed cooler for 30 seconds, so the
+  /// picture does not keep changing at the border between two states.
+  void _followHeat(int t) {
+    if (_status >= _heat) _cooler = 0;
+    if (_status == _heat) return;
+    if (_status < _heat) {
+      if (_cooler == 0) _cooler = t;
+      if (t - _cooler < 30000000) return;
+      _cooler = 0;
+    }
+    final before = (level, target), warmer = _status > _heat;
+    _heat = _status;
+    if ((level, target) != before) _change(warmer ? 'warm phone' : 'cooler phone', t);
+  }
+
   double get scenery => const [0.0, .22, .62, .93, 1.0][level];
   int get pixelBudget => const [1350000, 900000, 670000, 470000, 315000][level];
   int height(double aspect, double nativeHeight) {
@@ -34,7 +63,7 @@ class FramePolicy {
   int windows = 0;
   void resetWindow() {
     _samples.clear();
-    _last = _start = _next = _over = _clear = _hold = 0;
+    _last = _start = _next = _over = _clear = _hold = _cooler = 0;
   }
 
   void _change(String why, int now) {
@@ -46,7 +75,7 @@ class FramePolicy {
   }
 
   void pressure() {
-    level = 4;
+    _level = 4;
     _change('memory pressure', _last);
   }
 
@@ -54,6 +83,7 @@ class FramePolicy {
     if (t <= _last) return;
     final gap = _last == 0 ? 0 : t - _last;
     _last = t;
+    _followHeat(t);
     if (_start == 0) {
       _start = t;
       _next = t + 3000000;
@@ -97,9 +127,9 @@ class FramePolicy {
     if (t < _hold) return;
     if (severe || _over >= 2) {
       if (level < 4) {
-        level++;
+        _level = level + 1;
       } else if (target == 60) {
-        target = 30;
+        _target = 30;
       } else {
         return;
       }
@@ -107,13 +137,14 @@ class FramePolicy {
     } else if (_clear != 0 &&
         t - _clear >= 12000000 &&
         mode != GraphicsPreference.battery) {
-      if (target == 30) {
-        target = 60;
-      } else if (level > 0) {
-        level--;
-      } else {
-        return;
+      final before = (level, target);
+      if (_target == 30) {
+        _target = 60;
+      } else if (_level > 0) {
+        _level--;
       }
+      // Heat may still hold the picture where it is.
+      if ((level, target) == before) return;
       _change('sustained headroom', t);
     }
   }

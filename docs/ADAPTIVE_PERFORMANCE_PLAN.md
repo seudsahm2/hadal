@@ -14,7 +14,13 @@ Run `dart --packages=.dart_tool/package_config.json tools/shelf_replay.dart --re
 
 The A05 missed 30 FPS on the first adaptive beta. See the build 4 measurement in ONLINE_BATTLE_LOG.md. Budget levels 3–4 now use the already bundled lightweight mesh of the same ship and fewer wake samples. The HUD and local marker stay at display resolution. The marker follows the rendered pose even on a reused frame. The last six summaries are available via Graphics → Race Stats after leaving a race. They retain no JWT, room code, or player names. Keep the device-specific measurements separate from policy thresholds.
 
-For an Android compositor check use `python tools/shelf_present.py SERIAL --seconds 20 --tag auto` during the race. The script uses the HADAL layer only, rejects partial capture and saves time stamps to build. This includes reused world images, so compare with the world's draw rate in Race Stats. The controller does not yet read thermal sensors or choose higher refresh modes. Measurements on live traffic alone cannot establish regression or improvement across two different scenes.
+For an Android compositor check use `python tools/shelf_present.py SERIAL --seconds 20 --tag auto` during the race. The script uses the HADAL layer only, rejects partial capture and saves time stamps to build. This includes reused world images, so compare with the world's draw rate in Race Stats. The controller does not choose higher refresh modes. Measurements on live traffic alone cannot establish regression or improvement across two different scenes.
+
+## Version 30 heat signal
+
+On Android 10 and later `MainActivity` passes the thermal status to `PhoneHeat`. Status 2 draws at most level 2, status 3 at most level 3, and status 4 level 4 at 30 FPS. The steps apply at once and end after the phone stayed cooler for 30 seconds. They apply to Quality and Battery Saver too. The saved starting level leaves heat out, so a cool phone does not start the next race with the detail of a hot one. Phones without the signal keep the frame measurements alone.
+
+Try it with `adb shell cmd thermalservice override-status 3` and end with `adb shell cmd thermalservice reset`.
 
 ## Local rendering benchmark
 

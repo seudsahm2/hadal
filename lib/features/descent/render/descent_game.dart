@@ -1,5 +1,6 @@
 import '../../multiplayer/data/race_metrics.dart';
 import 'frame_policy.dart';
+import 'phone_heat.dart';
 import 'graphics_settings.dart';
 import 'dart:io' show GZipCodec;
 import 'dart:math' as math;
@@ -598,7 +599,7 @@ class DescentGame extends FlameGame with KeyboardEvents {
     if(size.y>0 && size.x>0){
       final aspect=size.x/size.y;
       resetFrameHistory();
-      if(_aspect==0 || (_aspect>2)!=(aspect>2))policy=GraphicsSettings.create(aspect);
+      if(_aspect==0 || (_aspect>2)!=(aspect>2))policy=GraphicsSettings.create(aspect)..heat(PhoneHeat.status.value);
       _aspect=aspect;
     }
     _vignette.shader = ui.Gradient.radial(

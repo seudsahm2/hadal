@@ -19,7 +19,7 @@ Before distribution, record changes and compatibility, run tests and check, buil
 
 ## 1.1.0-beta.29+30
 
-Private Android profile. Leaving before the start no longer cancels the race for the others, and a pilot left alone searches on by itself. Protocol `shelf-6.2`. Requires the matching race host, and that host refuses version 29 and older.
+Private Android profile. Leaving before the start no longer cancels the race for the others, and a pilot left alone searches on by itself. A warm phone gets less detail before Android has to slow it down. Protocol `shelf-6.2`. Requires the matching race host, and that host refuses version 29 and older.
 
 ## 1.1.0-beta.28+29
 

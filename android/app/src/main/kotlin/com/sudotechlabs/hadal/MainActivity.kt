@@ -4,12 +4,15 @@ import android.content.Context
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private var raceLink: WifiManager.WifiLock? = null
+    private var heat: MethodChannel? = null
+    private var stopHeat: (() -> Unit)? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -21,6 +24,25 @@ class MainActivity : FlutterActivity() {
                     result.notImplemented()
                 }
             }
+        heat = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hadal/heat").apply {
+            setMethodCallHandler { call, result ->
+                if (call.method == "watch") {
+                    watchHeat()
+                    result.success(null)
+                } else {
+                    result.notImplemented()
+                }
+            }
+        }
+    }
+
+    /** Android reports the present state at once, and then every change. */
+    private fun watchHeat() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || stopHeat != null) return
+        val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+        val listener = PowerManager.OnThermalStatusChangedListener { heat?.invokeMethod("status", it) }
+        power.addThermalStatusListener(mainExecutor, listener)
+        stopHeat = { power.removeThermalStatusListener(listener) }
     }
 
     /**
@@ -48,6 +70,9 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         holdRaceLink(false)
+        stopHeat?.invoke()
+        stopHeat = null
+        heat = null
         super.onDestroy()
     }
 

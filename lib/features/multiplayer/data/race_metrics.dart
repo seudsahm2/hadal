@@ -114,7 +114,7 @@ class RaceMetrics {
         : (worldDraws * 1000000 / elapsed).toStringAsFixed(1);
     final details = p == null
         ? ''
-        : '\nWorld $world FPS  ·  ${p.mode.name}  L${p.level}  ·  ${p.target} target\n${p.changes.isEmpty ? 'Balanced load' : p.changes.last}';
+        : '\nWorld $world FPS  ·  ${p.mode.name}  L${p.level}  ·  ${p.target} target  ·  Heat ${p.status}\n${p.changes.isEmpty ? 'Balanced load' : p.changes.last}';
     final network = _packets.isEmpty
         ? ''
         : 'Input to server reply ${_p95(_acks)}\nPacket interval ${_p95(_packets)}\nPeak buffered ticks $maxBuffered  ·  Empty frames $starvedFrames\n${timing.report()}';

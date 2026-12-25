@@ -1,5 +1,6 @@
 import 'package:hadal/core/ui/tap_gate.dart';
 import 'package:hadal/features/multiplayer/data/battle_session.dart';
+import '../render/phone_heat.dart';
 import 'dart:ui' as timings show FrameTiming, FramePhase;
 import 'dart:async';
 import 'dart:math' as math;
@@ -76,6 +77,9 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> with Widg
     _event = widget.event;
     _game = DescentGame(config: _config, onRaceComplete: _onComplete, battle: widget.battle);
     WidgetsBinding.instance.addTimingsCallback(_measure);
+    PhoneHeat.status.addListener(_heat);
+    PhoneHeat.watch();
+    _heat();
   }
 
   @override
@@ -98,6 +102,7 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> with Widg
     }
   }
 
+  void _heat()=>_game.policy.heat(PhoneHeat.status.value);
   bool _foreground=true;
   @override
   void didHaveMemoryPressure() => _game.resetFrameHistory(memory:true);
@@ -121,6 +126,7 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> with Widg
     WidgetsBinding.instance.removeObserver(this);
     _game.saveGraphics();
     WidgetsBinding.instance.removeTimingsCallback(_measure);
+    PhoneHeat.status.removeListener(_heat);
     _touch.dispose();
     _steerValue.dispose();
     super.dispose();

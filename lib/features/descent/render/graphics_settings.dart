@@ -35,7 +35,7 @@ class GraphicsSettings {
   static Future<void> save(FramePolicy policy, double aspect) async {
     if (policy.windows < 12 || policy.mode != GraphicsPreference.auto) return;
     final key = slot(aspect);
-    final level = policy.level.clamp(0, 3);
+    final level = policy.loadLevel.clamp(0, 3);
     if (_store.readMap(key)?['level'] != level) {
       await _store.writeMap(key, {'level': level});
     }

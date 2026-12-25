@@ -81,6 +81,76 @@ void main() {
     }
   });
 
+  group('A warm phone', () {
+    late FramePolicy p;
+    var t = 0;
+    void run(int seconds, [int cost = 4000]) {
+      for (var i = 0; i < seconds * 60; i++) {
+        p.frame(t += 16667, cost, cost);
+      }
+    }
+
+    test('draws less before Android has to slow it down', () {
+      p = FramePolicy(initial: 0, mode: GraphicsPreference.quality);
+      run(5);
+      expect((p.level, p.target), (0, 60));
+      for (final (status, level, target) in [
+        (1, 0, 60),
+        (2, 2, 60),
+        (3, 3, 60),
+        (4, 4, 30),
+        (6, 4, 30),
+      ]) {
+        p.heat(status);
+        run(1);
+        expect((p.level, p.target), (level, target), reason: '$status');
+      }
+      expect(p.changes.last, contains('warm phone'));
+    });
+
+    test('gets its picture back only after it stayed cooler', () {
+      p = FramePolicy(initial: 0)..heat(3);
+      run(60);
+      expect(p.level, 3);
+      // Moving over the border and back changes nothing on screen.
+      for (var i = 0; i < 6; i++) {
+        p.heat(i.isEven ? 2 : 3);
+        run(20);
+      }
+      expect(p.changes, hasLength(1));
+      p.heat(0);
+      run(29);
+      expect(p.level, 3);
+      run(2);
+      expect(p.level, 0);
+    });
+
+    test('still draws less when the frames take too long', () {
+      p = FramePolicy(initial: 0)..heat(2);
+      run(5);
+      expect(p.level, 2);
+      run(20, 22000);
+      expect((p.level, p.target), (4, 30));
+      // Cooling down does not hide that this phone is slow.
+      p.heat(0);
+      run(40, 22000);
+      expect((p.level, p.target), (4, 30));
+    });
+
+    test('does not make the next race start with less detail', () {
+      p = FramePolicy(initial: 1)..heat(3);
+      run(8);
+      expect(p.level, 3);
+      expect(p.loadLevel, 1);
+    });
+
+    test('without a signal nothing changes', () {
+      p = FramePolicy();
+      run(8);
+      expect((p.level, p.target, p.changes.length), (1, 60, 0));
+    });
+  });
+
   test(
     'A battery target survives recovery and is independent of presentation rate',
     () {
