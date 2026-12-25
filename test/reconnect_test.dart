@@ -234,7 +234,16 @@ void main() {
     await me.killed();
     await until(() => trial.logged('detached'));
     await trial.play(300);
-    await me.join();
+    // The race does not wait while the app connects and says who it is.
+    final joining = me.join();
+    while (const {
+      BattleStage.connecting,
+      BattleStage.queued,
+    }.contains(me.session.stage)) {
+      await trial.play(6);
+    }
+    await joining;
+    expect(me.session.error, isEmpty);
     await until(() => me.session.stage == BattleStage.loading, 'assignment');
     expect(me.session.returning, isTrue);
     expect(me.session.seat, seat);
@@ -286,6 +295,43 @@ void main() {
       return me.session.stage == BattleStage.finished;
     }, 'result');
     agreed(trial);
+  });
+
+  test(
+    'two phones of one pilot do not take the seat from each other',
+    () async {
+      final trial = await Trial.race(2);
+      final me = trial.phones.first;
+      await me.line.drop();
+      await until(() => me.session.reconnecting);
+      // Another phone joins during the outage and gets the race.
+      final tablet = Phone(trial.host.port, me.pilot);
+      addTearDown(tablet.session.dispose);
+      await tablet.join();
+      await until(() => tablet.session.stage == BattleStage.loading);
+      // The first one was faster to come back than the other to load.
+      me.line.down = false;
+      await until(() => !me.session.reconnecting);
+      await until(() => tablet.session.stage == BattleStage.failed);
+      expect(tablet.session.error, contains('another phone'));
+      await trial.finish();
+      agreed(trial);
+    },
+  );
+
+  test('a new connection does not stretch the fifteen seconds', () async {
+    final trial = await Trial.race(3);
+    final me = trial.phones.removeAt(0);
+    await me.killed();
+    await until(() => trial.logged('detached'));
+    trial.steps(600);
+    final ticket = await BattleTransport(trial.host.port).ticket(me.pilot);
+    final idle = await BattleTransport(trial.host.port).open(ticket);
+    idle.listen((_) {});
+    await idle.close();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    trial.steps(300);
+    expect(trial.logged('departed'), isTrue);
   });
 
   test('leaving arrives although the race is still streaming in', () async {

@@ -119,6 +119,7 @@ Future<void> _runPeer({
       BattleSession(
         pilotName: 'Test${math.Random.secure().nextInt(9999999)}',
         invite: invite,
+        transport: _DropOnce(),
       );
   final token = await guest(project);
   if (token == null) throw StateError('Test sign-in failed.');

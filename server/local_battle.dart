@@ -259,14 +259,23 @@ class LocalRaceHost {
   /// network cannot say so, and must not wait until the host notices.
   void _replace(String id) {
     _ready.remove(id);
-    final old = _clients[id];
-    if (old == null) return;
+    if (_clients[id] case final old?) {
+      _leave(id, old);
+      _supersede(old);
+    }
+    // This app knows nothing of a race that still runs, so nothing of it may
+    // be sent before the app has loaded the course.
+    _seats[id]?.loading = true;
+  }
+
+  /// Tells an app that another connection has its place. A phone that opened
+  /// the other one itself no longer listens here.
+  void _supersede(WebSocket old) {
     try {
       old.add(jsonEncode({'type': 'replaced'}));
     } on StateError {
       // Already gone.
     }
-    _leave(id, old);
     old.close(4003);
   }
 
@@ -291,9 +300,11 @@ class LocalRaceHost {
     }
     final old = _clients[id];
     _clients[id] = ws;
-    if (!identical(old, ws)) old?.close();
+    if (old != null && !identical(old, ws)) _supersede(old);
     room.neutralize(id);
     seat.expires = room.finished ? _ticks + holdSeconds * 60 : null;
+    // A phone that has seen part of the race has its course.
+    if (after > 0) seat.loading = false;
     // Still loading the course: everything follows once it says "loaded".
     final missed = !seat.loading && after < room.frameTo;
     ws.add(
@@ -561,7 +572,7 @@ class LocalRaceHost {
       }
       seat.room.neutralize(id);
       _timing[seat.room]?.detach(seat.room.members.indexOf(id));
-      seat.expires = _ticks + holdSeconds * 60;
+      seat.expires ??= _ticks + holdSeconds * 60;
       _trace(
         seat.room,
         'detached seat=${seat.room.members.indexOf(id)} expires=${seat.expires}',
