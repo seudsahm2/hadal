@@ -1143,4 +1143,12 @@ Tests: the database test `friends`, where 23 deliberate faults were each caught,
 
 Version 42 is installed over 41 on the A56 (SHA-256 `372D8C87329BFF26B9C46489DD100F051B87A39E3A08FCE3DFE0A89AED933487`), progress kept. Friends have not been tried on a phone yet. The A17 still has version 41. The picture tool `descent_ui_snapshot_test` ran into its ten minutes again, as with version 35, all other affected tests passed.
 
+**First try on the A56, version 42.** The developer sent a real friend request and found it slow. The database log shows the request at 17:39:27.98 UTC, answered in 0.25 s, and the next question of the phone only 8.7 s later, a stall on its connection. The game told the answer only after loading all lists again, so it waited for a second trip, and showed nothing until then.
+
+- The answer is now told when it arrives. The lists follow on their own.
+- A tap shows at once: the pilot reads "One moment…" and cannot be tapped twice, an invite put away disappears, the name dialog says SENDING.
+- The name dialog stays open until the answer, so a wrong name is corrected where it was typed.
+
+Two new tests and four deliberate faults, each caught. This is in the code after version 42 and comes to the phones with the next one. The stall itself belongs to the connection and is not explained.
+
 Next: two phones with this version, then P08.3, quick messages, mute and report.

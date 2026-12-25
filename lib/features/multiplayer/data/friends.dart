@@ -153,13 +153,31 @@ class FriendsWatch extends AutoDisposeAsyncNotifier<FriendsHome> {
     if (next.hasValue || !state.hasValue) state = next;
   }
 
-  /// Changes something and shows the result. Throws without a connection.
+  /// Changes something about one pilot. The answer does not wait for the lists,
+  /// because on a weak connection every question can take seconds. Until they
+  /// are new too, the pilot is in [friendsBusyProvider]. Throws without a
+  /// connection.
   Future<String?> act(String function, Map<String, Object?> params) async {
-    final answer = await ref.read(friendCallProvider)(function, params);
-    if (!_gone) await refresh();
-    return answer as String?;
+    final name = params['p_name']! as String;
+    final busy = ref.read(friendsBusyProvider.notifier);
+    void done() {
+      if (busy.mounted) busy.update((names) => {...names}..remove(name));
+    }
+
+    busy.update((names) => {...names, name});
+    try {
+      final answer = await ref.read(friendCallProvider)(function, params);
+      unawaited(_gone ? Future.sync(done) : refresh().whenComplete(done));
+      return answer as String?;
+    } catch (_) {
+      done();
+      rethrow;
+    }
   }
 }
+
+/// Pilots about whom something was just asked. Another tap waits for that.
+final friendsBusyProvider = StateProvider<Set<String>>((ref) => const {});
 
 final friendsProvider =
     AsyncNotifierProvider.autoDispose<FriendsWatch, FriendsHome>(

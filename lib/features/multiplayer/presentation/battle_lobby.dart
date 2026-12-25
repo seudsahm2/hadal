@@ -307,7 +307,11 @@ class _Modes extends ConsumerWidget {
 
   /// Private rooms, or the way into the one a friend waits in.
   List<Widget> _friends(BuildContext context, WidgetRef ref) {
-    final invite = friendsOnScreen(context, ref)?.invites.firstOrNull;
+    final busy = ref.watch(friendsBusyProvider);
+    final invite = friendsOnScreen(
+      context,
+      ref,
+    )?.invites.where((i) => !busy.contains(i.name)).firstOrNull;
     if (invite != null) {
       return [
         HLabel(

@@ -27,6 +27,9 @@ class ComparePilotsScreen extends ConsumerWidget {
     if (home == null || !home.named || home.blocked.contains(name)) {
       return const SizedBox();
     }
+    if (ref.watch(friendsBusyProvider).contains(name)) {
+      return Text('One moment…', style: HUi.body(12, color: HUi.mist));
+    }
     if (home.waiting.contains(name)) {
       return Text('Friend request sent', style: HUi.body(12, color: HUi.mist));
     }

@@ -26,6 +26,7 @@ class _Database {
   Map<String, dynamic>? home = page();
   Object? answer = 'sent';
   bool offline = false;
+  Duration trip = const Duration(milliseconds: 50);
 
   /// Answers of friend_home that are given by hand, the oldest first.
   List<Completer<Object?>>? held;
@@ -45,7 +46,7 @@ class _Database {
     if (offline) throw TimeoutException('offline');
     if (function != 'friend_home') {
       final now = answer;
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await Future<void>.delayed(trip);
       return now;
     }
     if (held case final held?) {
@@ -303,6 +304,65 @@ void main() {
     expect(find.text('MARLIN'), findsOneWidget);
   });
 
+  testWidgets('An answer does not wait for the lists after it', (tester) async {
+    db.home = _Database.page(asking: ['MARLIN', 'KELP']);
+    await openFriends(tester);
+    await tap(tester, find.textContaining('Requests'));
+    db
+      ..held = []
+      ..answer = 'friends';
+    await tester.tap(labelled('Accept MARLIN'));
+    await tester.pump();
+    // The tap shows at once, and only for this pilot.
+    expect(find.text('One moment…'), findsOneWidget);
+    expect(find.text('Asks to be friends'), findsOneWidget);
+    await tester.tap(labelled('Accept MARLIN'), warnIfMissed: false);
+    await settle(tester);
+    expect(find.text('You and MARLIN are friends.'), findsOneWidget);
+    expect(find.text('One moment…'), findsOneWidget);
+    expect(db.acts, hasLength(1));
+    db.held!.single.complete(
+      _Database.page(friends: [friend('MARLIN')], asking: ['KELP']),
+    );
+    await settle(tester);
+    expect(find.text('One moment…'), findsNothing);
+    expect(find.text('MARLIN'), findsNothing);
+
+    // Without a connection the pilot can try again.
+    db
+      ..held = null
+      ..offline = true;
+    await tap(tester, labelled('Accept KELP'));
+    expect(find.text('One moment…'), findsNothing);
+    expect(find.text('Asks to be friends'), findsOneWidget);
+  });
+
+  testWidgets('A wrong name is corrected where it was typed', (tester) async {
+    db.trip = const Duration(seconds: 3);
+    await openFriends(tester);
+    await tap(tester, find.text('ADD FRIEND'));
+    await tester.enterText(find.byType(TextField), 'MARLLIN');
+    db.answer = 'unknown';
+    await tap(tester, find.text('ASK'));
+    expect(find.text('SENDING…'), findsOneWidget);
+    await tap(tester, find.text('SENDING…'));
+    expect(db.acts, hasLength(1));
+    await tester.pump(db.trip);
+    await settle(tester);
+    expect(find.text('There is no pilot called MARLLIN.'), findsOneWidget);
+    expect(find.text('ASK'), findsOneWidget);
+
+    // Closed before the answer came.
+    db.answer = 'sent';
+    await tester.enterText(find.byType(TextField), 'MARLIN');
+    await tap(tester, find.text('ASK'));
+    await tap(tester, find.text('CANCEL'));
+    expect(find.byType(TextField), findsNothing);
+    await tester.pump(db.trip);
+    await settle(tester);
+    expect(find.text('Request sent to MARLIN.'), findsOneWidget);
+  });
+
   test('every answer has its own words', () {
     final asked = {
       for (final a in [
@@ -490,7 +550,13 @@ void main() {
     }
     db.answer = null;
     db.home = _Database.page();
-    await tap(tester, find.text('NOT NOW'));
+    db.trip = const Duration(seconds: 3);
+    await tester.tap(find.text('NOT NOW'));
+    await tester.pump();
+    // Gone at once, whatever the connection does.
+    expect(find.text('CREATE ROOM'), findsOneWidget);
+    await tester.pump(db.trip);
+    await settle(tester);
     expect(db.acts.single.$1, 'dismiss_invite');
     expect(find.text('CREATE ROOM'), findsOneWidget);
   });

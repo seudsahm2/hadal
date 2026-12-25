@@ -26,12 +26,14 @@ Future<void> actOnFriend(
     said = _offline;
   }
   if (!context.mounted || stillHere?.call() == false) return;
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(content: Text(said), duration: const Duration(seconds: 2)),
-    );
+  _say(context, said);
 }
+
+void _say(BuildContext context, String text) => ScaffoldMessenger.of(context)
+  ..hideCurrentSnackBar()
+  ..showSnackBar(
+    SnackBar(content: Text(text), duration: const Duration(seconds: 2)),
+  );
 
 Future<void> askFriend(BuildContext context, WidgetRef ref, String name) =>
     actOnFriend(context, ref, 'ask_friend', {
@@ -69,11 +71,18 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
   int page = 1;
 
   Future<void> _add() async {
-    final name = await showDialog<String>(
+    final said = await showDialog<String>(
       context: context,
-      builder: (_) => const _NameDialog(),
+      builder: (_) => _NameDialog(
+        ask: (name) => ref.read(friendsProvider.notifier).act('ask_friend', {
+          'p_name': name,
+        }),
+        closed: (text) {
+          if (mounted) _say(context, text);
+        },
+      ),
     );
-    if (name != null && mounted) await askFriend(context, ref, name);
+    if (said != null && mounted) _say(context, said);
   }
 
   Future<void> _more(String name, {required bool friend}) async {
@@ -396,7 +405,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
   );
 }
 
-class _Row extends StatelessWidget {
+class _Row extends ConsumerWidget {
   const _Row(
     this.name, {
     required this.detail,
@@ -410,7 +419,15 @@ class _Row extends StatelessWidget {
   final int? points;
 
   @override
-  Widget build(BuildContext context) => HSurface(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final busy = ref.watch(friendsBusyProvider).contains(name);
+    return IgnorePointer(
+      ignoring: busy,
+      child: Opacity(opacity: busy ? .5 : 1, child: _surface(busy)),
+    );
+  }
+
+  Widget _surface(bool busy) => HSurface(
     cut: 8,
     padding: const EdgeInsets.symmetric(horizontal: 10),
     child: Row(
@@ -429,7 +446,7 @@ class _Row extends StatelessWidget {
                 child: Text(name, style: HUi.body(15)),
               ),
               Text(
-                detail,
+                busy ? 'One moment…' : detail,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: HUi.body(10, color: accent),
@@ -444,7 +461,11 @@ class _Row extends StatelessWidget {
 }
 
 class _NameDialog extends StatefulWidget {
-  const _NameDialog();
+  const _NameDialog({required this.ask, required this.closed});
+  final Future<String?> Function(String name) ask;
+
+  /// Told the answer when the pilot did not wait for it here.
+  final void Function(String text) closed;
 
   @override
   State<_NameDialog> createState() => _NameDialogState();
@@ -453,11 +474,34 @@ class _NameDialog extends StatefulWidget {
 class _NameDialogState extends State<_NameDialog> {
   String name = '';
   String? error;
+  bool sending = false;
 
-  void _send() {
+  /// Stays open until the answer is there, so a wrong name can be corrected.
+  Future<void> _send() async {
+    if (sending) return;
     final wanted = name.trim();
-    if (validPilotName(wanted)) return Navigator.pop(context, wanted);
-    setState(() => error = 'That is not a pilot name');
+    if (!validPilotName(wanted)) {
+      return setState(() => error = 'That is not a pilot name');
+    }
+    setState(() {
+      sending = true;
+      error = null;
+    });
+    var sent = false;
+    String said;
+    try {
+      final answer = await widget.ask(wanted);
+      sent = answer == 'sent' || answer == 'friends';
+      said = askedText(wanted, answer);
+    } catch (_) {
+      said = _offline;
+    }
+    if (!mounted) return widget.closed(said);
+    if (sent) return Navigator.pop(context, said);
+    setState(() {
+      sending = false;
+      error = said;
+    });
   }
 
   @override
@@ -471,6 +515,7 @@ class _NameDialogState extends State<_NameDialog> {
       decoration: InputDecoration(
         labelText: 'Pilot name',
         errorText: error,
+        errorMaxLines: 2,
         helperText: 'Exactly as it is written in the game.',
       ),
       onChanged: (v) => name = v,
@@ -481,7 +526,10 @@ class _NameDialogState extends State<_NameDialog> {
         onPressed: () => Navigator.pop(context),
         child: const Text('CANCEL'),
       ),
-      FilledButton(onPressed: _send, child: const Text('ASK')),
+      FilledButton(
+        onPressed: sending ? null : _send,
+        child: Text(sending ? 'SENDING…' : 'ASK'),
+      ),
     ],
   );
 }
