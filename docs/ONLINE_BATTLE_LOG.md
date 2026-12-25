@@ -1206,4 +1206,6 @@ Live as 20261225195815 with the fingerprints of the tested functions. Tried ther
 
 Tests: the database test `rivals` with 21 deliberate faults, all database tests, and four new or extended cases in `test/friends_test.dart` on three screen sizes with nine deliberate faults, each caught after one gap was closed. The affected tests of lobby, messages, comparison, results and leaderboards passed.
 
-Next: version 44 on a phone, then P10.1, consent, age and store rules.
+Version 44 is installed over 43 on the A07 (SHA-256 `372D7315EC6476CE7A59E2D98A7AF4BA666895861CDDDF9497FE672E33DD62D6`), progress kept. The A56 still has 43. Rivals have not been tried on a phone yet.
+
+Next: rivals, friends and messages on two phones, and P10.1, consent, age and store rules. Seen there already: the consent code starts the ads in every case, also when the question fails, and the app identifier for ads is the public test one.
