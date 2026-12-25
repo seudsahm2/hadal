@@ -38,6 +38,12 @@ int fingerprint(int seed, int pilots) {
       hash = ((hash ^ unit) * 0x01000193) & 0xffffffff;
     }
   }
+  // Saved with the race and paid out, so a replay must repeat them too.
+  for (final r in room.sim.racers) {
+    for (final n in [r.lumen, r.escapes]) {
+      hash = ((hash ^ n) * 0x01000193) & 0xffffffff;
+    }
+  }
   return hash;
 }
 
@@ -47,7 +53,7 @@ void main() {
     // and hosts of different versions would play different races together.
     expect(
       [raceRules, fingerprint(11, 6), fingerprint(29, 2), fingerprint(73, 4)],
-      [3, 3896694418, 1451283371, 3526515842],
+      [4, 542628987, 3022360605, 394727259],
     );
   });
 

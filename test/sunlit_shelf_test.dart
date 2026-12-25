@@ -382,6 +382,19 @@ void main() {
       sim.step();
       for (final r in sim.racers) {
         expect(r.stunned, action == 'none', reason: action);
+        // Flying clear of the jaws pays. Sitting behind a shield does not.
+        final flown = action == 'high' || action == 'roll';
+        expect(r.escapes, flown ? 1 : 0, reason: action);
+        expect(r.lumen, flown ? jaw.escapeReward : 0, reason: action);
+        expect(
+          [
+            for (var i = 0; i < sim.events.count; i++)
+              if (sim.events[i].type == RaceEventType.dragonEscape)
+                sim.events[i].racer,
+          ].where((i) => i == r.index),
+          hasLength(flown ? 1 : 0),
+          reason: action,
+        );
         if (action == 'none') {
           expect(r.hull, lessThan(r.maxHull - 15));
           expect(r.vy, lessThan(700));

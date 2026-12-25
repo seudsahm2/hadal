@@ -45,6 +45,7 @@ part 'sunlit_shelf.dart';
 part 'shelf_passages.dart';
 part 'shelf_jelly.dart';
 part 'reef_guardian.dart';
+part 'guardian_water.dart';
 part 'shelf_crossings.dart';
 part 'shelf_landmarks.dart';
 part 'structure_mesh.dart';
@@ -957,6 +958,11 @@ class DescentGame extends FlameGame with KeyboardEvents {
           if (mine) _sfx(HadalSfx.dragonSlam);
         case RaceEventType.dragonStagger:
           if (mine) hud.showToast('GUARDIAN STUNNED  +50 LUMEN', DescentColors.gold);
+        case RaceEventType.dragonEscape:
+          if (mine) {
+            _sfx(HadalSfx.graze);
+            hud.showToast('CLOSE ESCAPE  +${e.kind} LUMEN', DescentColors.gold);
+          }
         case RaceEventType.flightMove:
           final move=FlightMove.values[e.kind];
           final color=move==FlightMove.brake ? const Color(0xffffc081) : const Color(0xff86f7f3);

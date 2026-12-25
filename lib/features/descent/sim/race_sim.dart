@@ -589,11 +589,12 @@ class RaceSim {
         p.strike(time);
         events.add(RaceEventType.dragonBite, r.index, p.eyeX, p.y);
         if (r.breached) continue;
-        final evades =
-            r.rolling || r.shielded || r.cloakTimer > 0 || _immune(r);
-        if (evades || !p.catches(x, h, f)) {
+        if (r.rolling || !p.catches(x, h, f)) {
+          // Flown clear of the jaws. A shield saves the hull, not the bonus.
           r.escapes++;
-        } else {
+          r.lumen += p.escapeReward;
+          events.add(RaceEventType.dragonEscape, r.index, p.eyeX, p.y, -1, p.escapeReward);
+        } else if (!r.shielded && r.cloakTimer <= 0 && !_immune(r)) {
           final bite = p.bite;
           _stun(r, bite.stun, bite.hull);
           r.vy *= bite.slow;

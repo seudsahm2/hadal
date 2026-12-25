@@ -263,7 +263,7 @@ class Racer {
   int specialsUsed = 0;
   int creatureGrazes = 0;
 
-  /// Times the guardian snapped at this ship and missed.
+  /// Times a guardian struck at this ship and it flew clear.
   int escapes = 0;
   double weaponCooldown = 0;
 
@@ -487,6 +487,7 @@ enum RaceEventType {
   dragonWarning,
   dragonBite,
   dragonStagger,
+  dragonEscape,
 }
 
 class RaceEvent {

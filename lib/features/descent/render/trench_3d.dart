@@ -225,7 +225,7 @@ class _Trench3D {
   // Kinds for the depth-sorted pass.
   static const int kCrystal = 1, kCache = 2, kJelly = 3, kUrchin = 4, kKelp = 5;
   static const int kPatrol = 7, kOrb = 8, kDrone = 9, kShot = 10, kSpore = 11, kRacer = 12;
-  static const int kPassage = 39;
+  static const int kPassage = 39, kDen = 40;
   static const int kVent = 13, kStartGate = 14, kLantern = 15, kCreature = 16;
   static const int kChunk = 17, kRing = 18, kGate = 19, kFish = 20, kColonnade = 21;
   static const int kAnchor = 22, kPulse = 23, kFx = 24, kRigid = 25;
@@ -813,7 +813,7 @@ class _Trench3D {
     if (inView(gateY)) _add2(gateY, kStartGate, 0);
     if (shelf==null && inView(track.finishY)) _add2(track.finishY, kLantern, 0);
     if(shelf!=null){
-      shelf.background(canvas, cam, g._clock, g._shelfLoad, track);
+      shelf.background(canvas, cam, g._clock, g._shelfLoad, track, sim.predators);
       shelf.currents(canvas,cam,track,g._clock,compact:g.adaptive && g.policy.level>=3);
       shelf.finishJets(canvas,cam,sim);
       for(final pass in track.passages) {
@@ -826,6 +826,9 @@ class _Trench3D {
         final jaw=sim.predators[i];
         if(jaw.active && jaw.y+555>cam.y+70 && jaw.y<y1) {
           _add2(jaw.y+72,kCreature,i);
+        }
+        if(jaw is ReefDragon && jaw.station>cam.y+70 && jaw.station<y1) {
+          _add2(jaw.station,kDen,i);
         }
       }
       final visible=_pool.sublist(0,_n)..sort((a,b)=>b.key.compareTo(a.key));
@@ -847,7 +850,9 @@ class _Trench3D {
         }
         if(shelf.environment(canvas,cam,d,sim))continue;
         if(d.kind==kCreature){
-          shelf.predator(canvas,cam,sim.predators[d.index],sim.time);
+          shelf.predator(canvas,cam,track,sim.predators[d.index],sim.time,g._shelfLoad);
+        }else if(d.kind==kDen){
+          shelf.den(canvas,cam,track,sim.predators[d.index] as ReefDragon,sim.time,g._shelfLoad);
         }else{
           _drawObject(canvas,d,alpha,pal);
         }

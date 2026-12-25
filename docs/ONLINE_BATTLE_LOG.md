@@ -860,3 +860,21 @@ Version 35 on the A56 (over 34, progress intact) and the A07. The developer ente
 In races 5 and 6 the way from the host to both phones became slow together. The host itself was even, at most 15 ms late, and the way to the host stayed under 175 ms. So the cause lies in the network between them, or in how the host's data waits there. The developer confirmed afterwards that the A07 was on the hotspot of the A56, so both phones shared one mobile connection, that this connection is very weak, and that nothing was being downloaded. The last race froze so badly that it felt unplayable. Postponed by the developer on 25 December, recorded under P05.1: race again with each phone on its own network, and find out whether old data piles up on a weak connection and could be left out.
 
 The test script of this session took a picture of the A56 every few seconds and, by a wrong guess of its own, tapped the A56 once early in race 5. It cannot explain a slow download on both phones. It did not start the first race, the developer did.
+
+## December 25 | P01.5 Den, disturbed water and a paid escape
+
+Protocol `shelf-8.4`. Local results only, not deployed.
+
+- **Den.** Where rock walls or the wreck stand beside the route, the guardian now slides out of a cave on the side it attacks from. Elsewhere it still comes from open water. The cave stands outside the corridor and touches nothing. The jaws are drawn on their swim line before anyone can aim at them.
+- **Water.** Fish circle at the den and scatter when it wakes, silt bursts out, bubbles trail the body, shards fly where it bites. All of it is worked out from the race clock, so every phone shows the same. Lower detail levels draw fewer of them.
+- **Close escape.** A pilot it strikes at who rolls or flies clear gets 25 Lumens and a short message. The host counts and pays it with the race. Before, a pilot who only sat behind a shield or was invisible counted as an escape too. That no longer counts, in the results either.
+
+The amount follows real races: 30 escapes by the old count in 93 saved seats, about one per three laps, against 15 to 60 Lumens for a place.
+
+The flying is unchanged. With the payout left out, three whole scripted races give the same numbers as under rules 3. The rules number still rises to 4, because a saved race must pay the same when it is replayed. Pilots' best pace times are stored per rules number and start new.
+
+Cost on this PC in a debug test, six ships, middle of 61 pictures, two rounds, old against new: 14.6 and 16.0 ms to prepare, 211 and 221 ms to paint in software. The same version differs by about 20 percent between two rounds, so only the preparation shows a clear rise, near 1.5 ms. A phone still has to confirm it. `tools/guardian_pictures_test.dart` draws and measures the attack.
+
+Next: version 36 together with a new deployment of the host, then the six-ship profile on the A56, after the developer agrees. Version 35 cannot race online after that.
+
+Complete suite: 523 tests passed, without the picture tool `descent_ui_snapshot_test`.

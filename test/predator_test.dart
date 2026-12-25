@@ -111,6 +111,11 @@ void main() {
     expect(caught.escapes, 0);
     expect(close.escapes, 1);
     expect(far.escapes, 0);
+    expect([caught.lumen, close.lumen, far.lumen], [0, eel.escapeReward, 0]);
+    expect(
+      seen.where((e) => e.$1 == RaceEventType.dragonEscape),
+      [(RaceEventType.dragonEscape, 1)],
+    );
 
     // One hit is enough for this one, and it stays quiet afterwards.
     eel.y = eel.prevY = far.y + 400;

@@ -132,6 +132,14 @@ class _ShelfSection {
   final double y;
   late final random = math.Random((y.toInt() % 41200) + 7169);
   double rand() => random.nextDouble();
+
+  /// Continuous rock beside the corridor.
+  static bool walled(double p) =>
+      p >= 2700 && p <= 8100 ||
+      p >= 10500 && p <= 15300 ||
+      p >= 20900 && p <= 22700 ||
+      p >= 25900 && p <= 27700 ||
+      p >= 30700 && p <= 37500;
   static int lit(int col, double f) {
     int ch(int n) => (((col >> n) & 255) * f).round().clamp(0, 255);
     return 0xff000000 | (ch(16) << 16) | (ch(8) << 8) | ch(0);
@@ -244,7 +252,12 @@ class _ShelfSection {
     }
   }
 
-  _ShelfSection(this.y, CourseCurve curve, TrenchTrack track) {
+  _ShelfSection(
+    this.y,
+    CourseCurve curve,
+    TrenchTrack track,
+    List<Predator> guardians,
+  ) {
     final p = (y + 100) % 41200;
     final ruins = p > 10300 && p < 15500;
     final station = p > 15800 && p < 19700;
@@ -390,6 +403,11 @@ class _ShelfSection {
     }
     stone.closedFaces = stone.triangles.length;
     _landmark(p);
+    for (final d in guardians) {
+      if (d is! ReefDragon) continue;
+      final den = guardianDen(track, d);
+      if (den.cave && (den.y / 200).floor() * 200 == y) _den(den.y, d.side);
+    }
     for (final b in [sand, light, stone, surf, metal]) {
       b.freeze(curve, b == surf ? null : track);
     }
@@ -483,6 +501,7 @@ class _ShelfOcean {
     double time,
     double load,
     TrenchTrack track,
+    List<Predator> guardians,
   ) {
     final rect = Rect.fromLTRB(
       -c.w * 0.2,
@@ -521,7 +540,7 @@ class _ShelfOcean {
     for (var i = hi; i >= lo; i--) {
       final m = sections.putIfAbsent(
         i,
-        () => _ShelfSection(i * 200.0, c.curve, track),
+        () => _ShelfSection(i * 200.0, c.curve, track, guardians),
       );
       if (load < 0.85) {
         m.surf.draw(canvas, c, paints[3], time * 14, time * 6, range);
@@ -1228,8 +1247,15 @@ class _ShelfOcean {
   }
 
   final guardian = _ReefGuardian();
-  void predator(Canvas cv, Cam3D c, Predator p, double t) {
-    if (p is ReefDragon) guardian.draw(cv, c, p, t, paints[4]);
+  final _water = _GuardianWater();
+  void den(Canvas cv, Cam3D c, TrenchTrack track, ReefDragon d, double t, double load) =>
+      _water.around(cv, c, guardianDen(track, d), d, t, load);
+  void predator(Canvas cv, Cam3D c, TrenchTrack track, Predator p, double t, double load) {
+    if (p is! ReefDragon) return;
+    final den = guardianDen(track, p);
+    _water.wake(cv, c, p, t, load);
+    guardian.draw(cv, c, p, t, paints[4], cave: den.cave ? den.x : null);
+    _water.bite(cv, c, p, t, load);
   }
 }
 

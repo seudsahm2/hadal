@@ -25,6 +25,9 @@ class _ReefGuardian {
       pearl = 0xffe2c798;
   int _joint = 0;
 
+  /// From the front of the jaws to where the neck starts to bend.
+  static const headLength = 160.0;
+
   int point(double x, double y, double h, int rgb, [double? u, double? v]) {
     _points.add((x, y, h, _joint, rgb));
     _uv.add(u ?? 3);
@@ -36,7 +39,7 @@ class _ReefGuardian {
     _faces.addAll([i - stride - 1, i - stride, i, i - stride - 1, i, i - 1]);
   }
 
-  int mix(int a, int b, double k) {
+  static int mix(int a, int b, double k) {
     int channel(int shift) {
       final from = (a >> shift) & 255;
       return (from + (((b >> shift) & 255) - from) * k).round().clamp(0, 255);
@@ -420,7 +423,16 @@ class _ReefGuardian {
     }
   }
 
-  void draw(Canvas canvas, Cam3D c, ReefDragon d, double t, Paint scales) {
+  /// [cave] is where the mouth of its den lies across the course. The body
+  /// slides out of it and into the light. Null in open water.
+  void draw(
+    Canvas canvas,
+    Cam3D c,
+    ReefDragon d,
+    double t,
+    Paint scales, {
+    double? cave,
+  }) {
     if (!d.active || !c.project(d.eyeX, d.y, d.height)) return;
     final distance = c.dz;
     if (distance < 117) return;
@@ -450,6 +462,7 @@ class _ReefGuardian {
     final yaw = d.side * (.22 * math.cos(d.phase + d.age * 3.1) + .06);
     final sy = math.sin(yaw), coYaw = math.cos(yaw);
     final beat = d.age * 7.4 + d.phase;
+    final aside = cave == null ? 0.0 : cave - x0;
     for (var i = 0; i < _points.length; i++) {
       final (x, y, h, j, rgb) = _points[i];
       var u = x, v = h;
@@ -463,7 +476,10 @@ class _ReefGuardian {
       final along = u + 39;
       final flex = ((u - 94) / 490).clamp(0.0, 1.0);
       final sweep = 92 * flex * flex * math.sin(beat - flex * 6.8);
-      final a = y * coYaw - along * sy + sweep;
+      // The head stays rigid. The body follows the line the head swam.
+      final out = d.travel - math.max(0.0, along - headLength);
+      final a =
+          y * coYaw - along * sy + sweep + (aside == 0 ? 0 : aside * guardianAside(out));
       final b = along * coYaw + y * sy;
       if (y.abs() > 80) {
         v += math.sin(beat * .68 - flex * 2) * (y.abs() - 80) * .22;
@@ -473,8 +489,13 @@ class _ReefGuardian {
       final s = c.focal / math.max(20, depth);
       _screen[2 * i] = cx + (ox + m[0] * a + m[1] * b + m[2] * v) * s;
       _screen[2 * i + 1] = cy + (oy + m[4] * a + m[5] * b + m[6] * v) * s;
-      final color = fog > 0 ? mix(rgb, 0xff1a6681, fog) : rgb;
-      _tint[i] = (color & 0xffffff) | ((255 * alpha).round() << 24);
+      var color = fog > 0 ? mix(rgb, 0xff1a6681, fog) : rgb;
+      var seen = alpha;
+      if (aside != 0 && out < 170) {
+        color = mix(0xff06141c, color, (out / 170).clamp(0.0, 1.0));
+        seen *= (out / 40).clamp(0.0, 1.0);
+      }
+      _tint[i] = (color & 0xffffff) | ((255 * seen).round() << 24);
     }
     // Back-to-front buckets keep the far teeth behind the tongue even
     // while the camera banks. Reuse the projection and index buffers.
@@ -506,7 +527,8 @@ class _ReefGuardian {
     );
     canvas.drawVertices(verts, BlendMode.modulate, scales);
     verts.dispose();
-    if (clear > 0 || open < .25 || !c.project(x0 - 62 * sy, d.y + 74, z0)) {
+    final mouth = x0 - 62 * sy + aside * guardianAside(d.travel);
+    if (clear > 0 || open < .25 || !c.project(mouth, d.y + 74, z0)) {
       return;
     }
     final at = Offset(c.px, c.py);

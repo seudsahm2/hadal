@@ -109,13 +109,7 @@ extension _SunlitSites on _ShelfSection {
     if (p > 39000 || p < 1850) _circuitDock(p);
     // Continuous bank up to the collision envelope. A broken pale lip
     // catches light at the inside of each turn.
-    final walled =
-        p >= 2700 && p <= 8100 ||
-        p >= 10500 && p <= 15300 ||
-        p >= 20900 && p <= 22700 ||
-        p >= 25900 && p <= 27700 ||
-        p >= 30700 && p <= 37500;
-    if (walled) {
+    if (_ShelfSection.walled(p)) {
       for (final side in [-1.0, 1.0]) {
         final natural = p < 9700 || p > 20100;
         final bands = p > 15500
@@ -212,6 +206,53 @@ extension _SunlitSites on _ShelfSection {
       }
     }
     if (p >= 33500 && p <= 37100) _skeleton(p);
+  }
+
+  /// The cave a guardian waits in, just outside the corridor: a hole in one
+  /// tall rock with boulders fallen around it. Built from the back forward.
+  void _den(double s, double side) {
+    void rock(
+      double x,
+      double depth,
+      double r,
+      double h,
+      int color, {
+      double base = -26,
+      double lean = 0,
+    }) => form(
+      side * x,
+      s + depth,
+      base,
+      r,
+      r * .8,
+      [
+        (0, 1.08, 0),
+        (h * .28, .96, 0),
+        (h * .5, 1, side * lean * .4),
+        (h * .72, .8, side * lean),
+        (h * .9, .5, side * lean),
+        (h, 0, side * lean),
+      ],
+      color,
+      rough: .2,
+      sides: 9,
+    );
+    rock(605, 130, 185, 372, 0xff436f76, lean: 26);
+    _quad(
+      stone,
+      (side * 396, s + 2, 170),
+      (side * 566, s + 2, 196),
+      (side * 396, s + 2, -26),
+      (side * 566, s + 2, -26),
+      0xff020a0f,
+    );
+    rock(592, -4, 47, 236, 0xff4f7f83, lean: 8);
+    rock(400, 4, 24, 212, 0xff4f7f83, lean: 12);
+    // Slabs that broke off over the entrance and at its foot.
+    rock(466, 0, 66, 78, 0xff5c8c88, base: 148, lean: -8);
+    rock(544, -2, 62, 88, 0xff527f82, base: 160, lean: 10);
+    rock(566, -46, 40, 58, 0xff6d9a86);
+    rock(424, -34, 24, 34, 0xff6d9a86);
   }
 
   // Moored timing structure at the shared start/finish plane. Panels

@@ -56,6 +56,9 @@ abstract class Predator {
   double get stunSeconds => 4;
   int get stunReward => 50;
 
+  /// Lumens for a pilot it struck at who flew clear.
+  int get escapeReward => 25;
+
   /// How far ahead a pilot at this speed is warned.
   double warningRange(double speed);
   void advance(double now, double dt, Iterable<Racer> racers);
