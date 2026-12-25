@@ -886,3 +886,16 @@ Host deployed with protocol `shelf-8.4`, ready at 07:32 UTC. Version 36 installe
 Real network, two scripted guests on the PC against the live host: 855 of 855 and 854 of 854 frames equal, the race saved under rules 4. Each guest dodged the guardian once. The database paid 91 and 65 Lumens, 60 and 40 for the places, 25 for each escape and 6 more for close passes of the winner.
 
 Found on the way, open under P11.1: the home screen plays an endless 3D race as its background. With nobody touching the phone the app used 106 percent of one core. The A56 had been open there for a long time while it charged and served as hotspot, and its surface sensor showed 47 to 49 degrees, Android thermal status 4. How much of that comes from the hotspot and the charging is not separated yet.
+
+## December 25 | P01.5 done, six ships on the A56
+
+A measuring copy of version 36 replayed a recorded race of six ships over three laps on the A56, offline and without rewards. The normal version 36 is back on the phone. The phone started warm, 43 degrees at the surface and thermal status 2, while charging.
+
+| First race | World pictures per second | 95 percent within | Longest gap |
+|---|---:|---:|---:|
+| Three guardian attacks, 2.5 s each | 60.1 | 16.7 ms | 17 ms |
+| Rest of the race | 59.9 | 16.7 ms | 50 ms |
+
+8681 ticks played with no difference from the recording. Because the phone was warm, the game chose detail level 2 and then 3 by itself, so full detail on a cool phone is not measured. The second race also ran at 60 in its three samples, but the tool stopped it near the end when Android reached status 3 at 45.3 degrees. That belongs to the heat work of P11.1. The A07 still has to be measured with the new water.
+
+Next: the developer decides between the home screen that heats the phone and the preparation for several regions.
