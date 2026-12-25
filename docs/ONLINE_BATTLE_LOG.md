@@ -1067,4 +1067,6 @@ Tests: the database test `pilot_profile`, where four deliberate faults were each
 
 Left open on purpose: showing a profile to others needs visibility controls first. Avatar, frames, level, trophies and achievements follow their own tasks.
 
-Next: install version 39 on the A56, look at the profile there, then P07.3, the leaderboards.
+Version 39 is installed over 38 on the A56 (SHA-256 `DE41588A190C6BD866346D3CE443B5A7788C912201E777FC72675574F83A2C73`), progress kept. The profile was opened there and shows the pilot's saved races, the same numbers as the database.
+
+Next: the lost Ranked search from the open question above, then P07.3, the leaderboards.
