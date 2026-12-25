@@ -10,11 +10,15 @@ import 'package:hadal/features/multiplayer/data/battle_transport.dart';
 import '../../server/local_battle.dart';
 import '../../server/seat_tickets.dart';
 
-Future<void> until(bool Function() done, [String what = '']) async {
+Future<void> until(
+  bool Function() done, [
+  String what = '',
+  Duration limit = const Duration(seconds: 12),
+]) async {
   final caller = StackTrace.current;
   final time = Stopwatch()..start();
   while (!done()) {
-    if (time.elapsed.inSeconds > 12) {
+    if (time.elapsed > limit) {
       fail('Timed out: $what\n${_trial?.state}\n$caller');
     }
     await Future<void>.delayed(const Duration(milliseconds: 4));
@@ -38,7 +42,8 @@ class Line extends BattleTransport {
   WebSocket? socket;
   final _opened = <WebSocket>[];
 
-  /// The network is gone. The host hears of it at once, unless [silent].
+  /// The network is gone. The host hears of it at once. See [Relay] for the
+  /// other case.
   Future<void> drop() async {
     down = true;
     // Several attempts may have opened, and the phone picked any of them.
@@ -70,10 +75,58 @@ class Line extends BattleTransport {
   }
 }
 
+/// Stands between a phone and the host. Can cut the phone off while the host
+/// still believes in the connection, as when a phone changes its network.
+class Relay {
+  Relay._(this._server, int host) {
+    _server.listen((phone) async {
+      final far = await Socket.connect(InternetAddress.loopbackIPv4, host);
+      _phones.add(phone);
+      _hosts.add(far);
+      phone.listen(
+        far.add,
+        onDone: () => _cut.contains(phone) ? null : far.destroy(),
+        onError: (_) {},
+      );
+      far.listen(
+        (data) => _cut.contains(phone) ? null : phone.add(data),
+        onDone: phone.destroy,
+        onError: (_) {},
+      );
+    });
+  }
+  static Future<Relay> to(int host) async {
+    final relay = Relay._(
+      await ServerSocket.bind(InternetAddress.loopbackIPv4, 0),
+      host,
+    );
+    addTearDown(() async {
+      for (final s in [...relay._phones, ...relay._hosts]) {
+        s.destroy();
+      }
+      await relay._server.close();
+    });
+    return relay;
+  }
+
+  final ServerSocket _server;
+  final _phones = <Socket>[], _hosts = <Socket>[];
+  final _cut = <Socket>{};
+  int get port => _server.port;
+
+  void cut() {
+    _cut.addAll(_phones);
+    for (final phone in _phones) {
+      phone.destroy();
+    }
+  }
+}
+
 /// One phone: its connection, its session and its own copy of the race.
 class Phone {
-  Phone(int port, this.pilot, {this.ship = ShipId.rov7}) : line = Line(port) {
-    session = BattleSession(transport: line, ship: ship);
+  Phone(int port, this.pilot, {this.ship = ShipId.rov7, String invite = ''})
+    : line = Line(port) {
+    session = BattleSession(transport: line, ship: ship, invite: invite);
   }
   final ShipId ship;
   final String pilot;
@@ -89,11 +142,15 @@ class Phone {
 
   /// Android closed the app, which cannot say anything any more. The pilot
   /// opens it again.
-  Future<void> killed() async {
+  Future<void> killed({String invite = ''}) async {
     final old = session..setActivity(focused: false, hidden: true);
     addTearDown(old.dispose);
     await line.drop();
-    session = BattleSession(transport: line..down = false, ship: ship);
+    session = BattleSession(
+      transport: line..down = false,
+      ship: ship,
+      invite: invite,
+    );
     sim = null;
   }
 
@@ -104,7 +161,7 @@ class Phone {
       authoritative: true,
       fairCombat: session.fairCombat,
       viewerSeat: session.seat,
-      laps: 1,
+      laps: session.laps,
     );
     session.loaded();
   }

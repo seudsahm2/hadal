@@ -334,7 +334,7 @@ class _ShelfBattleScreenState extends ConsumerState<ShelfBattleScreen>
             config: RaceConfig(
               seed: s.seed,
               setups: s.roster,
-              laps: 1,
+              laps: s.laps,
               label: 'SHELF BATTLE',
             ),
             preview: true,
@@ -394,7 +394,7 @@ class _ShelfBattleScreenState extends ConsumerState<ShelfBattleScreen>
         pilot: pilot,
         waited: elapsed.elapsed,
         side: waiting && private
-            ? RoomInvite(code: s!.roomCode)
+            ? RoomInvite(code: s!.roomCode, duel: s.duel)
             // A race that is already waiting keeps its ship.
             : ShipChoice(locked: waiting),
         onQuick: () => _choose(''),
@@ -502,11 +502,14 @@ class ShipChoice extends ConsumerWidget {
 }
 
 class RoomInvite extends StatelessWidget {
-  const RoomInvite({super.key, required this.code});
+  const RoomInvite({super.key, required this.code, this.duel = false});
   final String code;
+  final bool duel;
 
   String get invitation =>
-      'Race me in HADAL!\nRoom code: $code\nOpen Multiplayer → Join Room and enter $code before the race starts.';
+      '${duel ? 'I challenge you to a 1v1 in HADAL!' : 'Race me in HADAL!'}\n'
+      'Room code: $code\n'
+      'Open Multiplayer → Join Room and enter $code before the race starts.';
 
   Future<void> _action(BuildContext context, bool share) async {
     void notify(String message) {
@@ -721,9 +724,10 @@ class BattleLaunch extends StatelessWidget {
                                 color: Colors.white,
                               ),
                             ),
-                            const Text(
-                              'SUNLIT VORTEX SHELF   ·   1 LAP',
-                              style: TextStyle(
+                            Text(
+                              'SUNLIT VORTEX SHELF   ·   '
+                              '${session.lapText.toUpperCase()}',
+                              style: const TextStyle(
                                 fontWeight: FontWeight.w700,
                                 fontSize: 12,
                                 letterSpacing: 1.6,

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:hadal/core/ui/tap_gate.dart';
 import 'package:hadal/features/descent/sim/ship_spec.dart';
 import 'package:hadal/features/descent/render/combat_marks.dart';
 import 'package:hadal/shelf_preview.dart' show ShelfDock;
@@ -11,6 +12,11 @@ import 'package:hadal/features/multiplayer/data/shelf_account.dart';
 import 'package:hadal/features/multiplayer/presentation/shelf_battle_screen.dart';
 
 void main() {
+  // The last tap of one test must not swallow the first one of the next.
+  var now = 0;
+  setUp(() => TapGate.testClock = () => now += 1000);
+  tearDown(() => TapGate.testClock = null);
+
   testWidgets('Private code stays legible and shares only on request', (
     tester,
   ) async {
@@ -55,6 +61,7 @@ void main() {
     expect(shared, contains('Join Room'));
     expect(shared, contains('Room code: W8M2X7'));
     expect(shared, isNot(contains('http')));
+    expect(const RoomInvite(code: 'W8M2X7', duel: true).invitation, contains('1v1'));
     expect(tester.takeException(), isNull);
   });
 

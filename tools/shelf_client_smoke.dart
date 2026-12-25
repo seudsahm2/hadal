@@ -297,6 +297,11 @@ Future<void> lobbyTrial() async {
   final host = LocalRaceHost.authenticated(SeatTickets((id) async => id));
   await host.start(manual: true);
   final all = <BattleSession>[];
+  // The host tells a room what changed with its next step.
+  Future<void> see(bool Function() done) => until(() {
+    host.step();
+    return done();
+  });
   Future<BattleSession> join(String name, [String code = '']) async {
     final client = BattleSession(
       port: host.port,
@@ -305,7 +310,7 @@ Future<void> lobbyTrial() async {
     );
     all.add(client);
     await client.join('user-${all.length}');
-    await until(() => client.stage != BattleStage.connecting);
+    await see(() => client.stage != BattleStage.connecting);
     return client;
   }
 
@@ -323,7 +328,7 @@ Future<void> lobbyTrial() async {
     final b = await join('Raven');
     final second = await join('Kai', first.roomCode);
     final third = await join('Ari', first.roomCode);
-    await until(() => first.count == 3 && a.count == 2);
+    await see(() => first.count == 3 && a.count == 2);
     check(a.names.join(',') == 'Robin,Raven', 'Disambiguation');
     check(third.names.first == 'ሰላም', 'Name mismatch');
     second.startNow();
@@ -348,9 +353,17 @@ Future<void> lobbyTrial() async {
       'Shuffled pilot names',
     );
     first.dispose();
-    await until(() => second.host && third.count == 2);
+    await see(() => second.host && third.count == 2);
     second.startNow();
-    await until(
+    third.setReady(true);
+    await see(() => second.mayStart);
+    check(second.stage == BattleStage.queued, 'Started without a friend');
+    // A second request within 12 steps is ignored.
+    for (var i = 0; i < 12; i++) {
+      host.step();
+    }
+    second.startNow();
+    await see(
       () =>
           second.stage == BattleStage.loading &&
           third.stage == BattleStage.loading,

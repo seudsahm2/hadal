@@ -4,6 +4,7 @@ import 'package:hadal/core/app_version.dart';
 import 'package:hadal/features/descent/ui/hadal_ui.dart';
 import 'package:hadal/features/multiplayer/data/battle_session.dart';
 import 'package:hadal/features/multiplayer/data/battle_transport.dart';
+import 'package:hadal/features/multiplayer/presentation/room_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Before an online race: what to play, then who is waiting. One screen
@@ -84,6 +85,8 @@ class BattleLobby extends StatelessWidget {
                             flex: 12,
                             child: s == null
                                 ? _Modes(this)
+                                : waiting && s.roomCode.isNotEmpty
+                                ? RoomPanel(session: s, onLeave: onLeave)
                                 : waiting
                                 ? _Waiting(this, s)
                                 : _Failed(this, s),
@@ -107,7 +110,7 @@ class BattleLobby extends StatelessWidget {
     if (s.stage != BattleStage.queued) {
       return s.nameConflict ? 'Name taken' : 'Race unavailable';
     }
-    if (s.roomCode.isNotEmpty) return 'Friends only';
+    if (s.roomCode.isNotEmpty) return s.duel ? '1v1 challenge' : 'Friends only';
     return s.count == 1 ? 'Looking for rivals' : 'Forming the grid';
   }
 }
@@ -136,8 +139,9 @@ class _Header extends StatelessWidget {
           children: [
             HText(title, size: 28),
             const SizedBox(height: 4),
-            const HLabel(
-              'Sunlit Vortex Shelf  ·  1 lap  ·  Fair class  ·  Unranked'
+            HLabel(
+              'Sunlit Vortex Shelf  ·  ${lobby.session?.lapText ?? '1 lap'}'
+              '  ·  Fair class  ·  Unranked'
               '${BattleTransport.internet ? '' : '  ·  USB test'}',
               size: 10,
             ),
@@ -256,13 +260,6 @@ class _Waiting extends StatelessWidget {
   /// What happens next. The host decides it, this only says it.
   String get _next {
     final s = session;
-    if (s.roomCode.isNotEmpty) {
-      return s.host
-          ? (s.count == 1
-                ? 'Share your code with friends'
-                : 'Start when your group is ready')
-          : 'Waiting for the host to start';
-    }
     if (s.startsIn case final left?) {
       return left > 0 ? 'Race starts in $left s' : 'Race starts now';
     }
@@ -274,12 +271,11 @@ class _Waiting extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = session;
-    final public = s.roomCode.isEmpty;
-    final mayStart = s.count >= 2 && s.lobbyEnabled && (public || s.host);
+    final mayStart = s.count >= 2 && s.lobbyEnabled;
     final facts = [
       'Waiting ${clockText(lobby.waited.inSeconds)}',
       // Only what the host has seen lately, never a guess.
-      if (s.count == 1 && public && s.usualWait != null)
+      if (s.count == 1 && s.usualWait != null)
         'Usually ${clockText(s.usualWait!.inSeconds)}',
       if (s.lobbyPing case final ms?) '$ms ms',
     ];
@@ -319,7 +315,7 @@ class _Waiting extends StatelessWidget {
                 flex: 5,
                 child: ChunkyButton(
                   label: s.voted ? 'UNDO VOTE' : 'START NOW',
-                  sublabel: public ? '${s.votes} of ${s.count} agree' : null,
+                  sublabel: '${s.votes} of ${s.count} agree',
                   height: 56,
                   fontSize: 15,
                   onTap: s.startNow,
@@ -327,24 +323,22 @@ class _Waiting extends StatelessWidget {
               ),
               const SizedBox(width: 10),
             ],
-            if (public) ...[
-              Expanded(
-                flex: 6,
-                child: ChunkyButton(
-                  label: 'PRACTICE',
-                  sublabel: 'The search goes on',
-                  tone: ChunkyTone.teal,
-                  height: 56,
-                  fontSize: 15,
-                  onTap: lobby.onPractice,
-                ),
+            Expanded(
+              flex: 6,
+              child: ChunkyButton(
+                label: 'PRACTICE',
+                sublabel: 'The search goes on',
+                tone: ChunkyTone.teal,
+                height: 56,
+                fontSize: 15,
+                onTap: lobby.onPractice,
               ),
-              const SizedBox(width: 10),
-            ],
+            ),
+            const SizedBox(width: 10),
             Expanded(
               flex: 4,
               child: ChunkyButton(
-                label: public ? 'CANCEL' : 'LEAVE ROOM',
+                label: 'CANCEL',
                 tone: ChunkyTone.steel,
                 height: 56,
                 fontSize: 14,

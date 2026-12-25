@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'battle_room.dart';
+import 'friend_rooms.dart';
 import 'race_record.dart';
 import 'race_store.dart';
 import 'seat_tickets.dart';
@@ -147,10 +148,9 @@ class LocalRaceHost {
     return sorted[sorted.length ~/ 2];
   }
 
-  final _friends = <String, List<String>>{};
+  late final _friends = FriendRooms(_key);
   final _names = <String, String>{};
   final _ships = <String, ShipId>{};
-  final _private = <String, String>{};
   final _random = math.Random.secure();
   final _lastVote = <String, int>{};
   int _serial = 0, _ticks = 0;
@@ -327,10 +327,53 @@ class LocalRaceHost {
   /// A lost connection comes back. The phone may try several at once, so none
   /// of them takes the seat before the phone picks one and says so.
   Future<void> _resume(HttpRequest req, String key) async {
-    final id = _seats.keys.where((id) => _seats[id]!.key == key).firstOrNull;
-    if (id == null) return _reply(req, 410);
-    final seat = _seats[id]!;
-    _listen(id, await _upgrade(req), back: seat);
+    final racer = _seats.keys.where((id) => _seats[id]!.key == key).firstOrNull;
+    if (racer != null) {
+      final seat = _seats[racer]!;
+      return _listen(
+        racer,
+        await _upgrade(req),
+        back: (ws, message) => message['lobby'] == 1
+            ? _returnToGrid(racer, ws, seat)
+            : _return(racer, ws, seat, message['after']),
+      );
+    }
+    final friend = _friends.holder(key);
+    if (friend == null) return _reply(req, 410);
+    _listen(
+      friend,
+      await _upgrade(req),
+      back: (ws, _) => _returnToRoom(friend, ws, key),
+    );
+  }
+
+  /// This connection is the pilot's from now on.
+  void _take(String id, WebSocket ws) {
+    final old = _clients[id];
+    _clients[id] = ws;
+    if (old != null && !identical(old, ws)) _supersede(old);
+  }
+
+  bool _returnToRoom(String id, WebSocket ws, String key) {
+    // The race may have begun while this connection was opened. The phone
+    // tries again and finds its seat.
+    if (_friends.holder(key) != id) return false;
+    _take(id, ws);
+    _ready.add(id);
+    _friends.back(id);
+    return true;
+  }
+
+  /// The race began while the pilot still waited in the room, and the news of
+  /// it never arrived. Nobody has moved yet, because the race waits for them.
+  bool _returnToGrid(String id, WebSocket ws, _Seat seat) {
+    if (!identical(_seats[id], seat) || !_loading.containsKey(seat.room)) {
+      return false;
+    }
+    _take(id, ws);
+    seat.expires = null;
+    _announce(seat.room, id);
+    return true;
   }
 
   /// Gives the seat to this connection and sends what the pilot missed.
@@ -343,9 +386,8 @@ class LocalRaceHost {
         (after != room.frameTo && after > room.frameFrom)) {
       return false;
     }
-    final old = _clients[id];
-    _clients[id] = ws;
-    if (old != null && !identical(old, ws)) _supersede(old);
+    final replaced = _clients[id] != null && !identical(_clients[id], ws);
+    _take(id, ws);
     room.neutralize(id);
     seat.expires = room.finished ? _ticks + holdSeconds * 60 : null;
     // A phone that has seen part of the race has its course.
@@ -364,7 +406,7 @@ class LocalRaceHost {
     if (missed) ws.add(_newest[room]!);
     _trace(
       room,
-      'resumed seat=${room.members.indexOf(id)} after=$after through=${room.frameTo} replaced=${old != null && !identical(old, ws)}',
+      'resumed seat=${room.members.indexOf(id)} after=$after through=${room.frameTo} replaced=$replaced',
     );
     if (room.finished) _offerRematch(room, id);
     return true;
@@ -387,7 +429,12 @@ class LocalRaceHost {
     return true;
   }
 
-  void _listen(String id, WebSocket ws, {String? name, _Seat? back}) {
+  void _listen(
+    String id,
+    WebSocket ws, {
+    String? name,
+    bool Function(WebSocket ws, Map message)? back,
+  }) {
     if (_stopping) {
       ws.close(WebSocketStatus.goingAway);
       return;
@@ -427,7 +474,7 @@ class LocalRaceHost {
         if (!identical(ws, _clients[id])) {
           if (back != null && message['type'] == 'back') {
             deadline.cancel();
-            if (!_return(id, ws, back!, message['after'])) ws.close(4004);
+            if (!back!(ws, message)) ws.close(4004);
             back = null;
           }
           return;
@@ -464,15 +511,15 @@ class LocalRaceHost {
             _ready.contains(id) &&
             _ticks - (_lastVote[id] ?? -60) >= 12) {
           _lastVote[id] = _ticks;
-          final code = _private[id];
-          if (code != null) {
-            final group = _friends[code];
-            if (group != null && group.length >= 2 && group.first == id) {
-              _friends.remove(code);
-              for (final member in group) {
-                _private.remove(member);
-              }
-              _start(group, mode: 'private');
+          if (_friends.of(id) != null) {
+            if (_friends.start(id, _ticks) case final race?) {
+              race.without.forEach(_forgetPilot);
+              _start(
+                race.keys.keys.toList(),
+                mode: 'private',
+                laps: race.laps,
+                keys: race.keys,
+              );
             }
           } else if (_queue.waiting.contains(id)) {
             _queue.vote(id);
@@ -492,6 +539,8 @@ class LocalRaceHost {
             _leave(id, ws, explicit: true);
             ws.close(4001);
           }
+        } else if (message['type'] == 'room') {
+          _friends.change(id, message);
         } else if (message['type'] == 'ping') {
           ws.add('{"type":"pong"}');
         } else if (message['type'] == 'rematch') {
@@ -550,30 +599,20 @@ class LocalRaceHost {
     _ships[id] = ShipId.values.asNameMap()[message['ship']] ?? ShipId.rov7;
     final invite = message['invite'];
     if (invite == null) {
+      _friends.leave(id);
       _queue.join(id, _ticks * 1000 ~/ 60);
       _notifyQueue();
       return;
     }
-    var code = invite is String ? invite : '';
-    if (code == 'create') {
-      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-      do {
-        code = List.generate(
-          6,
-          (_) => chars[_random.nextInt(chars.length)],
-        ).join();
-      } while (_friends.containsKey(code));
-      _friends[code] = [];
-    }
-    final group = _friends[code];
-    if (group == null || group.length >= 6) {
-      _clients[id]?.add(jsonEncode({'type': 'denied'}));
-      _clients[id]?.close();
+    if (invite == 'create') {
+      _friends.create(id);
       return;
     }
-    group.add(id);
-    _private[id] = code;
-    _notifyQueue(code);
+    final refused = _friends.enter(id, invite is String ? invite : '');
+    if (refused != null) {
+      _clients[id]?.add(jsonEncode({'type': 'denied', 'why': refused}));
+      _clients[id]?.close();
+    }
   }
 
   List<String> _roster(List<String> seats) {
@@ -584,10 +623,8 @@ class LocalRaceHost {
     });
   }
 
-  void _notifyQueue([String? code]) {
-    final seats = code == null
-        ? _queue.waiting.take(6).toList()
-        : _friends[code]!;
+  void _notifyQueue() {
+    final seats = _queue.waiting.take(6).toList();
     final names = _roster(seats);
     for (final id in seats) {
       _clients[id]?.add(
@@ -595,18 +632,52 @@ class LocalRaceHost {
           'type': 'queued',
           'count': seats.length,
           'names': names,
-          if (code != null) ...{
-            'room': code,
-            'host': id == seats.first,
-          } else ...{
-            'wait': _queue.wait(_ticks * 1000 ~/ 60),
-            'usual': ?_usualWait,
-            'votes': _queue.votes.length,
-            'voted': _queue.votes.contains(id),
-          },
+          'wait': _queue.wait(_ticks * 1000 ~/ 60),
+          'usual': ?_usualWait,
+          'votes': _queue.votes.length,
+          'voted': _queue.votes.contains(id),
         }),
       );
     }
+  }
+
+  void _notifyRoom(FriendRoom room) {
+    final pilots = room.pilots;
+    List<int> seats(bool Function(FriendPlace) test) => [
+      for (final (i, id) in pilots.indexed)
+        if (test(room.place(id)!)) i,
+    ];
+    final state = {
+      'type': 'queued',
+      'count': pilots.length,
+      'names': _roster(pilots),
+      'room': room.code,
+      'laps': room.laps,
+      'duel': room.duel,
+      'host': pilots.indexOf(room.host ?? pilots.first),
+      'ready': seats((p) => p.ready),
+      'away': seats((p) => p.left != null),
+      'go': room.startable,
+      'hold': FriendRooms.holdSeconds,
+    };
+    for (final (i, id) in pilots.indexed) {
+      _clients[id]?.add(
+        jsonEncode({...state, 'you': i, 'resume': room.place(id)!.key}),
+      );
+    }
+  }
+
+  /// Nothing connects this pilot with the host any more.
+  void _forgetPilot(String id) {
+    _names.remove(id);
+    _ships.remove(id);
+    _ready.remove(id);
+    _capable.remove(id);
+    _dnfCapable.remove(id);
+    _combatCapable.remove(id);
+    _rematchCapable.remove(id);
+    _lastVote.remove(id);
+    _awaiting.remove(id);
   }
 
   void _forgetSeat(String id) {
@@ -615,17 +686,7 @@ class LocalRaceHost {
         !room.members.any((member) => _seats[member]?.room == room)) {
       _newest.remove(room);
     }
-    if (!_clients.containsKey(id)) {
-      _names.remove(id);
-      _ships.remove(id);
-      _ready.remove(id);
-      _capable.remove(id);
-      _dnfCapable.remove(id);
-      _combatCapable.remove(id);
-      _rematchCapable.remove(id);
-      _lastVote.remove(id);
-      _awaiting.remove(id);
-    }
+    if (!_clients.containsKey(id)) _forgetPilot(id);
   }
 
   void _leave(String id, WebSocket socket, {bool explicit = false}) {
@@ -634,10 +695,12 @@ class LocalRaceHost {
     _clients.remove(id);
     _awaiting.remove(id);
     final seat = _seats[id];
-    if (seat != null &&
-        !explicit &&
-        socket.closeCode != 4001 &&
-        socket.closeCode != 4002) {
+    final lost =
+        !explicit && socket.closeCode != 4001 && socket.closeCode != 4002;
+    if (seat == null && lost && _friends.of(id) != null) {
+      return _friends.lose(id, _ticks);
+    }
+    if (seat != null && lost) {
       _leaveRematch(id);
       if (seat.room.finished) {
         // The result may not have arrived, so the seat waits a while longer.
@@ -654,27 +717,12 @@ class LocalRaceHost {
       return;
     }
     if (seat != null && seat.room.finished) _forgetSeat(id);
-    _capable.remove(id);
-    _dnfCapable.remove(id);
-    _combatCapable.remove(id);
-    _rematchCapable.remove(id);
     _leaveRematch(id);
-    _names.remove(id);
-    _ships.remove(id);
-    _lastVote.remove(id);
-    final code = _private.remove(id);
-    if (code != null) {
-      final group = _friends[code]!..remove(id);
-      if (group.isEmpty) {
-        _friends.remove(code);
-      } else {
-        _notifyQueue(code);
-      }
-    }
+    _forgetPilot(id);
+    _friends.leave(id);
     final before = _queue.length;
     _queue.cancel(id);
     if (_queue.length != before) _notifyQueue();
-    _ready.remove(id);
     for (final room in _rooms.toList()) {
       if (room.participating(id)) {
         _depart(room, id, forfeit: explicit || socket.closeCode == 4001);
@@ -867,7 +915,7 @@ class LocalRaceHost {
         if (agreed) {
           _ready.addAll(seats);
           // Rivals who arrange their own race must not climb public records.
-          _start(seats, mode: 'private');
+          _start(seats, mode: 'private', laps: room.sim.track.laps);
         }
       } else if (_changedRematches.contains(room)) {
         final state = jsonEncode({
@@ -884,10 +932,16 @@ class LocalRaceHost {
     _changedRematches.clear();
   }
 
-  void _start(List<String> seats, {String mode = 'quick'}) {
+  void _start(
+    List<String> seats, {
+    String mode = 'quick',
+    int laps = 1,
+    Map<String, String> keys = const {},
+  }) {
     final room = BattleRoom(
       seats,
       seed: course ?? _random.nextInt(1 << 30),
+      laps: laps,
       fairCombat: seats.every(_combatCapable.contains),
       ships: _ships,
     )..individualDnf = seats.every(_dnfCapable.contains);
@@ -907,7 +961,7 @@ class LocalRaceHost {
       final id = room.members[i];
       _forgetSeat(id);
       if (_capable.contains(id)) {
-        _seats[id] = _Seat(room, _key());
+        _seats[id] = _Seat(room, keys[id] ?? _key());
       }
       _announce(room, id);
     }
@@ -932,6 +986,7 @@ class LocalRaceHost {
         'names': _roster(room.members),
         'ships': room.ships,
         'seed': room.sim.seed,
+        'laps': room.sim.track.laps,
         'hz': 60,
         'v': 1,
       }),
@@ -952,6 +1007,8 @@ class LocalRaceHost {
         _depart(seat.room, id, forfeit: false);
       }
     }
+    _friends.tick(_ticks).forEach(_forgetPilot);
+    _friends.takeChanged().forEach(_notifyRoom);
     final now = _ticks * 1000 ~/ 60, waited = _queue.wait(now);
     final seats = _queue.take(now);
     if (seats.isNotEmpty) {

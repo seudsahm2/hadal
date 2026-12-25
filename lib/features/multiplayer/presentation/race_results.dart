@@ -36,6 +36,7 @@ class RaceResults extends StatelessWidget {
       pilot: s.nameAt(s.seat),
       place: place,
       pilots: s.count,
+      laps: s.lapText,
       time: place == null ? 'Did not finish' : s.resultTime(s.seat),
       ship: s.roster[s.seat].loadout?.ship ?? ShipSpec.all.first,
       titles: [
@@ -101,7 +102,7 @@ class RaceResults extends StatelessWidget {
                               const SizedBox(height: 4),
                               HLabel(
                                 s.photoFinish == null
-                                    ? 'Sunlit Vortex Shelf  ·  1 lap  ·  Unranked'
+                                    ? 'Sunlit Vortex Shelf  ·  ${s.lapText}  ·  Unranked'
                                     : 'Photo finish  ·  ${s.photoFinish} s',
                                 size: 10,
                               ),

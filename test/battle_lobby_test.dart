@@ -24,6 +24,11 @@ class _Search extends BattleSession {
     int pilots = 1,
     String room = '',
     bool host = false,
+    int laps = 1,
+    bool duel = false,
+    List<int> ready = const [],
+    List<int> away = const [],
+    bool go = false,
     int wait = 0,
     int? usual,
   }) : super(pilotName: 'Diver') {
@@ -40,7 +45,14 @@ class _Search extends BattleSession {
       ].take(pilots).toList(),
       if (room.isNotEmpty) ...{
         'room': room,
-        'host': host,
+        'host': host ? 0 : 1,
+        'you': 0,
+        'laps': laps,
+        'duel': duel,
+        'ready': ready,
+        'away': away,
+        'go': go,
+        'resume': 'key',
       } else ...{
         'wait': wait,
         'votes': 1,
@@ -63,6 +75,21 @@ class _Search extends BattleSession {
     'dnf': 1,
     'combat': 1,
   });
+}
+
+/// Remembers what the pilot asked for.
+class _Told extends _Search {
+  _Told({required super.host})
+    : super(pilots: 2, room: 'W8M2X7', ready: host ? [1] : [], go: host);
+  final told = <Map<String, Object>>[];
+  @override
+  void setReady(bool value) => told.add({'ready': value});
+  @override
+  void chooseLaps(int value) => told.add({'laps': value});
+  @override
+  void chooseDuel(bool value) => told.add({'duel': value});
+  @override
+  void startNow() => told.add({'start': true});
 }
 
 void main() {
@@ -145,12 +172,44 @@ void main() {
       expect(find.textContaining('Usually'), findsNothing);
       await shot(tester, 'six-$w');
 
-      await open(tester, _Search(pilots: 2, room: 'W8M2X7', host: true), size);
-      expect(find.text('START NOW'), findsOneWidget);
+      const room = 'W8M2X7';
+      await open(tester, _Search(room: room, host: true, duel: true), size);
+      expect(find.text('1V1 CHALLENGE'), findsOneWidget);
+      expect(find.text('Send the code to your rival'), findsOneWidget);
+      expect(find.text('Open seat'), findsOneWidget);
+      await shot(tester, 'duel-$w');
+
+      final group = _Search(
+        pilots: 6,
+        room: room,
+        host: true,
+        laps: 3,
+        ready: [1, 2, 4],
+        away: [3],
+      );
+      await open(tester, group, size);
+      expect(find.textContaining('3 LAPS  ·'), findsOneWidget);
+      expect(find.text('Waiting for 2 pilots'), findsOneWidget);
+      expect(find.text('READY'), findsNWidgets(3));
+      expect(find.text('AWAY'), findsOneWidget);
+      expect(find.text('START RACE'), findsOneWidget);
       expect(find.text('LEAVE ROOM'), findsOneWidget);
       await shot(tester, 'room-$w');
-      await open(tester, _Search(pilots: 2, room: 'W8M2X7'), size);
-      expect(find.text('START NOW'), findsNothing);
+
+      await open(tester, _Search(pilots: 2, room: room), size);
+      expect(find.text('START RACE'), findsNothing);
+      expect(
+        find.text('Press READY if you agree with the race'),
+        findsOneWidget,
+      );
+      await shot(tester, 'guest-$w');
+      await open(
+        tester,
+        _Search(pilots: 2, room: room, ready: [0], go: true),
+        size,
+      );
+      expect(find.text('Waiting for MARLIN to start'), findsOneWidget);
+      expect(find.text('NOT READY'), findsOneWidget);
 
       final lost = _Search()
         ..fail(
@@ -162,6 +221,28 @@ void main() {
       await shot(tester, 'failed-$w');
       expect(tester.takeException(), isNull);
     }
+  });
+
+  testWidgets('Only the host can change the race in a room', (tester) async {
+    final sent = <String, List<Map<String, Object>>>{};
+    for (final host in [true, false]) {
+      final s = _Told(host: host);
+      sent['$host'] = s.told;
+      await open(tester, s);
+      for (final option in ['3 LAPS', '1V1']) {
+        await tester.tap(find.text(option), warnIfMissed: false);
+      }
+      await tester.tap(find.text(host ? 'START RACE' : 'READY'));
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    expect(sent['true'], [
+      {'laps': 3},
+      {'duel': true},
+      {'start': true},
+    ]);
+    expect(sent['false'], [
+      {'ready': true},
+    ]);
   });
 
   testWidgets('An online race ends the practice in front of it', (

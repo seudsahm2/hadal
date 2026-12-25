@@ -815,3 +815,20 @@ Both scripted guests lost their connection again after nine seconds and did not 
 Live races with guests on this PC are therefore no evidence for or against returning to a race. That needs a second phone on its own network, P04.6.
 
 Next is P04.4, private rooms, after the developer agrees.
+
+## December 25 | P04.4 private rooms
+
+Protocol `shelf-8.3`. Local results only, not deployed.
+
+- **The race.** The host chooses one to three laps, and a group or a 1v1. A change takes back everyone's READY.
+- **Start.** Only the host, and only when every pilot in the room is ready. A pilot behind another app is not ready, because the course does not load there and the others would wait up to a minute.
+- **Lost connection.** The host used to lose the room as soon as the connection dropped, for example while sending the code in another app, and the code stopped working. Now a place is held for five minutes with the same key and the same way back as in a race. The next pilot is host meanwhile. A pilot gone for less than 15 seconds stops the start.
+- **Lost in the moment of the start.** If the host has not noticed the loss, the key of the room opens the seat in the race.
+
+The rules are in `server/friend_rooms.dart`, the page in `room_panel.dart`. `test/friend_rooms_test.dart` runs nine cases against a real host on this computer, including a whole race over three laps with equal frames on both phones. Five of the protections were taken out one after another, and each time the matching test failed.
+
+Cost with six pilots and constant random controls, six courses each, on this PC: three laps need no more time per step than one. The longest race took 138 s of the 180 s limit, the saved inputs 302 KB of 976 KB, a return at the very end 193 KB.
+
+`shelf_dock_test` failed because the last tap of one test blocked the first tap of the next. It now has its own clock. The game was not at fault.
+
+Next: the full suite, version 35 together with a new deployment of the host, and a check on the A56, after the developer agrees. Versions 33 and 34 cannot race online after that.

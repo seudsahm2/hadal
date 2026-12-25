@@ -81,6 +81,8 @@ Future<void> main() async {
   final b = client(1, a.roomCode);
   await b.join('b');
   await until(() => a.count == 2 && b.count == 2);
+  b.setReady(true);
+  await until(() => a.mayStart);
   a.startNow();
   final clients = [a, b];
   await until(() => clients.every((c) => c.stage == BattleStage.loading));

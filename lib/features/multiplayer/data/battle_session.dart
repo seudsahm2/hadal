@@ -48,7 +48,46 @@ class BattleSession {
   List<String> names = const [];
   String roomCode = '';
   int votes = 0, waitingMs = 0;
-  bool voted = false, host = false, lobbyEnabled = false;
+  bool voted = false, lobbyEnabled = false;
+
+  /// A private room, as the host sees it. All seats are places in [names].
+  int laps = 1;
+  bool duel = false, mayStart = false;
+  int _place = -1, _hostPlace = -1;
+  Set<int> readySeats = const {}, awaySeats = const {};
+  bool get host => _place >= 0 && _place == _hostPlace;
+  bool get ready => readySeats.contains(_place);
+  bool isHost(int place) => place == _hostPlace;
+  bool isMine(int place) => place == _place;
+  String get hostName => nameAt(_hostPlace);
+  int get roomSize => duel ? 2 : 6;
+  String get lapText => laps == 1 ? '1 lap' : '$laps laps';
+
+  /// Was ready, and is again as soon as the pilot looks at the game.
+  bool _readyOnReturn = false;
+  void setReady(bool value) => _setRoom({'ready': value});
+  void chooseLaps(int value) => _setRoom({'laps': value});
+  void chooseDuel(bool value) => _setRoom({'duel': value});
+  void _setRoom(Map<String, Object> change) {
+    if (stage == BattleStage.queued && roomCode.isNotEmpty) {
+      _send({'type': 'room', ...change});
+    }
+  }
+
+  /// Nobody races in an app that is not on screen, and the course would not
+  /// even load there. The others would wait for it.
+  void _syncReady() {
+    if (reconnecting || stage != BattleStage.queued) return;
+    if (_hidden) {
+      if (!ready) return;
+      _readyOnReturn = true;
+      setReady(false);
+    } else if (_readyOnReturn) {
+      _readyOnReturn = false;
+      setReady(true);
+    }
+  }
+
   final _sinceQueueUpdate = Stopwatch();
   int get waitSeconds =>
       (waitingMs + _sinceQueueUpdate.elapsedMilliseconds) ~/ 1000;
@@ -90,6 +129,14 @@ class BattleSession {
   final BattleTransport _transport;
   String? _resumeKey;
   Timer? _grace;
+
+  /// The host keeps the seat in this race or room if the connection is lost.
+  bool get _held =>
+      _resumeKey != null &&
+      !_final &&
+      (stage == BattleStage.racing ||
+          stage == BattleStage.loading ||
+          stage == BattleStage.queued);
 
   /// How long the host keeps the seat of a pilot who is gone.
   Duration _hold = const Duration(seconds: 15);
@@ -178,6 +225,7 @@ class BattleSession {
       rivals.reset();
       metrics.breakWindow();
     }
+    _syncReady();
     _syncActivity();
     if (reconnecting) unawaited(_rejoin());
   }
@@ -205,24 +253,21 @@ class BattleSession {
       _away = null;
       return;
     }
-    // Preserve a private lobby while the host sends an invitation.
-    final lobby = stage == BattleStage.queued && roomCode.isNotEmpty;
-    final live =
-        _resumeKey != null &&
-        (stage == BattleStage.racing || stage == BattleStage.loading);
+    // Stay connected for a while when the pilot sends the room code.
+    final lobby = stage == BattleStage.queued && _held;
     if (reconnecting) return;
-    _away ??= Timer(Duration(seconds: lobby ? 90 : (live ? 3 : 5)), () {
+    _away ??= Timer(Duration(seconds: lobby ? 90 : (_held ? 3 : 5)), () {
       _away = null;
       if (!_hidden || _disposed) return;
-      if (live && !_final) {
+      if (_held) {
         // Nobody watches, so do not stream. The seat waits like after a lost
-        // connection, and the race is caught up on return.
+        // connection, and a race is caught up on return.
         if (_socket case final socket?) _lost(socket);
       } else if (stage == BattleStage.finished) {
         // A pilot who is away must not hold up a rematch.
         _hangUp();
       } else if (!_final) {
-        fail('Disconnected while away. Find a race or rejoin your friends.');
+        fail('Disconnected while away. Search again to find a race.');
       }
     });
   }
@@ -519,10 +564,7 @@ class BattleSession {
       kept.complete(false);
       return;
     }
-    if (_resumeKey == null ||
-        (stage != BattleStage.racing && stage != BattleStage.loading)) {
-      return fail('Disconnected from the race host.');
-    }
+    if (!_held) return fail('Disconnected from the race host.');
     _socket = null;
     rivals.reset();
     socket.close();
@@ -530,7 +572,11 @@ class BattleSession {
     _watchdog?.cancel();
     _grace ??= Timer(
       _hold,
-      () => fail('You were away too long. The race went on without you.'),
+      () => fail(
+        stage == BattleStage.queued
+            ? 'You were away too long. Your place in the room is gone.'
+            : 'You were away too long. The race went on without you.',
+      ),
     );
     _syncActivity();
     neutral();
@@ -562,7 +608,11 @@ class BattleSession {
               }
               _listen(socket);
               // The first one through takes the seat.
-              _send({'type': 'back', 'after': _received});
+              _send({
+                'type': 'back',
+                'after': _received,
+                if (stage == BattleStage.queued) 'lobby': 1,
+              });
               // Long, because a slow link delivers the reply in one piece.
               _watchdog = Timer(
                 const Duration(seconds: 5),
@@ -573,7 +623,12 @@ class BattleSession {
               if (wanted() && e is WebSocketException) {
                 final status = e.httpStatusCode;
                 if (status == 410) {
-                  fail('This race is over for you. No result recorded.');
+                  fail(
+                    stage == BattleStage.queued
+                        ? 'The room is closed, or your friends started '
+                              'without you.'
+                        : 'This race is over for you. No result recorded.',
+                  );
                 }
                 if (status == 412) fail('Update HADAL to join this race.');
               }
@@ -600,6 +655,15 @@ class BattleSession {
     neutral();
     _syncActivity();
     changed?.call();
+  }
+
+  /// Back in the room, or in the race that began there in the meantime.
+  void _backInRoom() {
+    _watchdog?.cancel();
+    if (!reconnecting) return;
+    _grace?.cancel();
+    _grace = null;
+    recoveries++;
   }
 
   void _send(Map<String, Object> packet) {
@@ -650,7 +714,11 @@ class BattleSession {
       case 'nameTaken':
         return _nameTaken();
       case 'denied':
-        fail('Room unavailable. Check the code or ask for a new room.');
+        fail(
+          m['why'] == 'full'
+              ? 'This room is full.'
+              : 'Room not found. Check the code or ask for a new room.',
+        );
       case 'wait':
         final minutes = ((m['seconds'] as int) / 60).ceil();
         fail(
@@ -658,19 +726,28 @@ class BattleSession {
           'Search again in $minutes ${minutes == 1 ? 'minute' : 'minutes'}.',
         );
       case 'queued':
-        _watchdog?.cancel();
+        _backInRoom();
         if (stage == BattleStage.loading) {
           // Everyone else left before the start, so that race is forgotten.
           regrouped = true;
           _loaded = false;
-          _resumeKey = null;
           raceId = '';
         }
+        _resumeKey = m['resume'] as String?;
+        _hold = Duration(seconds: m['hold'] as int? ?? _hold.inSeconds);
         count = m['count'] as int;
         names = (m['names'] as List?)?.cast<String>() ?? const [];
         _abandoned = null;
         roomCode = m['room'] as String? ?? '';
-        host = m['host'] == true;
+        final lapsNow = m['laps'] as int? ?? 1, duelNow = m['duel'] == true;
+        if (lapsNow != laps || duelNow != duel) _readyOnReturn = false;
+        laps = lapsNow;
+        duel = duelNow;
+        _place = m['you'] as int? ?? -1;
+        _hostPlace = m['host'] as int? ?? -1;
+        readySeats = {...?(m['ready'] as List?)?.cast<int>()};
+        awaySeats = {...?(m['away'] as List?)?.cast<int>()};
+        mayStart = m['go'] == true;
         voted = m['voted'] == true;
         votes = m['votes'] as int? ?? 0;
         waitingMs = m['wait'] as int? ?? 0;
@@ -682,6 +759,7 @@ class BattleSession {
           ..reset()
           ..start();
         _stage(BattleStage.queued);
+        _syncReady();
       case 'over':
         fail('Your race ended while you were away.');
       case 'replaced':
@@ -696,6 +774,7 @@ class BattleSession {
         names = (m['names'] as List?)?.cast<String>() ?? names;
         seat = m['seat'] as int;
         seed = m['seed'] as int;
+        laps = m['laps'] as int? ?? 1;
         final known = ShipId.values.asNameMap();
         ships = [for (final s in m['ships'] as List? ?? const []) ?known[s]];
         if (stage != BattleStage.queued ||
@@ -703,6 +782,8 @@ class BattleSession {
             m['hz'] != 60 ||
             count < 2 ||
             count > 6 ||
+            laps < 1 ||
+            laps > 3 ||
             ships.length != count ||
             seat < 0 ||
             seat >= count) {
@@ -714,6 +795,7 @@ class BattleSession {
         fairCombat = m['combat'] == 1;
         _staysOpen = m['rematch'] == 1;
         raceId = m['race'] as String? ?? '';
+        _backInRoom();
         _timeout(65);
         _stage(BattleStage.loading);
       case 'resumed':

@@ -38,6 +38,9 @@ class _DropOnce extends BattleTransport {
 
 final _slow = Platform.environment['PEER_SLOW'] == '1';
 
+/// Laps of the private rooms this tool opens.
+final _laps = int.tryParse(Platform.environment['PEER_LAPS'] ?? '') ?? 1;
+
 Future<void> main(List<String> args) async {
   if (BattleTransport.internet) {
     if (args.length == 1 && args.single == '--private-phone') {
@@ -148,7 +151,17 @@ Future<void> _runPeer({
           created != null &&
           client.host) {
         if (!created.isCompleted) created.complete(client.roomCode);
-        if (client.count == 2) client.startNow();
+        if (client.laps != _laps) {
+          client.chooseLaps(_laps);
+        } else if (client.mayStart) {
+          client.startNow();
+        }
+      }
+      if (client.stage == BattleStage.queued &&
+          client.roomCode.isNotEmpty &&
+          !client.host &&
+          !client.ready) {
+        client.setReady(true);
       }
     }
 
@@ -186,7 +199,7 @@ Future<void> _runPeer({
           fairCombat: client.fairCombat,
           viewerSeat: client.seat,
           setups: client.roster,
-          laps: 1,
+          laps: client.laps,
         );
         client.loaded();
       }
