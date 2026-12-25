@@ -1117,4 +1117,6 @@ Tests: the database test `compare_pilots`, where 12 deliberate faults were each 
 
 **Left open on purpose.** A challenge needs a way to reach the other pilot, which comes with friends and invites (P08.1). Season resets and the world champion need seasons (P12.1). A drawn frame for the top 100 belongs to the avatar frames (P09.3).
 
-Next: version 41 on the phone, then P08.1, friends.
+Version 41 is installed over 40 on the A56 (SHA-256 `5A5531900DF47D0C9280CFD342A0A87188DA37195176077AE5772EAE63862D3A`), progress kept. The comparison has not been seen on the phone yet, because no other pilot is on the leaderboards.
+
+Next: P08.1, friends.
