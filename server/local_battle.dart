@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'battle_room.dart';
 import 'friend_rooms.dart';
+import 'problem_log.dart';
 import 'race_record.dart';
 import 'race_store.dart';
 import 'seat_tickets.dart';
@@ -159,6 +160,9 @@ class LocalRaceHost {
   // Opt-in diagnostics for the private preview. No identities or keys.
   void Function(String)? recoveryTrace;
 
+  /// Errors that must not happen. The host goes on without what caused them.
+  ProblemLog? problems;
+
   // Opt-in stage timing for the private preview. Seats and numbers only.
   void Function(String)? timingTrace;
   final _mono = Stopwatch()..start();
@@ -188,7 +192,8 @@ class LocalRaceHost {
   Timer? _timer;
   int get port => _server!.port;
 
-  /// How far each running race is. Tests compare the phones with it.
+  /// The running races and how far each is, for tests.
+  Iterable<BattleRoom> get races => _rooms;
   Iterable<int> get raceTicks => _rooms.map((room) => room.sim.ticks);
   Future<void> start({
     int port = 0,
@@ -482,119 +487,130 @@ class LocalRaceHost {
     }
     final allowance = _Allowance(_ticks);
     var refused = false;
-    ws.listen(
-      (data) {
-        if (refused) return;
-        if (!allowance.spend(_ticks)) {
-          refused = true;
-          _leave(id, ws, explicit: true);
-          ws.close(WebSocketStatus.policyViolation, 'Too many messages');
-          return;
-        }
-        if (_stopping || data is! String || data.length > 512) return;
-        Object? message;
-        try {
-          message = jsonDecode(data);
-        } on FormatException {
-          return;
-        }
-        if (message is! Map) return;
-        if (!identical(ws, _clients[id])) {
-          if (back != null && message['type'] == 'back') {
-            deadline.cancel();
-            if (!back!(ws, message)) ws.close(4004);
-            back = null;
-          }
-          return;
-        }
-        if (message['type'] == 'ready' &&
-            message['v'] == 1 &&
-            !_ready.contains(id)) {
-          _abandon(id, ws, message['left']);
-          _ready.add(id);
-          if (_tickets != null && message['resume'] == 1) _capable.add(id);
-          if (message['dnf'] == 1) _dnfCapable.add(id);
-          if (message['combat'] == 1) _combatCapable.add(id);
-          if (message['rematch'] == 1) _rematchCapable.add(id);
+    void read(dynamic data) {
+      if (refused) return;
+      if (!allowance.spend(_ticks)) {
+        refused = true;
+        _leave(id, ws, explicit: true);
+        ws.close(WebSocketStatus.policyViolation, 'Too many messages');
+        return;
+      }
+      if (_stopping || data is! String || data.length > 512) return;
+      Object? message;
+      try {
+        message = jsonDecode(data);
+      } on FormatException {
+        return;
+      }
+      if (message is! Map) return;
+      if (!identical(ws, _clients[id])) {
+        if (back != null && message['type'] == 'back') {
           deadline.cancel();
-          // Looking for another race on the same connection.
-          _leaveRematch(id);
-          if (_backToRace(id)) return;
-          if (message['back'] == 1) {
-            // The app was closed during a race and only wants that one.
-            ws.add(jsonEncode({'type': 'over'}));
-            _leave(id, ws);
-            ws.close(WebSocketStatus.normalClosure);
-            return;
+          if (!back!(ws, message)) ws.close(4004);
+          back = null;
+        }
+        return;
+      }
+      if (message['type'] == 'ready' &&
+          message['v'] == 1 &&
+          !_ready.contains(id)) {
+        _abandon(id, ws, message['left']);
+        _ready.add(id);
+        if (_tickets != null && message['resume'] == 1) _capable.add(id);
+        if (message['dnf'] == 1) _dnfCapable.add(id);
+        if (message['combat'] == 1) _combatCapable.add(id);
+        if (message['rematch'] == 1) _rematchCapable.add(id);
+        deadline.cancel();
+        // Looking for another race on the same connection.
+        _leaveRematch(id);
+        if (_backToRace(id)) return;
+        if (message['back'] == 1) {
+          // The app was closed during a race and only wants that one.
+          ws.add(jsonEncode({'type': 'over'}));
+          _leave(id, ws);
+          ws.close(WebSocketStatus.normalClosure);
+          return;
+        }
+        final wait = message['invite'] == null ? _gridWait(id) : 0;
+        if (wait > 0) {
+          ws.add(jsonEncode({'type': 'wait', 'seconds': wait}));
+          _leave(id, ws);
+          ws.close(WebSocketStatus.normalClosure);
+          return;
+        }
+        _join(id, message, name);
+      } else if (message['type'] == 'startNow' &&
+          _ready.contains(id) &&
+          _ticks - (_lastVote[id] ?? -60) >= 12) {
+        _lastVote[id] = _ticks;
+        if (_friends.of(id) != null) {
+          if (_friends.start(id, _ticks) case final race?) {
+            race.without.forEach(_forgetPilot);
+            _start(
+              race.keys.keys.toList(),
+              mode: 'private',
+              laps: race.laps,
+              keys: race.keys,
+            );
           }
-          final wait = message['invite'] == null ? _gridWait(id) : 0;
-          if (wait > 0) {
-            ws.add(jsonEncode({'type': 'wait', 'seconds': wait}));
-            _leave(id, ws);
-            ws.close(WebSocketStatus.normalClosure);
-            return;
-          }
-          _join(id, message, name);
-        } else if (message['type'] == 'startNow' &&
-            _ready.contains(id) &&
-            _ticks - (_lastVote[id] ?? -60) >= 12) {
-          _lastVote[id] = _ticks;
-          if (_friends.of(id) != null) {
-            if (_friends.start(id, _ticks) case final race?) {
-              race.without.forEach(_forgetPilot);
-              _start(
-                race.keys.keys.toList(),
-                mode: 'private',
-                laps: race.laps,
-                keys: race.keys,
+        } else if (_searches
+                .where((s) => s.queue.waiting.contains(id))
+                .firstOrNull
+            case final search?) {
+          search.queue.vote(id);
+          _notifySearch(search);
+        }
+      } else if (message['type'] == 'loaded' && _seats[id]?.loading == true) {
+        _loaded.add(id);
+        _return(id, ws, _seats[id]!..loading = false, 0);
+      } else if (message['type'] == 'loaded' &&
+          _loading.keys.any((room) => room.members.contains(id))) {
+        _loaded.add(id);
+      } else if (message['type'] == 'forfeit') {
+        // Only the sender can leave. Never accept a seat from the wire.
+        if (_rooms.any(
+          (r) => r.individualDnf && r.sim.ticks >= 3 && r.participating(id),
+        )) {
+          _leave(id, ws, explicit: true);
+          ws.close(4001);
+        }
+      } else if (message['type'] == 'room') {
+        _friends.change(id, message);
+      } else if (message['type'] == 'ping') {
+        ws.add('{"type":"pong"}');
+      } else if (message['type'] == 'rematch') {
+        _voteRematch(id, message['want'] == true);
+      } else if (message['type'] == 'timing') {
+        // Once per finished race, only when the host asked for it.
+        final label = _awaiting.remove(id);
+        final report = HostTiming.clientReport(message['ms']);
+        if (label != null && report != null) {
+          timingTrace?.call('$label $report');
+        }
+      } else if (message['type'] == 'input') {
+        for (final room in _rooms) {
+          if (room.participating(id)) {
+            if (room.accept(id, message)) {
+              _timing[room]?.input(
+                room.members.indexOf(id),
+                _mono.elapsedMicroseconds,
               );
             }
-          } else if (_searches
-                  .where((s) => s.queue.waiting.contains(id))
-                  .firstOrNull
-              case final search?) {
-            search.queue.vote(id);
-            _notifySearch(search);
+            break;
           }
-        } else if (message['type'] == 'loaded' && _seats[id]?.loading == true) {
-          _loaded.add(id);
-          _return(id, ws, _seats[id]!..loading = false, 0);
-        } else if (message['type'] == 'loaded' &&
-            _loading.keys.any((room) => room.members.contains(id))) {
-          _loaded.add(id);
-        } else if (message['type'] == 'forfeit') {
-          // Only the sender can leave. Never accept a seat from the wire.
-          if (_rooms.any(
-            (r) => r.individualDnf && r.sim.ticks >= 3 && r.participating(id),
-          )) {
-            _leave(id, ws, explicit: true);
-            ws.close(4001);
-          }
-        } else if (message['type'] == 'room') {
-          _friends.change(id, message);
-        } else if (message['type'] == 'ping') {
-          ws.add('{"type":"pong"}');
-        } else if (message['type'] == 'rematch') {
-          _voteRematch(id, message['want'] == true);
-        } else if (message['type'] == 'timing') {
-          // Once per finished race, only when the host asked for it.
-          final label = _awaiting.remove(id);
-          final report = HostTiming.clientReport(message['ms']);
-          if (label != null && report != null) {
-            timingTrace?.call('$label $report');
-          }
-        } else if (message['type'] == 'input') {
-          for (final room in _rooms) {
-            if (room.participating(id)) {
-              if (room.accept(id, message)) {
-                _timing[room]?.input(
-                  room.members.indexOf(id),
-                  _mono.elapsedMicroseconds,
-                );
-              }
-              break;
-            }
-          }
+        }
+      }
+    }
+
+    ws.listen(
+      (data) {
+        try {
+          read(data);
+        } catch (error, stack) {
+          problems?.call('message', error, stack);
+          // Like a lost connection. A pilot in a race can come back.
+          _leave(id, ws);
+          ws.close(WebSocketStatus.internalServerError);
         }
       },
       onDone: () {
@@ -645,8 +661,13 @@ class LocalRaceHost {
   }
 
   void _refuse(String id, Map<String, Object> answer) {
-    _clients[id]?.add(jsonEncode(answer));
-    _clients[id]?.close();
+    final socket = _clients[id];
+    if (socket == null) return;
+    socket.add(jsonEncode(answer));
+    // Leave first, as everywhere. Nothing may be sent to a pilot whose
+    // connection the host has closed, and their last messages still arrive.
+    _leave(id, socket, explicit: true);
+    socket.close(WebSocketStatus.normalClosure);
   }
 
   void _search(String id, _Search search) {
@@ -887,20 +908,27 @@ class LocalRaceHost {
     if (!_rooms.remove(room)) return;
     final match = _matches.remove(room);
     if (match != null) {
-      outbox?.add(
-        reason == null
-            ? RaceRecord.finished(match.id, room, mode: match.mode)
-            : RaceRecord.cancelled(
-                match.id,
-                room,
-                mode: match.mode,
-                reason: reason,
-              ),
-      );
+      try {
+        outbox?.add(
+          reason == null
+              ? RaceRecord.finished(match.id, room, mode: match.mode)
+              : RaceRecord.cancelled(
+                  match.id,
+                  room,
+                  mode: match.mode,
+                  reason: reason,
+                ),
+        );
+      } catch (error, stack) {
+        // What broke the race can break its record too. The pilots must hear
+        // of the end all the same.
+        problems?.call('record', error, stack);
+      }
     }
     _trace(room, 'end=${reason ?? "finish"} order=${room.sim.order.join(",")}');
     final grid = _grids.remove(room);
-    final early = room.sim.ticks < 3;
+    // The same pilots would only meet the same error again.
+    final early = room.sim.ticks < 3 && reason != 'error';
     _loading.remove(room);
     final timing = _timing.remove(room);
     if (timing != null && reason == null && timingTrace != null) {
@@ -1096,50 +1124,59 @@ class LocalRaceHost {
       _notifySearch(search);
     }
     for (final room in _rooms.toList()) {
-      final pending = _loading[room];
-      if (pending != null) {
-        final slow = room.members
-            .where((id) => room.participating(id) && !_loaded.contains(id))
-            .toList();
-        if (slow.isNotEmpty) {
-          if (_ticks - pending < 60 * 60) continue;
-          for (final id in slow) {
-            _cancelFor(id, 'loading timeout');
-            final socket = _clients[id];
-            if (socket == null) {
-              _depart(room, id, forfeit: false);
-            } else {
-              _leave(id, socket, explicit: true);
-              socket.close(WebSocketStatus.normalClosure);
-            }
-          }
-          if (!_rooms.contains(room)) continue;
-        }
-        _loading.remove(room);
-      }
-      room.step();
-      if (room.sim.ticks % 3 == 0 || room.finished) {
-        final timing = _timing[room]!;
-        final began = _mono.elapsedMicroseconds;
-        final frame = jsonEncode({
-          ...room.takeFrame(includeTiming: true),
-          'srv': [began, timing.arrived],
-        });
-        timing.frame(_mono.elapsedMicroseconds - began, frame.length);
-        if (room.members.any(_seats.containsKey)) _newest[room] = frame;
-        for (final id in room.members) {
-          if (room.participating(id) && _seats[id]?.loading != true) {
-            _clients[id]?.add(frame);
-          }
-        }
-      }
-      if (room.finished) {
-        _end(room, null);
-      } else if (room.sim.time > timeLimit) {
-        _expire(room);
+      try {
+        _stepRoom(room);
+      } catch (error, stack) {
+        problems?.call('race', error, stack);
+        _end(room, 'error');
       }
     }
     _settleRematches();
+  }
+
+  void _stepRoom(BattleRoom room) {
+    final pending = _loading[room];
+    if (pending != null) {
+      final slow = room.members
+          .where((id) => room.participating(id) && !_loaded.contains(id))
+          .toList();
+      if (slow.isNotEmpty) {
+        if (_ticks - pending < 60 * 60) return;
+        for (final id in slow) {
+          _cancelFor(id, 'loading timeout');
+          final socket = _clients[id];
+          if (socket == null) {
+            _depart(room, id, forfeit: false);
+          } else {
+            _leave(id, socket, explicit: true);
+            socket.close(WebSocketStatus.normalClosure);
+          }
+        }
+        if (!_rooms.contains(room)) return;
+      }
+      _loading.remove(room);
+    }
+    room.step();
+    if (room.sim.ticks % 3 == 0 || room.finished) {
+      final timing = _timing[room]!;
+      final began = _mono.elapsedMicroseconds;
+      final frame = jsonEncode({
+        ...room.takeFrame(includeTiming: true),
+        'srv': [began, timing.arrived],
+      });
+      timing.frame(_mono.elapsedMicroseconds - began, frame.length);
+      if (room.members.any(_seats.containsKey)) _newest[room] = frame;
+      for (final id in room.members) {
+        if (room.participating(id) && _seats[id]?.loading != true) {
+          _clients[id]?.add(frame);
+        }
+      }
+    }
+    if (room.finished) {
+      _end(room, null);
+    } else if (room.sim.time > timeLimit) {
+      _expire(room);
+    }
   }
 
   void stopOnSignal() {

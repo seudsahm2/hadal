@@ -954,3 +954,20 @@ Production host, commit 23430d0, ready at 09:05 UTC. Two scripted guests on this
 Version 1.1.0-beta.36+37 brings the button to the phone. Next: install it when a phone is connected, look at the lobby and race Ranked there. Then P04.2, matching by skill, connection and region.
 
 Version 37 is installed over 36 on the A56 (SHA-256 `4C0DF2C1D13142D03D539399CD24420C5A9E5CB7EFB666E7882831B532CDC2B1`), not opened yet because the phone was in use. Its pilot has 27 finished Quick Battles, so Ranked is open there. The A07 still has version 35. The two scripted guests stay in the rating tables and must not appear in the leaderboards of P07.3.
+
+## December 25 | One pilot could stop the whole race host
+
+During a scripted ranked rehearsal the live host started again by itself at 10:27:49 UTC, in the middle of a race. The race was lost and never saved, so it was not a clean stop. The log holds no error text.
+
+**Found by reproducing it here.** Many races at once on a local host, with connections breaking at random, hit an error nobody caught, 3 times in a calm run and 17 times in a rough one. A refused pilot (Ranked too early, unknown room, name taken) stayed in the host's list after the connection was closed. The next message from that phone was answered on the closed connection. That error ends the process and with it every race. The refusal of Ranked made it more likely. Memory is not the cause, the host stayed below 100 of 256 MB.
+
+Whether this caused the restart at 10:27:49 is likely but **not proven**. It stays open until a log line shows it.
+
+Changed:
+
+- A refused pilot is removed first, then the connection is closed. This is the cause.
+- An error in one message closes only that connection, an error in one race cancels only that race. If the data of a race is so broken that not even its record can be written, its pilots still hear of the end. Pilots of a broken race are not sent back to the search, because they would meet the same error again.
+- Every such error leaves a `PROBLEM` line in the host log, without anything a phone sent.
+- The app asks again when the host is busy or restarting (status 500 and above) instead of showing "Seat unavailable". This reaches phones with version 38.
+
+The same rough run afterwards: 243 race starts, 406 broken connections, no error at all, at most 103 MB. `test/host_errors_test.dart` has six tests. Six parts of the fix were taken out one after another, and each time the matching test failed.

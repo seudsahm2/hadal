@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:io';
 
 import '../local_battle.dart';
+import '../problem_log.dart';
 import '../race_store.dart';
 import '../seat_tickets.dart';
 
@@ -8,6 +10,22 @@ import '../seat_tickets.dart';
 /// Every setting comes from the environment. The database key can save races
 /// and must never reach a phone or the repository.
 Future<void> main() async {
+  final problems = ProblemLog(stdout.writeln);
+  var ready = false;
+  runZonedGuarded(
+    () async {
+      await _host(problems);
+      ready = true;
+    },
+    (error, stack) {
+      problems('host', error, stack);
+      // Without its settings or its port there is nothing to keep running.
+      if (!ready) exit(1);
+    },
+  );
+}
+
+Future<void> _host(ProblemLog problems) async {
   String need(String key) {
     final value = Platform.environment[key] ?? '';
     if (value.isEmpty) throw StateError('Missing $key');
@@ -29,12 +47,15 @@ Future<void> main() async {
   }
 
   final store = SupabaseRaceStore(origin, need('SUPABASE_RACE_KEY'));
-  final host = LocalRaceHost.authenticated(
-    SeatTickets(project.verify, reserve: reserve),
-    access: access,
-    outbox: RaceOutbox(store, trace: stdout.writeln),
-    finishedRaces: store.finishedRaces,
-  )..timingTrace = stdout.writeln;
+  final host =
+      LocalRaceHost.authenticated(
+          SeatTickets(project.verify, reserve: reserve),
+          access: access,
+          outbox: RaceOutbox(store, trace: stdout.writeln),
+          finishedRaces: store.finishedRaces,
+        )
+        ..timingTrace = stdout.writeln
+        ..problems = problems;
   await host.start(
     port: int.parse(Platform.environment['PORT'] ?? '10000'),
     address: InternetAddress.anyIPv4,

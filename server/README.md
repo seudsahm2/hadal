@@ -100,6 +100,12 @@ A client that sends `rematch: 1` in `ready` gets `rematch: 1` in `start` and kee
 
 Check both sides with `./tools/test_database.ps1`.
 
+## Unexpected errors
+
+One broken connection or race must not take the others down. An error while reading a message closes that connection. An error in a race cancels only that race, saved as void with the reason `error`. The host goes on and writes one `PROBLEM` line with the place, the error and the stack, then every 3600th time it comes back. Exceptions appear by type only, because they can quote what a phone sent. The cloud host still exits when it cannot start.
+
+Look for `PROBLEM` in the log after every release. Each one is a bug to fix, not noise.
+
 ## Race timing
 
 Every frame carries `srv: [sentUs, [arrivedUs per seat]]` on the host's monotonic clock. At the finish each client sends one `timing` message of whole numbers. The internet host appends both sides to `build/race-timing.log` (set `HADAL_RACE_TIMING=0` to disable). Lines hold the course, seat and numbers only. Clients and hosts without this support ignore it. Nothing here affects playback, hits or results.

@@ -99,8 +99,13 @@ Future<void> main(List<String> args) async {
       return;
     }
     // Two new guests earn Ranked with Quick Battles, then race for points.
-    if (args.length == 1 && args.single == '--internet-ranked') {
-      await _runRanked();
+    // With -phone they then wait for a real pilot to press RANKED.
+    if (args.length == 1 &&
+        const {
+          '--internet-ranked',
+          '--internet-ranked-phone',
+        }.contains(args.single)) {
+      await _runRanked(phone: args.single.endsWith('-phone'));
       return;
     }
     if (args.length != 1 || args.single != '--internet-pair') {
@@ -119,7 +124,7 @@ Future<void> main(List<String> args) async {
   await _runPeer();
 }
 
-Future<void> _runRanked() async {
+Future<void> _runRanked({bool phone = false}) async {
   final project = ProjectAuth.local();
   final pilots = [
     for (var i = 0; i < 2; i++)
@@ -130,7 +135,10 @@ Future<void> _runRanked() async {
   ];
 
   /// Both sessions, or null when the connection of this computer broke.
-  Future<List<BattleSession>?> race({required bool ranked}) async {
+  Future<List<BattleSession>?> race({
+    required bool ranked,
+    bool phone = false,
+  }) async {
     final sessions = [
       for (final p in pilots)
         BattleSession(
@@ -141,8 +149,19 @@ Future<void> _runRanked() async {
     ];
     try {
       await Future.wait([
-        for (final (i, s) in sessions.indexed)
-          _runPeer(session: s, account: pilots[i].token),
+        _runPeer(
+          session: sessions[0],
+          account: pilots[0].token,
+          patience: phone ? 900 : 40,
+        ),
+        () async {
+          // Two guests alone would start without the phone.
+          while (phone && sessions[0].count < 2) {
+            if (sessions[0].stage == BattleStage.failed) return;
+            await Future<void>.delayed(const Duration(milliseconds: 200));
+          }
+          await _runPeer(session: sessions[1], account: pilots[1].token);
+        }(),
       ]);
       // The host saves the race just after the finish.
       await Future<void>.delayed(const Duration(seconds: 4));
@@ -168,7 +187,8 @@ Future<void> _runRanked() async {
       }
     }
     for (var tries = 0; tries < 4; tries++) {
-      final last = await race(ranked: true);
+      if (phone) stdout.writeln('READY FOR THE PHONE');
+      final last = await race(ranked: true, phone: phone);
       if (last == null) continue;
       for (final (i, s) in last.indexed) {
         stdout.writeln(
@@ -215,6 +235,7 @@ Future<void> _runPeer({
   Completer<String>? created,
   int rematches = 0,
   String? account,
+  int patience = 40,
 }) async {
   final project = ProjectAuth.local();
   var client =
@@ -263,7 +284,7 @@ Future<void> _runPeer({
 
     client.changed = report;
     await client.join(token);
-    while (clock.elapsed.inSeconds < 240 * (1 + rematches)) {
+    while (clock.elapsed.inSeconds < patience + 200 * (1 + rematches)) {
       await Future<void>.delayed(const Duration(milliseconds: 14));
       if (client.stage == BattleStage.failed) {
         stdout.writeln(
@@ -274,7 +295,8 @@ Future<void> _runPeer({
         );
         throw StateError(client.error);
       }
-      if (client.stage == BattleStage.queued && clock.elapsed.inSeconds > 40) {
+      if (client.stage == BattleStage.queued &&
+          clock.elapsed.inSeconds > patience) {
         throw TimeoutException('No peer joined.');
       }
       if (client.stage == BattleStage.loading && sim == null) {

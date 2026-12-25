@@ -424,6 +424,8 @@ class BattleSession {
       _listen(socket);
       return true;
     } on TicketDenied catch (e) {
+      // Busy or just restarting.
+      if (e.status >= 500) return false;
       // The host answered. Repeating the same request cannot help.
       if (e.status == 409) {
         _nameTaken();
