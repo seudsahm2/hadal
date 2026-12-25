@@ -9,7 +9,10 @@ import 'package:material_ui/material_ui.dart';
 
 /// Every pilot against each other, ten lines at a time.
 class LeaderboardScreen extends ConsumerStatefulWidget {
-  const LeaderboardScreen({super.key});
+  const LeaderboardScreen({super.key, required this.onPilot});
+
+  /// Another pilot was chosen, by name.
+  final void Function(String name) onPilot;
 
   @override
   ConsumerState<LeaderboardScreen> createState() => _LeaderboardScreenState();
@@ -168,7 +171,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                       child: loaded.when(
                         skipLoadingOnRefresh: false,
                         data: (s) => s == null
-                            ? const _Note(
+                            ? const OnlineNote(
                                 'Fly your first Quick Battle\n'
                                 'to see how pilots compare.',
                               )
@@ -176,17 +179,10 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                                 ask.board,
                                 s,
                                 onPage: (page) => _show(page: page),
+                                onPilot: widget.onPilot,
                               ),
-                        loading: () => const Center(
-                          child: SizedBox.square(
-                            dimension: 26,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.5,
-                              color: HUi.teal,
-                            ),
-                          ),
-                        ),
-                        error: (_, _) => _Note(
+                        loading: () => const OnlineWait(),
+                        error: (_, _) => OnlineNote(
                           'The leaderboard could not be loaded.\n'
                           'Check your connection.',
                           onRetry: () =>
@@ -241,40 +237,17 @@ class _Choice extends StatelessWidget {
   );
 }
 
-class _Note extends StatelessWidget {
-  const _Note(this.text, {this.onRetry});
-  final String text;
-  final VoidCallback? onRetry;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(text, textAlign: TextAlign.center, style: HUi.body(15)),
-        if (onRetry case final retry?) ...[
-          const SizedBox(height: 14),
-          SizedBox(
-            width: 220,
-            child: ChunkyButton(
-              label: 'TRY AGAIN',
-              tone: ChunkyTone.teal,
-              height: 50,
-              fontSize: 16,
-              onTap: retry,
-            ),
-          ),
-        ],
-      ],
-    ),
-  );
-}
-
 class _Page extends StatelessWidget {
-  const _Page(this.board, this.standings, {required this.onPage});
+  const _Page(
+    this.board,
+    this.standings, {
+    required this.onPage,
+    required this.onPilot,
+  });
   final Board board;
   final Standings standings;
   final void Function(int page) onPage;
+  final void Function(String name) onPilot;
 
   static const _half = 5;
 
@@ -285,7 +258,7 @@ class _Page extends StatelessWidget {
       children: [
         Expanded(
           child: s.rows.isEmpty
-              ? _Note(
+              ? OnlineNote(
                   board.hasPeriods
                       ? 'Nobody is here yet.\nThe first race takes the lead.'
                       : 'No pilot has a rank yet.',
@@ -412,6 +385,7 @@ class _Page extends StatelessWidget {
     accent: row.me ? HUi.teal : HUi.rim,
     selected: row.me,
     dim: !row.me,
+    onTap: row.me ? null : () => onPilot(row.name),
     padding: const EdgeInsets.symmetric(horizontal: 10),
     child: Row(
       children: [

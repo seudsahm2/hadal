@@ -1099,3 +1099,22 @@ Tests: the database test `leaderboards`, where 13 deliberate faults were each ca
 Version 40 is installed over 39 on the A56 (SHA-256 `79104A6F56C81CF22AF89BF0B70502D88E4566B67AEE2B32CF2DEEAAF765F232`), progress kept. The leaderboards have not been opened on the phone yet.
 
 Next: P07.5, comparing profiles.
+
+## December 25 | Two pilots side by side (P07.5)
+
+A tap on a pilot in the leaderboards opens both side by side: rank, points, place in the world, ship flown most, races, wins, win rate, best time, overtakes, hits and guardian escapes. The better number stands out, and numbers that read the same count as equal. Below it are the races of both and who was ahead in how many.
+
+- **One calculation.** `pilot_stats` now gives the numbers for the own profile and for the comparison, so they cannot disagree. No app can call it, because it answers for any pilot.
+- **What others see** are the numbers of the leaderboards, without races with friends. Only the races flown together count those too, because both pilots were there.
+- **Hidden pilots stay hidden.** The answer is the same for a hidden pilot and for a name that does not exist. They take no place in the world either, and may still look at others.
+- **Place in the world** follows the leaderboard of points, ties included. "Top 100" appears only once more than 100 pilots have a rank. Before that everyone would be in it.
+- `pilot_cards` from 24 December is gone. No app called it, and it would have shown hidden pilots.
+- The three online pages share their loading and "try again" parts instead of each having a copy.
+
+Live as 20261225152401 with the fingerprints of the tested functions. The profile of the A56 pilot answers the same numbers as before. Beside the A07 it shows 7 races together, 2 ahead against 5.
+
+Tests: the database test `compare_pilots`, where 12 deliberate faults were each caught after one gap in the test was closed, all database tests, and `test/compare_pilots_test.dart` with leaderboards, profile and lobby.
+
+**Left open on purpose.** A challenge needs a way to reach the other pilot, which comes with friends and invites (P08.1). Season resets and the world champion need seasons (P12.1). A drawn frame for the top 100 belongs to the avatar frames (P09.3).
+
+Next: version 41 on the phone, then P08.1, friends.

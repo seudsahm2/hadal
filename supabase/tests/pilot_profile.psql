@@ -11,6 +11,8 @@
 \ir ../migrations/20261225082633_ratings.sql
 \ir ../migrations/20261225121526_rank_progress.sql
 \ir ../migrations/20261225133240_pilot_profile.sql
+\ir ../migrations/20261225141004_leaderboards.sql
+\ir ../migrations/20261225152401_compare_pilots.sql
 
 create function public.pilot(n integer) returns uuid language sql immutable as
   $$ select ('00000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid $$;
@@ -49,7 +51,7 @@ do $$
 declare
   v jsonb;
   v_empty jsonb := '{"races":0,"finished":0,"wins":0,"best":null,"passes":0,"hits":0,
-    "taken":0,"breaches":0,"escapes":0,"ship":null,"rating":null,"recent":[]}';
+    "taken":0,"breaches":0,"escapes":0,"ship":null,"rating":null,"world":null,"recent":[]}';
 begin
   if public.profile(1) <> v_empty then raise exception 'new pilot %', public.profile(1); end if;
 
@@ -64,7 +66,7 @@ begin
       'ship', 'dart', 'status', 'void')) from generate_series(0, 1) i)), null);
   v := public.profile(1);
   if v - 'recent' <> '{"races":4,"finished":3,"wins":2,"best":50,"passes":2,"hits":3,
-      "taken":4,"breaches":5,"escapes":6,"ship":"viper","rating":null}' then
+      "taken":4,"breaches":5,"escapes":6,"ship":"viper","rating":null,"world":null}' then
     raise exception 'unranked %', v;
   end if;
   if (select array_agg(r ->> 'status' || coalesce(r ->> 'place', '-') order by i)

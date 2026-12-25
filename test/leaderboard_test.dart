@@ -60,6 +60,8 @@ void main() {
   final picture = GlobalKey();
   final asked = <BoardQuery>[];
   setUp(asked.clear);
+  final chosen = <String>[];
+  setUp(chosen.clear);
 
   Future<void> open(
     WidgetTester tester,
@@ -87,9 +89,9 @@ void main() {
             key: picture,
             child:
                 home ??
-                const Scaffold(
-                  backgroundColor: Color(0xff062538),
-                  body: LeaderboardScreen(),
+                Scaffold(
+                  backgroundColor: const Color(0xff062538),
+                  body: LeaderboardScreen(onPilot: chosen.add),
                 ),
           ),
         ),
@@ -162,6 +164,11 @@ void main() {
     expect(asked, hasLength(before), reason: 'the last page');
     await tap(tester, find.text('Your place: 15'));
     expect(find.text('Pilot15'), findsOneWidget);
+
+    // Every pilot can be chosen, except oneself.
+    await tap(tester, find.text('Pilot15'));
+    await tap(tester, find.text('Pilot16'));
+    expect(chosen, ['Pilot16']);
 
     // Another board starts at its top and keeps the week.
     await tap(tester, find.text('Best time'));

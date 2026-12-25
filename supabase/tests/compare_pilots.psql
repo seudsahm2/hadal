@@ -1,0 +1,142 @@
+-- Only run with tools/test_database.ps1 in its new private cluster.
+\ir bootstrap.psql
+\ir ../migrations/001_hadal_schema.sql
+\ir ../migrations/20261218113440_guest_boundaries.sql
+\ir ../migrations/20261221195316_reserve_battle_names.sql
+\ir ../migrations/20261224143118_race_results.sql
+\ir ../migrations/20261224155115_cloud_saves.sql
+\ir ../migrations/20261224163040_delete_account.sql
+\ir ../migrations/20261224194559_race_counts.sql
+\ir ../migrations/20261225010005_race_pairs.sql
+\ir ../migrations/20261225082633_ratings.sql
+\ir ../migrations/20261225121526_rank_progress.sql
+\ir ../migrations/20261225133240_pilot_profile.sql
+\ir ../migrations/20261225141004_leaderboards.sql
+\ir ../migrations/20261225152401_compare_pilots.sql
+
+create function public.pilot(n integer) returns uuid language sql immutable as
+  $$ select ('00000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid $$;
+insert into auth.users select public.pilot(n) from generate_series(1, 9) n;
+-- Pilot 9 has no name yet.
+insert into public.battle_names select public.pilot(n), 'Pilot' || n from generate_series(1, 8) n;
+
+-- The pilots in the order of their places. Those in p_out did not finish.
+create function public.race(p_mode text, p_in integer[], p_out integer[] default '{}',
+  p_places integer[] default null) returns void language plpgsql as $$
+begin
+  perform public.record_race(gen_random_uuid(), jsonb_build_object('mode', p_mode,
+    'outcome', 'finished', 'rules', 4, 'seed', 42, 'laps', 1, 'seats',
+    (select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('seat', i - 1,
+        'pilot', public.pilot(p), 'ship', 'rov7',
+        'status', case when i <= cardinality(p_in) then 'finished' else 'dnf' end,
+        'place', case when i <= cardinality(p_in) then coalesce(p_places[i], i) end,
+        'time', case when i <= cardinality(p_in) then 40 + coalesce(p_places[i], i) end,
+        'stats', '{"passes":1,"hits":2,"taken":3,"breaches":0,"escapes":1}'::jsonb)))
+      from unnest(p_in || p_out) with ordinality x(p, i))), 'inputs');
+end $$;
+-- Asks the way the app does.
+create function public.ask(n integer, p_call text) returns jsonb language plpgsql as $$
+declare v jsonb;
+begin
+  perform set_config('request.jwt.claim.sub', coalesce(public.pilot(n)::text, ''), true);
+  perform set_config('request.jwt.claim.role', 'authenticated', true);
+  set local role authenticated;
+  execute 'select ' || p_call into v;
+  reset role;
+  return v;
+end $$;
+create function public.compare(n integer, p_name text) returns jsonb language sql as
+  $$ select public.ask(n, format('public.compare_pilots(%L, 4)', p_name)) $$;
+create function public.same(p_what text, p_got jsonb, p_want jsonb) returns void
+language plpgsql as $$
+begin
+  if p_got is distinct from p_want then
+    raise exception '%: got %, expected %', p_what, p_got, p_want;
+  end if;
+end $$;
+
+do $$
+declare
+  v jsonb;
+  v_board jsonb;
+begin
+  perform public.race('quick', array[1, 2]);
+  perform public.race('quick', array[2, 3, 1]);
+  -- Pilot 2 lost the connection, then both did.
+  perform public.race('quick', array[1, 3], array[2]);
+  perform public.race('quick', array[3], array[1, 2]);
+  -- A tie, and a race with friends.
+  perform public.race('quick', array[1, 2], p_places => array[1, 1]);
+  perform public.race('private', array[1, 2]);
+  perform public.race('quick', array[2, 3]);
+  perform public.record_race(gen_random_uuid(), jsonb_build_object('mode', 'quick',
+    'outcome', 'void', 'reason', 'restart', 'rules', 4, 'seed', 7, 'laps', 1, 'seats',
+    (select jsonb_agg(jsonb_build_object('seat', i, 'pilot', public.pilot(i + 1),
+      'ship', 'dart', 'status', 'void')) from generate_series(0, 1) i)), null);
+
+  v := public.compare(1, 'pilot2');
+  perform public.same('together', v -> 'together', '{"races": 6, "me": 3, "them": 1}');
+  perform public.same('me', v -> 'me', '{"name":"Pilot1","races":5,"finished":4,"wins":3,
+    "best":41,"passes":5,"hits":10,"taken":15,"breaches":0,"escapes":5,"ship":"rov7",
+    "rating":null,"world":null}');
+  perform public.same('them', v -> 'them', '{"name":"Pilot2","races":6,"finished":4,"wins":3,
+    "best":41,"passes":6,"hits":12,"taken":18,"breaches":0,"escapes":6,"ship":"rov7",
+    "rating":null,"world":null}');
+  if v::text like '%0000-0000%' then raise exception 'pilot ids got out'; end if;
+  -- The other way round it is the same story.
+  perform public.same('mirrored', public.compare(2, 'Pilot1') -> 'together',
+    '{"races": 6, "me": 1, "them": 3}');
+  -- Others see what the leaderboards say. The own profile counts friends too.
+  perform public.same('as on the board', v -> 'me' -> 'wins',
+    public.ask(1, $q$public.leaderboard('wins', 'all', 4)$q$) -> 'me' -> 'value');
+  perform public.same('own profile', public.ask(1, 'public.pilot_profile(4)') -> 'wins', '4');
+  perform public.same('strangers', public.compare(1, 'Pilot4') -> 'together',
+    '{"races": 0, "me": 0, "them": 0}');
+  perform public.same('without a name', public.compare(9, 'Pilot1') -> 'me' -> 'name', 'null');
+
+  -- Places in the world agree with the leaderboard, for equal points too.
+  perform public.race('ranked', array[1, 2, 3], p_places => array[1, 2, 2]) from generate_series(1, 4);
+  perform public.same('placement', public.compare(1, 'Pilot2') -> 'them' -> 'world', 'null');
+  perform public.race('ranked', array[1, 2, 3], p_places => array[1, 2, 2]);
+  perform public.race('ranked', array[4, 5]) from generate_series(1, 5);
+  -- Less than a point apart is a tie as well.
+  update public.pilot_ratings set rating = 900.1 where pilot_id = public.pilot(2);
+  update public.pilot_ratings set rating = 900.4 where pilot_id = public.pilot(3);
+  v_board := public.ask(1, $q$public.leaderboard('points', 'all', 4)$q$) -> 'rows';
+  if (select count(distinct r -> 'place') from jsonb_array_elements(v_board) r) <> 4 then
+    raise exception 'the test needs a tie: %', v_board;
+  end if;
+  for n in 2..5 loop
+    v := public.compare(1, 'Pilot' || n) -> 'them';
+    perform public.same('world place of ' || n, v -> 'world', jsonb_build_object('of', 5,
+      'place', (select r -> 'place' from jsonb_array_elements(v_board) r
+        where r ->> 'name' = 'Pilot' || n)));
+    perform public.same('points of ' || n, v -> 'rating' -> 'now',
+      (select r -> 'value' from jsonb_array_elements(v_board) r where r ->> 'name' = 'Pilot' || n));
+  end loop;
+
+  -- Hidden, unknown and oneself look the same.
+  update public.battle_names set listed = false where pilot_id = public.pilot(1);
+  perform public.same('hidden', public.compare(2, 'Pilot1'), null);
+  perform public.same('unknown', public.compare(2, 'Nobody'), null);
+  perform public.same('oneself', public.compare(2, 'Pilot2'), null);
+  -- A hidden pilot takes no place in the world, but may look.
+  v := public.compare(1, 'Pilot2');
+  perform public.same('hidden me', v -> 'me' -> 'world', 'null');
+  perform public.same('fewer', v -> 'them' -> 'world' -> 'of', '4');
+  perform public.same('own world', public.ask(1, 'public.pilot_profile(4)') -> 'world', 'null');
+
+  begin
+    perform public.compare(null, 'Pilot2');
+    raise exception 'signed out allowed';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.ask(1, format('public.pilot_stats(%L, 4, true)', public.pilot(2)));
+    raise exception 'stats of any pilot';
+  exception when insufficient_privilege then null; end;
+  if has_function_privilege('anon', 'public.compare_pilots(text, integer)', 'execute')
+    or has_function_privilege('anon', 'public.pilot_profile(integer)', 'execute') then
+    raise exception 'too much access';
+  end if;
+end $$;
+\echo 'Pilot comparison checks passed'

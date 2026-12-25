@@ -75,37 +75,10 @@ class _PilotProfileScreenState extends ConsumerState<PilotProfileScreen> {
           child: loaded.when(
             skipLoadingOnRefresh: false,
             data: _Record.new,
-            loading: () => const Center(
-              child: SizedBox.square(
-                dimension: 26,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2.5,
-                  color: HUi.teal,
-                ),
-              ),
-            ),
-            error: (_, _) => Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'Your races could not be loaded.\nCheck your connection.',
-                    textAlign: TextAlign.center,
-                    style: HUi.body(15),
-                  ),
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    width: 220,
-                    child: ChunkyButton(
-                      label: 'TRY AGAIN',
-                      tone: ChunkyTone.teal,
-                      height: 50,
-                      fontSize: 16,
-                      onTap: () => ref.invalidate(pilotProfileProvider),
-                    ),
-                  ),
-                ],
-              ),
+            loading: () => const OnlineWait(),
+            error: (_, _) => OnlineNote(
+              'Your races could not be loaded.\nCheck your connection.',
+              onRetry: () => ref.invalidate(pilotProfileProvider),
             ),
           ),
         ),
@@ -184,6 +157,16 @@ class _Standing extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: HUi.body(11, color: HUi.mist),
                       ),
+                    if (profile.world case final world?)
+                      Text(
+                        world.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: HUi.body(
+                          11,
+                          color: world.top100 ? HUi.gold : HUi.mist,
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -239,7 +222,10 @@ class _Numbers extends StatelessWidget {
         ('Wins', '${p.wins}'),
         (
           'Win rate',
-          p.races == 0 ? '–' : '${(100 * p.wins / p.races).round()}%',
+          switch (p.winRate) {
+            final rate? => '${(100 * rate).round()}%',
+            _ => '–',
+          },
         ),
         ('Best time', p.best == null ? '–' : '${p.best!.toStringAsFixed(2)} s'),
       ],

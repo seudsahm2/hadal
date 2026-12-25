@@ -6,7 +6,7 @@ import 'package:hadal/features/multiplayer/domain/pilot_rank.dart';
 import 'package:hadal/features/multiplayer/domain/race_awards.dart';
 import 'package:hadal/features/multiplayer/domain/ranked_rules.dart';
 
-/// Everything this pilot did online, worked out from the races the host saved.
+/// Everything a pilot did online, worked out from the races the host saved.
 class PilotProfile {
   const PilotProfile({
     this.races = 0,
@@ -16,6 +16,7 @@ class PilotProfile {
     this.counts = const RaceCounts(),
     this.ship,
     this.rating,
+    this.world,
     this.recent = const [],
   });
 
@@ -36,13 +37,25 @@ class PilotProfile {
         final Map<String, dynamic> r => ProfileRating.fromJson(r),
         _ => null,
       },
+      // Not from a database older than this app.
+      world = switch (json['world']) {
+        final Map<String, dynamic> w => WorldPlace(
+          w['place'] as int,
+          w['of'] as int,
+        ),
+        _ => null,
+      },
+      // Only the pilot sees these.
       recent = [
-        for (final race in json['recent'] as List)
+        for (final race in json['recent'] as List? ?? const [])
           PastRace.fromJson(race as Map<String, dynamic>),
       ];
 
   /// Started, finished and won. Cancelled races do not count.
   final int races, finished, wins;
+
+  /// From 0 to 1. Null before the first race.
+  double? get winRate => races == 0 ? null : wins / races;
 
   /// The best time over one lap under the rules of this app.
   final double? best;
@@ -54,8 +67,23 @@ class PilotProfile {
   /// Null before the first ranked race.
   final ProfileRating? rating;
 
+  /// By ranked points. Null without a rank, and for a hidden pilot.
+  final WorldPlace? world;
+
   /// The last races, newest first.
   final List<PastRace> recent;
+}
+
+/// A place among all pilots with a rank.
+class WorldPlace {
+  const WorldPlace(this.place, this.of);
+  final int place, of;
+
+  /// Among a hundred pilots or fewer everyone would be in it.
+  bool get top100 => of > 100 && place <= 100;
+
+  String get label =>
+      top100 ? 'Top 100  ·  No. $place' : 'World No. $place of $of';
 }
 
 class ProfileRating {

@@ -18,6 +18,7 @@ import 'package:hadal/features/multiplayer/data/race_link.dart';
 import 'package:hadal/features/multiplayer/data/running_race.dart';
 import 'package:hadal/features/multiplayer/data/shelf_account.dart';
 import 'package:hadal/features/multiplayer/presentation/battle_lobby.dart';
+import 'package:hadal/features/multiplayer/presentation/compare_pilots_screen.dart';
 import 'package:hadal/features/multiplayer/presentation/leaderboard_screen.dart';
 import 'package:hadal/features/multiplayer/presentation/pilot_profile_screen.dart';
 import 'package:hadal/features/multiplayer/presentation/race_podium.dart';
@@ -306,7 +307,11 @@ class _ShelfBattleScreenState extends ConsumerState<ShelfBattleScreen>
 
   Future<void> _leaderboards() async {
     if (leaving) return;
-    await _open(const LeaderboardScreen());
+    await _open(
+      LeaderboardScreen(
+        onPilot: (name) => _open(ComparePilotsScreen(name: name)),
+      ),
+    );
   }
 
   Future<void> _open(Widget page) => Navigator.of(context).push(
