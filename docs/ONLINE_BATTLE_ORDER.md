@@ -68,29 +68,30 @@ Mute, report and block come before anything that lets strangers contact each oth
 28. P08.1 Search, requests and invites
 29. P08.3 Quick messages, mute, report and block
 30. P08.2 Rivals, rematches and ghosts
+31. P08.5 Every offer gets an answer
 
 ## Stage G · Ready for the public
 
-31. P10.1 Consent, age and store rules
-32. P13.1 Admin dashboard
-33. P13.2 Costs, income and alerts
-34. P13.3 Bans, appeals and event tools
-35. P11.3 Long sessions, crashes and outages
-36. P13.4 Closed test, small beta, staged release
+32. P10.1 Consent, age and store rules
+33. P13.1 Admin dashboard
+34. P13.2 Costs, income and alerts
+35. P13.3 Bans, appeals and event tools
+36. P11.3 Long sessions, crashes and outages
+37. P13.4 Closed test, small beta, staged release
 
 ## Stage H · Growing the game
 
 Reward checks on the server come before any ad that pays a reward.
 
-37. P09.1 Daily and weekly missions
-38. P09.2 Daily gifts and achievements
-39. P10.4 Server checks each ad reward
-40. P10.2 Optional ads for extra rewards
-41. P09.3 Ship skins and effects
-42. P10.3 Ship and skin trials
-43. P10.5 Limited full-screen ads between races
-44. P10.6 Shop, ad removal and season pass
-45. P12.1 Seasons and tournaments
-46. P12.2 Team and elimination modes
-47. P12.3 Time Attack and Guardian Hunt
-48. P08.4 Crews
+38. P09.1 Daily and weekly missions
+39. P09.2 Daily gifts and achievements
+40. P10.4 Server checks each ad reward
+41. P10.2 Optional ads for extra rewards
+42. P09.3 Ship skins and effects
+43. P10.3 Ship and skin trials
+44. P10.5 Limited full-screen ads between races
+45. P10.6 Shop, ad removal and season pass
+46. P12.1 Seasons and tournaments
+47. P12.2 Team and elimination modes
+48. P12.3 Time Attack and Guardian Hunt
+49. P08.4 Crews

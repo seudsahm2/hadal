@@ -1232,3 +1232,12 @@ Tests: `test/ad_consent_test.dart` and `test/privacy_panel_test.dart` on two scr
 Version 45 is installed over 44 on the A56 (SHA-256 `B0B43D6DFA55F7DE6C3263127544DDDE4668547FD38F44607EB075BB9ECE0F28`), progress kept. In its log Google's consent tool answered at 23:53:45.117, no question needed in Ethiopia, and the ads started at 23:53:45.419, after it. The privacy page was opened there. Not seen on a phone yet: the question for players in Europe, the online rules, and an ad itself. The A07 still has 44, the A17 has 41.
 
 Next: P13.1, restricted staff access and a dashboard. With the next build, a way to try the European question on a test phone.
+
+## December 26 | Paused, two lists saved
+
+The developer pauses the plan here for other work.
+
+- **Offers between pilots do not work properly**, reported by the developer: a "no" is not told to the pilot who asked, and offers that cross go wrong. New task P08.5 with a first matrix in [OFFER_SCENARIOS.md](OFFER_SCENARIOS.md). It stands in stage F of the build order, before the public stage, because friends would meet it in every test. Nothing is fixed yet. The silent "no" is confirmed by reading the code, the rest is not tried.
+- **What only the developer can give** is now a list at the end of [the plan](ONLINE_BATTLE_PLAN.md).
+
+Next, when the plan goes on: P08.5, then P13.1.

@@ -88,6 +88,7 @@ Read this section and the latest entry in [the work log](ONLINE_BATTLE_LOG.md) b
 - [~] P08.2 Favourite rivals with the score against each and an alert when one beats the best time, since 25 December and live in the database. Rematches came with P03.4, the pair page with P07.5. Recorded ghosts moved to P12.3. Open: seen on a real phone. Mark favorite rivals, display head-to-head records, offer rematches, opt-in friend record alerts and challenge recorded ghosts.
 - [~] P08.3 Quick messages, mute, report and block since 25 December, version 43. Fixed messages only, never during a race. The developer reads the reports in the database. Open: tried on two real phones. Add quick communications, underwater emotes, mute, report and blocking. Build moderation review before enabling public communication.
 - [ ] P08.4 Introduce optional crews, roles and team boards once group queues can sustain them.
+- [ ] P08.5 Answer every offer between pilots: race invites, one-against-one challenges and rematches. Reported by the developer on 26 December: when a pilot declines, the one who asked is not told, and offers that cross each other, with one of them declined, do not work properly. Go through the whole matrix in [OFFER_SCENARIOS.md](OFFER_SCENARIOS.md), decide what each case should do, reproduce the wrong ones, and fix them at their cause with one rule for all offers.
 
 ## 09 · Progress and customization
 
@@ -122,3 +123,18 @@ Read this section and the latest entry in [the work log](ONLINE_BATTLE_LOG.md) b
 - [ ] P13.2 Monitor ad revenue, impressions, completion, grants, server load and cost per race. Set alerts and test independent switches for matchmaking, settlement and ad placements.
 - [ ] P13.3 Support investigation, bans and appeals, tournament scheduling, season rewards and remote events. Test permissions and record administrative changes.
 - [ ] P13.4 Run a closed two-device test, then a six-device beta, then a staged rollout. Document host region, operating budget, support owner, backup restore and rollback. Preserve offline racing if the service stops.
+
+## Waiting for the developer
+
+Not tasks of their own. Each one closes the open part of the task named with it.
+
+1. **P10.1** A contact e-mail address that players may see.
+2. **P10.1** A web page for the [privacy policy](PRIVACY_POLICY.md) and one for account deletion. The draft needs the developer's name, the contact address and a date.
+3. **P10.1** An AdMob account with the app, its identifiers and the consent messages for Europe and the US states.
+4. **P10.1** The forms in Play Console: target age, ads, data safety and content rating. The answers are in [STORE_RULES.md](STORE_RULES.md).
+5. **P10.1** A yes or no to two choices made for now: the game is for 13 and older, and everybody gets ads for teenagers that are not personal.
+6. **P08.1, P08.2, P08.3** Friends, invites, messages and rivals tried on two phones. The A07 has version 44, the A17 has 41, the A56 has 45.
+7. **P04.6** Races with each phone on its own mobile data.
+8. **P02.3, P02.4** Sign out and in again with Google, and check that the progress is there.
+9. **Race host** Replace the secret database key. Afterwards one saved race is checked, and then the old key can be deleted.
+10. **P13.4** A Google Play account, three to six testers, and a decision about paid server places, because the free host takes 12 pilots.
