@@ -878,3 +878,11 @@ Cost on this PC in a debug test, six ships, middle of 61 pictures, two rounds, o
 Next: version 36 together with a new deployment of the host, then the six-ship profile on the A56, after the developer agrees. Version 35 cannot race online after that.
 
 Complete suite: 523 tests passed, without the picture tool `descent_ui_snapshot_test`.
+
+## December 25 | Version 36 live, a paid escape and a hot home screen
+
+Host deployed with protocol `shelf-8.4`, ready at 07:32 UTC. Version 36 installed over 35 on the A56, first install date unchanged. Version 35, still on the A07, cannot race online now.
+
+Real network, two scripted guests on the PC against the live host: 855 of 855 and 854 of 854 frames equal, the race saved under rules 4. Each guest dodged the guardian once. The database paid 91 and 65 Lumens, 60 and 40 for the places, 25 for each escape and 6 more for close passes of the winner.
+
+Found on the way, open under P11.1: the home screen plays an endless 3D race as its background. With nobody touching the phone the app used 106 percent of one core. The A56 had been open there for a long time while it charged and served as hotspot, and its surface sensor showed 47 to 49 degrees, Android thermal status 4. How much of that comes from the hotspot and the charging is not separated yet.
