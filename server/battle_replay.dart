@@ -8,11 +8,12 @@ class BattleReplay {
       seats = room.members,
       laps = room.sim.track.laps,
       fairCombat = room.sim.fairCombat,
+      ships = room.ships,
       rules = raceRules;
 
   final int seed, laps, rules;
   final bool fairCombat;
-  final List<String> seats;
+  final List<String> seats, ships;
   final _events = <({int tick, int seat, _Controls? input, bool? forfeit})>[];
 
   void _add(int tick, int seat, _Controls? input, bool? forfeit) {
@@ -26,6 +27,7 @@ class BattleReplay {
         jsonEncode({
           'rules': rules,
           'combat': fairCombat,
+          'ships': ships,
           // Kind 0 input, 1 neutral controls, 2 lost connection, 3 forfeit.
           'events': [
             for (final e in _events)
@@ -52,7 +54,13 @@ class BattleReplay {
     if (saved['rules'] != raceRules) {
       throw FormatException('Saved under rules ${saved['rules']}');
     }
-    final room = BattleRoom._seated(seats, seed, laps, saved['combat'] as bool);
+    final room = BattleRoom._seated(
+      seats,
+      seed,
+      laps,
+      saved['combat'] as bool,
+      [for (final s in saved['ships'] as List) ShipId.values.byName(s)],
+    );
     final events = saved['events'] as List;
     var cursor = 0;
     // The host ends every race within a step of the limit.

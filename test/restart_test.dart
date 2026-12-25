@@ -143,6 +143,7 @@ void main() {
     p.deliver({'type': 'queued', 'count': 6});
     p.deliver({
       'type': 'start',
+      'ships': List.filled(6, 'rov7'),
       'v': 1,
       'size': 6,
       'seat': 0,

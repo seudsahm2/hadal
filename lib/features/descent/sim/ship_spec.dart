@@ -375,8 +375,50 @@ class ShipLoadout {
     ShipSpec ship, {
     int classIndex = 0,
     List<int> levels = const [0, 0, 0, 0],
-  }) {
-    double r(ShipStat s) => rating(ship, s, classIndex, levels[s.index]);
+  }) => ShipLoadout._rated(
+    ship,
+    classIndex,
+    levels,
+    (s) => rating(ship, s, classIndex, levels[s.index]),
+  );
+
+  /// Online equipment. Every ship has the same ratings in total, those of an
+  /// ROV-7 without upgrades, but keeps its own strengths and weaknesses.
+  ///
+  /// The same total is not yet the same chance, because specials and stats
+  /// are not worth the same everywhere. [trim] corrects the top speed by what
+  /// tools/ship_balance.dart measured.
+  factory ShipLoadout.fair(ShipSpec ship, {double? trim}) {
+    double mean(ShipSpec s) =>
+        (s.accel + s.speed + s.handling + s.strength) / 4;
+    final own = mean(ship), all = mean(ShipSpec.rov7);
+    return ShipLoadout._rated(
+      ship,
+      0,
+      const [0, 0, 0, 0],
+      (s) =>
+          (all + ship.base(s) - own) * .5 +
+          (s == ShipStat.topSpeed ? trim ?? fairTrim[ship.id]! : 0),
+    );
+  }
+
+  static const fairTrim = {
+    ShipId.rov7: -0.034,
+    ShipId.shadowRay: 0.026,
+    ShipId.viper: -0.037,
+    ShipId.barracuda: 0.044,
+    ShipId.mako: 0.023,
+    ShipId.dart: -0.066,
+    ShipId.manta: -0.008,
+    ShipId.leviathan: 0.052,
+  };
+
+  factory ShipLoadout._rated(
+    ShipSpec ship,
+    int classIndex,
+    List<int> levels,
+    double Function(ShipStat) r,
+  ) {
     final str = r(ShipStat.strength);
     return ShipLoadout._(
       ship: ship,

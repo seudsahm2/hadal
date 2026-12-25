@@ -8,6 +8,7 @@ import 'package:hadal/features/descent/sim/descent_tuning.dart';
 import 'package:hadal/features/descent/sim/pilot_spec.dart';
 import 'package:hadal/features/descent/sim/race_entities.dart';
 import 'package:hadal/features/descent/sim/race_sim.dart';
+import 'package:hadal/features/descent/sim/ship_spec.dart';
 import 'package:hadal/features/multiplayer/data/battle_transport.dart';
 import 'package:hadal/features/multiplayer/domain/race_awards.dart';
 import 'finish_ledger.dart';
@@ -28,9 +29,14 @@ class BattleSession {
     this.pilotName = '',
     this.returnOnly = false,
     this.invite = '',
+    this.ship = ShipId.rov7,
     BattleTransport? transport,
   }) : _transport = transport ?? BattleTransport(port);
   final String pilotName, invite;
+
+  /// What the pilot wants to fly. The host confirms it with the race.
+  final ShipId ship;
+  List<ShipId> ships = const [];
 
   /// Only back to the race that was running, never into a new one.
   final bool returnOnly;
@@ -266,7 +272,14 @@ class BattleSession {
   bool get pilotFinished => _pilotFinished;
   List<RacerSetup> get roster => [
     for (int i = 0; i < count; i++)
-      RacerSetup(pilot: PilotSpec.nami, callsign: nameAt(i), isHuman: true),
+      RacerSetup(
+        pilot: PilotSpec.nami,
+        callsign: nameAt(i),
+        isHuman: true,
+        loadout: ShipLoadout.fair(
+          ShipSpec.of(i < ships.length ? ships[i] : ShipId.rov7),
+        ),
+      ),
   ];
 
   void _stage(BattleStage next) {
@@ -581,6 +594,7 @@ class BattleSession {
     'v': 1,
     if (pilotName.isNotEmpty) 'name': pilotName,
     if (invite.isNotEmpty) 'invite': invite,
+    'ship': ship.name,
     'left': ?_abandoned,
     if (returnOnly) 'back': 1,
   });
@@ -641,11 +655,14 @@ class BattleSession {
         names = (m['names'] as List?)?.cast<String>() ?? names;
         seat = m['seat'] as int;
         seed = m['seed'] as int;
+        final known = ShipId.values.asNameMap();
+        ships = [for (final s in m['ships'] as List? ?? const []) ?known[s]];
         if (stage != BattleStage.queued ||
             m['v'] != 1 ||
             m['hz'] != 60 ||
             count < 2 ||
             count > 6 ||
+            ships.length != count ||
             seat < 0 ||
             seat >= count) {
           return fail('Invalid race assignment.');

@@ -11,7 +11,6 @@ import 'package:hadal/features/multiplayer/data/battle_transport.dart';
 import '../server/battle_room.dart';
 import 'restart_test.dart' show Peer;
 
-const seed = 126704;
 const pilots = ['a', 'b', 'c', 'd', 'e', 'f'];
 
 /// Everything about the guardian and what it did to each pilot.
@@ -39,7 +38,22 @@ List<List<Object>> cues(RaceSim sim) => [
 /// One race on the host. Half the pilots swim into the jaws and shoot at them,
 /// the others turn away.
 class HostRace {
-  HostRace() {
+  /// The first race with every kind of encounter. Any change of the racing
+  /// rules moves them to another course.
+  factory HostRace.withEveryEncounter() {
+    for (var seed = 1; seed <= 60; seed++) {
+      final race = HostRace(seed);
+      if (race.count('dragonWarning') >= 6 &&
+          race.count('dragonBite') >= 2 &&
+          race.count('dragonStagger') >= 1 &&
+          race.room.sim.racers.any((r) => r.escapes > 0)) {
+        return race;
+      }
+    }
+    throw StateError('No race with a warning, bite, stagger and escape');
+  }
+
+  HostRace(this.seed) {
     while (!room.finished) {
       if (room.sim.ticks % 3 == 0) _steer();
       room.step();
@@ -51,7 +65,9 @@ class HostRace {
     }
   }
 
-  final room = BattleRoom(pilots, seed: seed);
+  final int seed;
+  late final room = BattleRoom(pilots, seed: seed);
+  int count(String type) => events.where((e) => e[1] == type).length;
 
   /// By tick, the first one at index 0.
   final states = <String>[];
@@ -121,7 +137,7 @@ class Link extends BattleTransport {
         'type': 'resumed',
         'v': 1,
         'seat': 0,
-        'seed': seed,
+        'seed': race.seed,
         ...race.room.catchUp(
           after,
           missed && sent > 1 ? race.frames[sent - 2].$1 : after,
@@ -134,15 +150,7 @@ class Link extends BattleTransport {
 }
 
 void main() {
-  final race = HostRace();
-
-  test('the race used here has every kind of guardian encounter', () {
-    int count(String type) => race.events.where((e) => e[1] == type).length;
-    expect(count('dragonWarning'), greaterThanOrEqualTo(6));
-    expect(count('dragonBite'), greaterThanOrEqualTo(2));
-    expect(race.room.sim.racers.any((r) => r.escapes > 0), isTrue);
-    expect(count('dragonStagger'), greaterThanOrEqualTo(1));
-  });
+  final race = HostRace.withEveryEncounter();
 
   final encounters = {for (final e in race.events) e[0] as int}.toList();
   for (final (name, stall, drop) in [
@@ -159,18 +167,19 @@ void main() {
       link.peer.deliver({'type': 'queued', 'count': 6});
       link.peer.deliver({
         'type': 'start',
+        'ships': List.filled(6, 'rov7'),
         'v': 1,
         'hz': 60,
         'size': 6,
         'seat': 0,
-        'seed': seed,
+        'seed': race.seed,
         'resume': 'key',
         'dnf': 1,
         'combat': 1,
       });
       phone.loaded();
       final sim = RaceSim(
-        seed: seed,
+        seed: race.seed,
         authoritative: true,
         fairCombat: true,
         viewerSeat: 0,

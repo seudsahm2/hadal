@@ -109,6 +109,7 @@ void main() {
                   'v',
                   'invite',
                   'name',
+                  'ship',
                   'want',
                   'ms',
                   'after',

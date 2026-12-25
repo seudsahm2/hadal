@@ -35,6 +35,8 @@ class _DropOnce extends BattleTransport {
   }
 }
 
+final _slow = Platform.environment['PEER_SLOW'] == '1';
+
 Future<void> main(List<String> args) async {
   if (BattleTransport.internet) {
     if (args.length == 1 && args.single == '--private-phone') {
@@ -175,9 +177,6 @@ Future<void> _runPeer({
             'Friend roster verified after ${clock.elapsedMilliseconds} ms',
           );
         }
-        if (client.count != 2) {
-          throw StateError('This test requires exactly two pilots.');
-        }
         sim = RaceSim(
           seed: client.seed,
           authoritative: true,
@@ -250,10 +249,13 @@ Future<void> _runPeer({
       client.steer = math.sin(current.time * 1.2) * .26;
       // A tap is an edge, not a held control. A delayed confirmation used
       // to repeat it on every 14 ms poll, even when playback was stalled.
-      final ready =
-          (racer.item != null ? 4 : 0) |
-          (racer.special >= 1 ? 8 : 0) |
-          (racer.boostMeter >= 1 ? 1 : 0);
+      // Finishes well after a pilot who flies normally.
+      if (_slow && racer.rollCooldown <= 0) client.move = FlightMove.brake;
+      final ready = _slow
+          ? 0
+          : (racer.item != null ? 4 : 0) |
+                (racer.special >= 1 ? 8 : 0) |
+                (racer.boostMeter >= 1 ? 1 : 0);
       if (!client.reconnecting) {
         if (lastRecovery != client.recoveries) {
           lastRecovery = client.recoveries;
@@ -265,10 +267,11 @@ Future<void> _runPeer({
         heldActions = ready;
       }
       client.advance(delta, current, () {
-        final other = current.racers[1 - client.seat];
-        if (other.steer.abs() > .05 || other.rolling || other.move != null) {
-          seenInput = true;
-        }
+        seenInput |= current.racers.any(
+          (r) =>
+              r.index != client.seat &&
+              (r.steer.abs() > .05 || r.rolling || r.move != null),
+        );
         for (var n = 0; n < current.events.count; n++) {
           final event = current.events[n];
           if (event.type == RaceEventType.flightMove) gestures++;

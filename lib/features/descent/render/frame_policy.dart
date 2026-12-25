@@ -74,6 +74,13 @@ class FramePolicy {
     _samples.clear();
   }
 
+  /// Fixed detail at 60 pictures a second, for tools/shelf_profile.dart, which
+  /// compares pictures of the same moment.
+  void pin(int level) {
+    _level = level;
+    _target = 60;
+  }
+
   void pressure() {
     _level = 4;
     _change('memory pressure', _last);

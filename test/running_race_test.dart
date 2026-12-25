@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hadal/core/storage/hadal_storage_service.dart';
 import 'package:hadal/features/multiplayer/data/running_race.dart';
@@ -30,7 +31,7 @@ void main() {
     RunningRace.started();
     var asked = 0;
     await tester.pumpWidget(
-      MaterialApp(
+      ProviderScope(child: MaterialApp(
         home: ShelfBattleScreen(
           back: true,
           connect: () async {
@@ -38,7 +39,7 @@ void main() {
             return null;
           },
         ),
-      ),
+      )),
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));

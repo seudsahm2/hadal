@@ -35,6 +35,7 @@ Map<String, int> race(int seed, double gap, double every) {
     {'type': 'queued', 'count': 2},
     {
       'type': 'start',
+      'ships': List.filled(2, 'rov7'),
       'v': 1,
       'hz': 60,
       'size': 2,

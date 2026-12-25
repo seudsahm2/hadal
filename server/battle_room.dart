@@ -6,6 +6,7 @@ import 'package:hadal/features/descent/sim/race_entities.dart';
 import 'package:hadal/features/descent/sim/race_rows.dart';
 import 'package:hadal/features/descent/sim/race_rules.dart';
 import 'package:hadal/features/descent/sim/race_sim.dart';
+import 'package:hadal/features/descent/sim/ship_spec.dart';
 
 import 'race_tally.dart';
 
@@ -107,6 +108,7 @@ class BattleRoom {
     required int seed,
     int laps = 1,
     bool fairCombat = true,
+    Map<String, ShipId> ships = const {},
   }) {
     if (players.length < 2 ||
         players.length > 6 ||
@@ -117,7 +119,9 @@ class BattleRoom {
       throw ArgumentError('Invalid roster or laps');
     }
     final seats = List.of(players)..shuffle(math.Random(seed));
-    return BattleRoom._seated(seats, seed, laps, fairCombat);
+    return BattleRoom._seated(seats, seed, laps, fairCombat, [
+      for (final id in seats) ships[id] ?? ShipId.rov7,
+    ]);
   }
 
   factory BattleRoom._seated(
@@ -125,9 +129,10 @@ class BattleRoom {
     int seed,
     int laps,
     bool fairCombat,
+    List<ShipId> ships,
   ) {
-    // One standard hull and pilot for this transport prototype. Do not
-    // accidentally apply the client's unlocked equipment or passive perks.
+    // A pilot chooses the ship and nothing else. Upgrades and passive perks
+    // are only claims of the phone and never count online.
     final sim = RaceSim(
       seed: seed,
       laps: laps,
@@ -139,6 +144,7 @@ class BattleRoom {
             pilot: PilotSpec.nami,
             callsign: 'P${i + 1}',
             isHuman: true,
+            loadout: ShipLoadout.fair(ShipSpec.of(ships[i])),
           ),
       ],
     );
@@ -149,6 +155,9 @@ class BattleRoom {
   /// The slowest of 28 three-lap test races took 160 s, one lap 56 s.
   static const timeLimit = 180.0;
   final List<String> members;
+  List<String> get ships => [
+    for (final r in sim.racers) r.loadout.ship.id.name,
+  ];
   final RaceSim sim;
   final RaceTally tally;
   BattleReplay? _recording;

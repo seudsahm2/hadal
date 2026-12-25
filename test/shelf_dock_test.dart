@@ -85,7 +85,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(home: ShelfBattleScreen(connect: () async => null)),
+      ProviderScope(child: MaterialApp(home: ShelfBattleScreen(connect: () async => null))),
     );
     await tester.tap(find.text('FIND RACE'));
     await tester.pumpAndSettle();

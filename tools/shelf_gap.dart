@@ -28,6 +28,7 @@ Seen race(double gap, {double at = 12, int seed = 45672, double hz = 60}) {
   s.receivePacket({'type': 'queued', 'count': 2});
   s.receivePacket({
     'type': 'start',
+    'ships': List.filled(2, 'rov7'),
     'v': 1,
     'hz': 60,
     'size': 2,

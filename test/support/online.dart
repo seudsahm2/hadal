@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hadal/features/descent/sim/race_sim.dart';
+import 'package:hadal/features/descent/sim/ship_spec.dart';
 import 'package:hadal/features/multiplayer/data/battle_session.dart';
 import 'package:hadal/features/multiplayer/data/battle_transport.dart';
 
@@ -71,9 +72,10 @@ class Line extends BattleTransport {
 
 /// One phone: its connection, its session and its own copy of the race.
 class Phone {
-  Phone(int port, this.pilot) : line = Line(port) {
-    session = BattleSession(transport: line);
+  Phone(int port, this.pilot, {this.ship = ShipId.rov7}) : line = Line(port) {
+    session = BattleSession(transport: line, ship: ship);
   }
+  final ShipId ship;
   final String pilot;
   final Line line;
   late BattleSession session;
@@ -91,7 +93,7 @@ class Phone {
     final old = session..setActivity(focused: false, hidden: true);
     addTearDown(old.dispose);
     await line.drop();
-    session = BattleSession(transport: line..down = false);
+    session = BattleSession(transport: line..down = false, ship: ship);
     sim = null;
   }
 
@@ -128,7 +130,11 @@ class Trial {
   final phones = <Phone>[];
   final log = <String>[];
 
-  static Future<Trial> open(int size, {int? course}) async {
+  static Future<Trial> open(
+    int size, {
+    int? course,
+    List<ShipId> ships = const [],
+  }) async {
     HttpOverrides.global = null;
     final host = LocalRaceHost.authenticated(
       SeatTickets((id) async => id),
@@ -144,7 +150,13 @@ class Trial {
       await host.stop();
     });
     for (var i = 0; i < size; i++) {
-      trial.phones.add(Phone(host.port, 'pilot-$i'));
+      trial.phones.add(
+        Phone(
+          host.port,
+          'pilot-$i',
+          ship: i < ships.length ? ships[i] : ShipId.rov7,
+        ),
+      );
     }
     await Future.wait([for (final p in trial.phones) p.join()]);
     await until(

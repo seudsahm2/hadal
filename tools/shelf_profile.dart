@@ -132,9 +132,7 @@ class _ProfileRace extends BattleSession {
     if (!clock.isRunning) clock.start();
     if (detail != null) {
       // Separate visual pass. Pin detail and show every authoritative tick.
-      metrics.policy
-        ?..level = detail!
-        ..target = 60;
+      metrics.policy?.pin(detail!);
       elapsed = RaceSim.dt;
     } else {
       elapsed += seconds;

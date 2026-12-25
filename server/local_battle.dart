@@ -9,6 +9,7 @@ import 'race_store.dart';
 import 'seat_tickets.dart';
 import 'race_timing.dart';
 import 'package:hadal/core/new_uuid.dart';
+import 'package:hadal/features/descent/sim/ship_spec.dart';
 import 'package:hadal/features/multiplayer/domain/pilot_name.dart';
 
 /// One pilot's place in one race. The key opens nothing else. It stays the
@@ -135,6 +136,7 @@ class LocalRaceHost {
   final _queue = BattleQueue();
   final _friends = <String, List<String>>{};
   final _names = <String, String>{};
+  final _ships = <String, ShipId>{};
   final _private = <String, String>{};
   final _random = math.Random.secure();
   final _lastVote = <String, int>{};
@@ -530,6 +532,7 @@ class LocalRaceHost {
     _names[id] = requested is String && validPilotName(requested)
         ? requested
         : '';
+    _ships[id] = ShipId.values.asNameMap()[message['ship']] ?? ShipId.rov7;
     final invite = message['invite'];
     if (invite == null) {
       _queue.join(id, _ticks * 1000 ~/ 60);
@@ -598,6 +601,7 @@ class LocalRaceHost {
     }
     if (!_clients.containsKey(id)) {
       _names.remove(id);
+      _ships.remove(id);
       _ready.remove(id);
       _capable.remove(id);
       _dnfCapable.remove(id);
@@ -640,6 +644,7 @@ class LocalRaceHost {
     _rematchCapable.remove(id);
     _leaveRematch(id);
     _names.remove(id);
+    _ships.remove(id);
     _lastVote.remove(id);
     final code = _private.remove(id);
     if (code != null) {
@@ -868,6 +873,7 @@ class LocalRaceHost {
       seats,
       seed: course ?? _random.nextInt(1 << 30),
       fairCombat: seats.every(_combatCapable.contains),
+      ships: _ships,
     )..individualDnf = seats.every(_dnfCapable.contains);
     _rooms.add(room);
     _timing[room] = HostTiming(room.members.length);
@@ -908,6 +914,7 @@ class LocalRaceHost {
         'seat': room.members.indexOf(id),
         'size': room.members.length,
         'names': _roster(room.members),
+        'ships': room.ships,
         'seed': room.sim.seed,
         'hz': 60,
         'v': 1,

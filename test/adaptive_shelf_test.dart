@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hadal/features/descent/render/frame_policy.dart';
@@ -11,7 +12,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(home: ShelfBattleScreen(connect: () async => null)),
+      ProviderScope(child: MaterialApp(home: ShelfBattleScreen(connect: () async => null))),
     );
     final dynamic state = tester.state(find.byType(ShelfBattleScreen));
     state.pilot = 'Robin';

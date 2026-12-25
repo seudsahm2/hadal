@@ -4,7 +4,10 @@ import 'dart:async';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:hadal/core/storage/hadal_storage_service.dart';
 import 'package:hadal/features/multiplayer/domain/pilot_name.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:hadal/features/descent/progress/descent_progress.dart';
+import 'package:hadal/features/descent/ui/hadal_ui.dart';
 import 'package:hadal/features/descent/render/descent_game.dart';
 import 'package:hadal/features/descent/sim/ship_spec.dart';
 import 'package:hadal/features/descent/ui/descent_race_screen.dart';
@@ -17,7 +20,7 @@ import 'package:hadal/features/multiplayer/data/shelf_account.dart';
 import 'package:hadal/features/multiplayer/presentation/race_podium.dart';
 import 'package:hadal/features/multiplayer/presentation/race_results.dart';
 
-class ShelfBattleScreen extends StatefulWidget {
+class ShelfBattleScreen extends ConsumerStatefulWidget {
   const ShelfBattleScreen({
     super.key,
     this.connect,
@@ -30,10 +33,10 @@ class ShelfBattleScreen extends StatefulWidget {
   final Future<String?> Function()? connect;
   final int port;
   @override
-  State<ShelfBattleScreen> createState() => _ShelfBattleScreenState();
+  ConsumerState<ShelfBattleScreen> createState() => _ShelfBattleScreenState();
 }
 
-class _ShelfBattleScreenState extends State<ShelfBattleScreen>
+class _ShelfBattleScreenState extends ConsumerState<ShelfBattleScreen>
     with WidgetsBindingObserver {
   static const mint = Color(0xff89fadd);
   BattleSession? session;
@@ -207,6 +210,7 @@ class _ShelfBattleScreenState extends State<ShelfBattleScreen>
       port: widget.port,
       pilotName: pilot,
       invite: mode,
+      ship: ref.read(descentProgressProvider).ship,
       returnOnly: back,
     );
     _follow(s);
@@ -232,7 +236,11 @@ class _ShelfBattleScreenState extends State<ShelfBattleScreen>
     s.changed = () {
       if (!mounted || session != s || leaving) return;
       if (s.rematchStarted) {
-        final next = BattleSession(port: widget.port, pilotName: pilot);
+        final next = BattleSession(
+          port: widget.port,
+          pilotName: pilot,
+          ship: s.ship,
+        );
         _follow(next);
         next.enterRematch(s);
         s.dispose();
@@ -402,21 +410,10 @@ class _ShelfBattleScreenState extends State<ShelfBattleScreen>
                         RoomInvite(code: s!.roomCode)
                       else ...[
                         const SizedBox(height: 12),
-                        Image.asset(
-                          'assets/images/${ShipSpec.all.first.sprite}',
-                          height: 125,
-                          fit: BoxFit.contain,
-                        ),
+                        // A race that is already waiting keeps its ship.
+                        ShipChoice(locked: waiting),
                         const Text(
-                          'ROV-7   /   1 LAP',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 2,
-                          ),
-                        ),
-                        const Text(
-                          'Equal equipment  •  Unranked',
+                          '1 lap  •  Unranked',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: Color(0xffb6d2dd),
@@ -692,6 +689,75 @@ class _Water extends StatelessWidget {
       child: SafeArea(child: SizedBox.expand(child: child)),
     ),
   );
+}
+
+/// The ship for the next online race, out of those the pilot owns.
+class ShipChoice extends ConsumerWidget {
+  const ShipChoice({super.key, this.locked = false});
+  final bool locked;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final progress = ref.watch(descentProgressProvider);
+    final owned = [
+      for (final s in ShipSpec.all)
+        if (progress.ownedShips.contains(s.id)) s,
+    ];
+    final ship = ShipSpec.of(progress.ship);
+    Widget turn(int by, IconData icon, String label) => SizedBox.square(
+      dimension: 48,
+      child: locked || owned.length < 2
+          ? null
+          : IconButton(
+              tooltip: label,
+              icon: Icon(icon, color: const Color(0xff89fadd)),
+              onPressed: () => ref
+                  .read(descentProgressProvider.notifier)
+                  .selectShip(
+                    owned[(owned.indexOf(ship) + by) % owned.length].id,
+                  ),
+            ),
+    );
+    return Column(
+      children: [
+        Row(
+          children: [
+            turn(-1, Icons.chevron_left_rounded, 'Previous ship'),
+            Expanded(
+              child: Image.asset(
+                'assets/images/${ship.sprite}',
+                height: 112,
+                fit: BoxFit.contain,
+              ),
+            ),
+            turn(1, Icons.chevron_right_rounded, 'Next ship'),
+          ],
+        ),
+        FittedBox(
+          child: Text(
+            ship.name,
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w900,
+              letterSpacing: 2,
+            ),
+          ),
+        ),
+        const SizedBox(height: 2),
+        FittedBox(
+          child: Text(
+            'Special: ${ship.special.name}',
+            style: HUi.body(12, color: HUi.teal),
+          ),
+        ),
+        const Text(
+          'Fair race. Upgrades do not count online',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: Color(0xffb6d2dd), fontSize: 11),
+        ),
+      ],
+    );
+  }
 }
 
 class RoomInvite extends StatelessWidget {

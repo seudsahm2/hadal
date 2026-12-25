@@ -749,7 +749,7 @@ The version 31 values are one race and one or two short samples, so they show th
 
 ## December 25 | P06.2 and P06.3 warnings, watching rivals and the podium
 
-Version 32. Protocol `shelf-6.2`, unchanged. Tested locally, live check to follow.
+Version 32. Protocol `shelf-6.2`, unchanged. Checked live on the A56 against two scripted guests through the cloud host: the phone won, watched both rivals finish, then showed the podium and the gaps of 4.064 and 4.084 s. 683 of 683 frames equal, race saved.
 
 **Warnings.** What threatens the pilot now comes first. A race message can no longer replace a more important one, for example "NEAR MISS" over "HULL CRITICAL". While a guardian or a guided shot is about to hit, praise and time comparisons wait. With two guardians ahead, a stunned one used to hide the one still attacking. The place number turns green with an arrow up for a place won and amber for one lost. The line under a rival's name shows the hull that rival has left.
 
@@ -763,3 +763,25 @@ Faults found on the way, each with a test:
 - The race clock also stands still after the finish, so parts of the display did not change any more.
 
 The whole suite passes except the picture tools, which were not run.
+
+## December 25 | P04.5 fair ships
+
+Protocol `shelf-7.3`, racing rules 3. Not deployed yet. Local results only.
+
+Until now everybody flew the same ROV-7 online. Pilots now fly a ship they own. It keeps its handling, hull and special, but all ships have the same total rating. Upgrades, classes and pilot perks do not count. The host accepts only the name of a ship and works out everything else itself, so a changed app can at most pick another ship, and that gains nothing.
+
+**Why no class with upgrades.** Levels live in the cloud save, and a save is only what the phone claims. A race that counts them would reward whoever edits the save. This is a decision for the developer to confirm.
+
+**Balance.** The same scripted pilot flew every ship on shuffled grids, `tools/ship_balance.dart`. An even ship wins 16.7% of the races of six and 50% of the duels.
+
+| | Races of six | Duels |
+|---|---|---|
+| Offline strength, no upgrades | 10.6–25% | not measured |
+| Same total rating | 7.6–29.5% | not measured |
+| Same total and a small speed correction | 14.7–18.2% | 45.0–52.8% |
+
+3000 races of each size, on courses the fit had not seen. The error is 1.6 points for six and 3.6 for duels. Scripted pilots are not people. Every saved race names the ships, so real results can correct the numbers later.
+
+A first fit on races of six alone left the Leviathan with 37.5% of its duels. The fit now uses both sizes.
+
+Also repaired: `tools/shelf_profile.dart` had not compiled since the heat change. The guardian recovery test now looks for a race with every kind of encounter instead of a fixed one, which any change of the rules broke.

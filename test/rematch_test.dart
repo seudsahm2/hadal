@@ -287,6 +287,7 @@ void main() {
       ..receivePacket({'type': 'queued', 'count': 2})
       ..receivePacket({
         'type': 'start',
+        'ships': List.filled(2, 'rov7'),
         'v': 1,
         'hz': 60,
         'size': 2,

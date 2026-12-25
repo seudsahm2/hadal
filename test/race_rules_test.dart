@@ -47,7 +47,7 @@ void main() {
     // and hosts of different versions would play different races together.
     expect(
       [raceRules, fingerprint(11, 6), fingerprint(29, 2), fingerprint(73, 4)],
-      [2, 4166065621, 1005667032, 3017764470],
+      [3, 3896694418, 1451283371, 3526515842],
     );
   });
 
