@@ -1,6 +1,9 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hadal/core/ui/tap_gate.dart';
 import 'package:hadal/features/descent/ui/hadal_ui.dart';
 import 'package:hadal/features/multiplayer/data/battle_session.dart';
+import 'package:hadal/features/multiplayer/presentation/pilot_menu.dart';
+import 'package:hadal/features/multiplayer/presentation/quick_talk.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// A private room: who is here and ready, and the race the host has set.
@@ -51,12 +54,15 @@ class RoomPanel extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
                 for (var i = 0; i < s.roomSize; i += 2)
-                  Row(
-                    children: [
-                      Expanded(child: _Place(s, i)),
-                      const SizedBox(width: 14),
-                      Expanded(child: _Place(s, i + 1)),
-                    ],
+                  Expanded(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: _Place(s, i)),
+                        const SizedBox(width: 14),
+                        Expanded(child: _Place(s, i + 1)),
+                      ],
+                    ),
                   ),
               ],
             ),
@@ -135,13 +141,13 @@ class RoomPanel extends StatelessWidget {
   }
 }
 
-class _Place extends StatelessWidget {
+class _Place extends ConsumerWidget {
   const _Place(this.session, this.index);
   final BattleSession session;
   final int index;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final s = session;
     final taken = index < s.count;
     final own = taken && s.isMine(index);
@@ -154,31 +160,38 @@ class _Place extends StatelessWidget {
         : s.readySeats.contains(index)
         ? ('READY', HUi.teal)
         : ('NOT READY', HUi.mist);
-    return Row(
-      children: [
-        Icon(
-          taken ? Icons.person_rounded : Icons.person_outline_rounded,
-          size: 18,
-          color: taken ? color : HUi.mist.withValues(alpha: .5),
-        ),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Text(
-            taken ? s.nameAt(index) : 'Open seat',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: HUi.body(
-              14,
-              color: own
-                  ? HUi.teal
-                  : taken
-                  ? HUi.white
-                  : HUi.mist.withValues(alpha: .6),
+    return PilotTap(
+      taken && !own ? s.nameAt(index) : null,
+      child: Row(
+        children: [
+          Icon(
+            taken ? Icons.person_rounded : Icons.person_outline_rounded,
+            size: 18,
+            color: taken ? color : HUi.mist.withValues(alpha: .5),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: PilotLine(
+              said: taken ? saidBy(context, ref, s, index, own: own) : null,
+              name: Text(
+                taken ? s.nameAt(index) : 'Open seat',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: HUi.body(
+                  14,
+                  color: own
+                      ? HUi.teal
+                      : taken
+                      ? HUi.white
+                      : HUi.mist.withValues(alpha: .6),
+                ),
+              ),
             ),
           ),
-        ),
-        Text(state, style: HUi.body(10, color: color)),
-      ],
+          const SizedBox(width: 4),
+          Text(state, style: HUi.body(10, color: color)),
+        ],
+      ),
     );
   }
 }

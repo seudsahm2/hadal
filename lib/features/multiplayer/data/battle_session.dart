@@ -10,6 +10,7 @@ import 'package:hadal/features/descent/sim/race_entities.dart';
 import 'package:hadal/features/descent/sim/race_sim.dart';
 import 'package:hadal/features/descent/sim/ship_spec.dart';
 import 'package:hadal/features/multiplayer/data/battle_transport.dart';
+import 'package:hadal/features/multiplayer/domain/quick_message.dart';
 import 'package:hadal/features/multiplayer/domain/race_awards.dart';
 import 'package:hadal/features/multiplayer/domain/ranked_rules.dart';
 import 'finish_ledger.dart';
@@ -208,6 +209,40 @@ class BattleSession {
   );
   void voteRematch(bool want) {
     if (rematchOpen) _tell({'type': 'rematch', 'want': want});
+  }
+
+  /// The host passes on quick messages.
+  bool _talks = false;
+  final _said = <String, ({QuickMessage message, int at})>{};
+  final _talking = Stopwatch()..start();
+
+  /// How long a message stays beside its pilot.
+  static const messageTime = Duration(seconds: 4);
+
+  /// While pilots wait together and after their race, never during it.
+  bool get maySay =>
+      _talks &&
+      (rematchOpen ||
+          stage == BattleStage.queued && count >= 2 && !reconnecting);
+  void say(QuickMessage message) {
+    if (!maySay) return;
+    final packet = {'type': 'say', 'm': message.name};
+    _final ? _tell(packet) : _send(packet);
+  }
+
+  /// What this pilot said a moment ago.
+  QuickMessage? saidBy(int i) {
+    final said = _said[nameAt(i)];
+    return said != null &&
+            _talking.elapsedMilliseconds - said.at < messageTime.inMilliseconds
+        ? said.message
+        : null;
+  }
+
+  void _hear(Map m) {
+    final by = m['by'], message = QuickMessage.of(m['m']);
+    if (by is! String || message == null || !names.contains(by)) return;
+    _said[by] = (message: message, at: _talking.elapsedMilliseconds);
   }
 
   /// Waiting for the host to answer on a connection kept from the last race.
@@ -472,7 +507,10 @@ class BattleSession {
         }
         try {
           final packet = jsonDecode(raw as String) as Map;
-          if (_kept?.isCompleted == false && packet['type'] != 'rematch') {
+          // What the last race still sends is no answer.
+          if (_kept?.isCompleted == false &&
+              packet['type'] != 'rematch' &&
+              packet['type'] != 'said') {
             // The rematch began before the host read this pilot's request.
             if (packet['type'] == 'start') stage = BattleStage.queued;
             _kept!.complete(true);
@@ -510,6 +548,7 @@ class BattleSession {
     if (link == null) return false;
     final kept = _kept = Completer<bool>();
     lobbyEnabled = true;
+    _talks = last._talks;
     _attach(link.$1, link.$2);
     _sendReady();
     final answered = await kept.future.timeout(
@@ -528,6 +567,7 @@ class BattleSession {
       return fail('Disconnected from the race host.');
     }
     roomCode = last.roomCode;
+    _talks = last._talks;
     _focused = last._focused;
     _hidden = last._hidden;
     stage = BattleStage.queued;
@@ -560,6 +600,8 @@ class BattleSession {
         _sinceRematch
           ..reset()
           ..start();
+      case 'said':
+        _hear(m);
       case 'start':
         _nextRace = m;
       default:
@@ -713,6 +755,7 @@ class BattleSession {
     'combat': 1,
     'rematch': 1,
     'search': 1,
+    'say': 1,
     'v': 1,
     if (pilotName.isNotEmpty) 'name': pilotName,
     if (invite.isNotEmpty) 'invite': invite,
@@ -729,6 +772,7 @@ class BattleSession {
       case 'hello':
         if (m['v'] != 1) return fail('Incompatible host.');
         lobbyEnabled = m['lobby'] == 1;
+        _talks = m['say'] == 1;
         if (!lobbyEnabled && invite.isNotEmpty) {
           return fail('Friend rooms require an updated host.');
         }
@@ -738,6 +782,9 @@ class BattleSession {
         _pinged.stop();
         _pings.add(_pinged.elapsedMilliseconds);
         if (_pings.length > 5) _pings.removeAt(0);
+        if (stage == BattleStage.queued) changed?.call();
+      case 'said':
+        _hear(m);
         if (stage == BattleStage.queued) changed?.call();
       case 'nameTaken':
         return _nameTaken();

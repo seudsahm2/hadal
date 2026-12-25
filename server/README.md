@@ -93,6 +93,8 @@ With an outbox, `start` also carries the race ID as `race`. A pilot reads the sa
 
 A client that sends `rematch: 1` in `ready` gets `rematch: 1` in `start` and keeps its connection after the finish. The host then sends `{"type":"rematch","here":[seats],"votes":[seats],"left":ms}` on every change, and the client votes with `{"type":"rematch","want":true}`. The next `start` comes when everyone still here agrees, or after 30 seconds with at least two votes. Rematches are saved as `private`. Everyone else is disconnected after those 30 seconds. Sending `ready` again on the open connection looks for another race.
 
+A host that knows quick messages says so with `say: 1` in `hello`, and a client that shows them sends `say: 1` in `ready`. While pilots wait together or stay after a race, the client sends `{"type":"say","m":"ahoy"}` with a name from `QuickMessage`. Everybody there, the sender too, gets `{"type":"said","by":"MARLIN","m":"ahoy"}`. Unknown messages are dropped. Each pilot has four at once and one more every two seconds. Nothing is passed on during a race.
+
 - Finishers earn the same Lumens as in an offline race. Pilots who left or lost connection earn none. A cancelled race is saved as void with its reason.
 - The outbox lives in memory. A host that crashes before the database confirms loses that result. A normal stop gets eight seconds to deliver.
 - Each finished race keeps its inputs. `RaceRecord.reproduces` replays them and compares the result. Run it away from the host, because it takes longer than a live race can wait.

@@ -395,8 +395,8 @@ void main() {
     await tap(tester, labelled('Decline KELP'));
     db.answer = null;
     await tap(tester, labelled('More about KELP'));
-    expect(find.text('Remove friend'), findsNothing);
-    await tap(tester, find.text('Block'));
+    expect(find.text('REMOVE FRIEND'), findsNothing);
+    await tap(tester, find.text('BLOCK'));
     expect(db.acts.map((a) => a.$1), [
       'answer_friend',
       'answer_friend',
@@ -423,11 +423,11 @@ void main() {
     await tap(tester, labelled('Invite MARLIN'));
     expect(invited, ['MARLIN']);
     await tap(tester, labelled('More about MARLIN'));
-    await tap(tester, find.text('Side by side'));
+    await tap(tester, find.text('SIDE BY SIDE'));
     expect(compared, ['MARLIN']);
     db.answer = null;
     await tap(tester, labelled('More about MARLIN'));
-    await tap(tester, find.text('Remove friend'));
+    await tap(tester, find.text('REMOVE FRIEND'));
     expect(db.acts.single.$1, 'drop_friend');
   });
 

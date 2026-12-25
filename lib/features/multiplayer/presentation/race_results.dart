@@ -9,6 +9,8 @@ import 'package:hadal/features/multiplayer/domain/pilot_rank.dart';
 import 'package:hadal/features/multiplayer/domain/race_awards.dart';
 import 'package:hadal/features/multiplayer/domain/ranked_rules.dart';
 import 'package:hadal/features/multiplayer/presentation/online_page.dart';
+import 'package:hadal/features/multiplayer/presentation/pilot_menu.dart';
+import 'package:hadal/features/multiplayer/presentation/quick_talk.dart';
 import 'package:hadal/features/multiplayer/presentation/rank_emblem.dart';
 import 'package:hadal/features/multiplayer/presentation/victory_card.dart';
 import 'package:material_ui/material_ui.dart';
@@ -100,6 +102,7 @@ class RaceResults extends StatelessWidget {
                 ],
               ),
             ),
+            TalkButton(s),
             Semantics(
               button: true,
               label: 'Connection and pace',
@@ -150,13 +153,13 @@ class RaceResults extends StatelessWidget {
   }
 }
 
-class _Standings extends StatelessWidget {
+class _Standings extends ConsumerWidget {
   const _Standings(this.session, {this.mvp});
   final BattleSession session;
   final int? mvp;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final s = session;
     return HSurface(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
@@ -167,64 +170,82 @@ class _Standings extends StatelessWidget {
             Flexible(
               child: SizedBox(
                 height: 38,
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 34,
-                      child: switch (s.placeOf(i)) {
-                        final place? => PlaceMedal(place, size: 23),
-                        null => Text(
-                          '–',
-                          textAlign: TextAlign.center,
-                          style: HUi.body(15, color: HUi.mist),
-                        ),
-                      },
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              s.nameAt(i),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: HUi.body(
-                                15,
-                                color: i == s.seat ? HUi.teal : HUi.white,
+                child: PilotTap(
+                  i == s.seat ? null : s.nameAt(i),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 34,
+                        child: switch (s.placeOf(i)) {
+                          final place? => PlaceMedal(place, size: 23),
+                          null => Text(
+                            '–',
+                            textAlign: TextAlign.center,
+                            style: HUi.body(15, color: HUi.mist),
+                          ),
+                        },
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                s.nameAt(i),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: HUi.body(
+                                  15,
+                                  color: i == s.seat ? HUi.teal : HUi.white,
+                                ),
                               ),
                             ),
-                          ),
-                          if (i == s.seat)
-                            Text('  YOU', style: HUi.body(10, color: HUi.teal)),
-                          if (i == mvp)
-                            Text('  MVP', style: HUi.body(10, color: HUi.gold)),
-                        ],
-                      ),
-                    ),
-                    if (s.rematchVotes.contains(i))
-                      const Padding(
-                        padding: EdgeInsets.only(right: 8),
-                        child: Icon(
-                          Icons.replay_rounded,
-                          size: 16,
-                          color: HUi.gold,
-                          semanticLabel: 'Wants a rematch',
+                            if (i == s.seat)
+                              Text(
+                                '  YOU',
+                                style: HUi.body(10, color: HUi.teal),
+                              ),
+                            if (i == mvp)
+                              Text(
+                                '  MVP',
+                                style: HUi.body(10, color: HUi.gold),
+                              ),
+                          ],
                         ),
                       ),
-                    if (s.resultGap(i) case final gap?)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 10),
-                        child: Text(gap, style: HUi.body(11, color: HUi.mist)),
-                      ),
-                    Text(
-                      s.resultTime(i),
-                      style: HUi.body(
-                        14,
-                        color: s.placeOf(i) == null ? HUi.mist : HUi.white,
-                      ),
-                    ),
-                  ],
+                      if (s.rematchVotes.contains(i))
+                        const Padding(
+                          padding: EdgeInsets.only(right: 8),
+                          child: Icon(
+                            Icons.replay_rounded,
+                            size: 16,
+                            color: HUi.gold,
+                            semanticLabel: 'Wants a rematch',
+                          ),
+                        ),
+                      // The time comes back once the message was read.
+                      if (saidBy(context, ref, s, i, own: i == s.seat)
+                          case final said?)
+                        said
+                      else ...[
+                        if (s.resultGap(i) case final gap?)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 10),
+                            child: Text(
+                              gap,
+                              style: HUi.body(11, color: HUi.mist),
+                            ),
+                          ),
+                        Text(
+                          s.resultTime(i),
+                          style: HUi.body(
+                            14,
+                            color: s.placeOf(i) == null ? HUi.mist : HUi.white,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
               ),
             ),

@@ -13,6 +13,7 @@ import 'race_timing.dart';
 import 'package:hadal/core/new_uuid.dart';
 import 'package:hadal/features/descent/sim/ship_spec.dart';
 import 'package:hadal/features/multiplayer/domain/pilot_name.dart';
+import 'package:hadal/features/multiplayer/domain/quick_message.dart';
 import 'package:hadal/features/multiplayer/domain/ranked_rules.dart';
 
 /// One pilot's place in one race. The key opens nothing else. It stays the
@@ -45,17 +46,26 @@ class _Place {
   int? expires;
 }
 
-/// Messages a connection may still send. A phone needs at most one per picture,
-/// and may send a long backlog at once after its network was gone.
+/// What a connection may still send.
 class _Allowance {
-  _Allowance(this._at);
-  static const _perSecond = 200, _most = 3000;
-  double _left = _most.toDouble();
+  _Allowance(this._at, this._perSecond, this._most) : _left = _most;
+
+  /// A phone needs at most one message per picture, and may send a long
+  /// backlog at once after its network was gone.
+  _Allowance.messages(int at) : this(at, 200, 3000);
+
+  /// Enough for a talk, too little to bother anybody.
+  _Allowance.talk(int at) : this(at, .5, 4);
+  final double _perSecond, _most;
+  double _left;
   int _at;
   bool spend(int ticks) {
-    _left = math.min(_most.toDouble(), _left + (ticks - _at) * _perSecond / 60);
+    _left = math.min(_most, _left + (ticks - _at) * _perSecond / 60);
     _at = ticks;
-    return --_left >= 0;
+    // What is refused costs nothing, so a pause always helps.
+    if (_left < 1) return false;
+    _left--;
+    return true;
   }
 }
 
@@ -530,9 +540,9 @@ class LocalRaceHost {
       }
     });
     if (back == null) {
-      ws.add(jsonEncode({'type': 'hello', 'v': 1, 'lobby': 1}));
+      ws.add(jsonEncode({'type': 'hello', 'v': 1, 'lobby': 1, 'say': 1}));
     }
-    final allowance = _Allowance(_ticks);
+    final allowance = _Allowance.messages(_ticks);
     var refused = false;
     void read(dynamic data) {
       if (refused) return;
@@ -568,6 +578,7 @@ class LocalRaceHost {
         if (message['combat'] == 1) _combatCapable.add(id);
         if (message['rematch'] == 1) _rematchCapable.add(id);
         if (message['search'] == 1) _searchCapable.add(id);
+        if (message['say'] == 1) _talks[id] ??= _Allowance.talk(_ticks);
         deadline.cancel();
         // Looking for another race on the same connection.
         _leaveRematch(id);
@@ -624,6 +635,8 @@ class LocalRaceHost {
         }
       } else if (message['type'] == 'room') {
         _friends.change(id, message);
+      } else if (message['type'] == 'say') {
+        if (QuickMessage.of(message['m']) case final m?) _say(id, m);
       } else if (message['type'] == 'ping') {
         ws.add('{"type":"pong"}');
       } else if (message['type'] == 'rematch') {
@@ -817,6 +830,43 @@ class LocalRaceHost {
     }
   }
 
+  /// Pilots whose app knows quick messages, and how much they may still say.
+  final _talks = <String, _Allowance>{};
+
+  /// The pilots this one waits or stands at the finish with, in the order in
+  /// which this pilot sees them. Empty in a race.
+  List<String> _company(String id) {
+    if (_friends.of(id) case final room?) return room.pilots;
+    for (final search in _searches) {
+      if (search.queue.waiting.contains(id)) return search.queue.near(id);
+    }
+    for (final MapEntry(key: room, value: offer) in _rematches.entries) {
+      if (offer.here.containsKey(id)) return room.members;
+    }
+    return const [];
+  }
+
+  /// Everybody in the company hears it, also who said it, as the proof that it
+  /// arrived. A pilot who says too much is not heard.
+  void _say(String id, QuickMessage message) {
+    final hearers = [
+      for (final other in _company(id))
+        // A ranked search may show two pilots different rivals.
+        if (_talks.containsKey(other) && _company(other).contains(id)) other,
+    ];
+    if (hearers.length < 2 || _talks[id]?.spend(_ticks) != true) return;
+    for (final other in hearers) {
+      final company = _company(other);
+      _clients[other]?.add(
+        jsonEncode({
+          'type': 'said',
+          'by': _roster(company)[company.indexOf(id)],
+          'm': message.name,
+        }),
+      );
+    }
+  }
+
   void _notifyRoom(FriendRoom room) {
     final pilots = room.pilots;
     List<int> seats(bool Function(FriendPlace) test) => [
@@ -854,6 +904,7 @@ class LocalRaceHost {
     _combatCapable.remove(id);
     _rematchCapable.remove(id);
     _searchCapable.remove(id);
+    _talks.remove(id);
     _lastVote.remove(id);
     _awaiting.remove(id);
   }

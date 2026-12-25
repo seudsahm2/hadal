@@ -22,6 +22,7 @@ import 'package:hadal/features/multiplayer/presentation/battle_lobby.dart';
 import 'package:hadal/features/multiplayer/presentation/compare_pilots_screen.dart';
 import 'package:hadal/features/multiplayer/presentation/friends_screen.dart';
 import 'package:hadal/features/multiplayer/presentation/leaderboard_screen.dart';
+import 'package:hadal/features/multiplayer/presentation/pilot_menu.dart';
 import 'package:hadal/features/multiplayer/presentation/pilot_profile_screen.dart';
 import 'package:hadal/features/multiplayer/presentation/race_podium.dart';
 import 'package:hadal/features/multiplayer/presentation/race_results.dart';
@@ -263,7 +264,7 @@ class _ShelfBattleScreenState extends ConsumerState<ShelfBattleScreen>
         elapsed.stop();
       }
       if (s.stage == BattleStage.loading) {
-        _endPractice();
+        _closeAbove();
         if (!RunningRace.pending) {
           // Friends see a race instead of an empty place.
           unawaited(
@@ -418,9 +419,8 @@ class _ShelfBattleScreenState extends ConsumerState<ShelfBattleScreen>
     setState(() {});
   }
 
-  /// The online race is ready, so practice and anything above it closes.
-  void _endPractice() {
-    if (!_practising) return;
+  /// The online race is ready, so practice and any page or question closes.
+  void _closeAbove() {
     final lobby = ModalRoute.of(context);
     Navigator.of(context).popUntil((route) => route == lobby);
   }

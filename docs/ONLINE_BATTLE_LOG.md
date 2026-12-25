@@ -1152,3 +1152,29 @@ Version 42 is installed over 41 on the A56 (SHA-256 `372D8C87329BFF26B9C46489DD1
 Two new tests and four deliberate faults, each caught. This is in the code after version 42 and comes to the phones with the next one. The stall itself belongs to the connection and is not explained.
 
 Next: two phones with this version, then P08.3, quick messages, mute and report.
+
+## December 25 | Quick messages, mute and report (P08.3)
+
+**What is new.** A talk button while pilots wait together, in a private room and at the results. It opens eight fixed messages. A message stands under the pilot's name for four seconds. A tap on another pilot opens one menu everywhere: add friend, mute, block, report. Friends, comparison, lobby, room and results share it.
+
+**Decisions.**
+
+- **Fixed messages, no typing.** Free text would need filters and people who read it day and night.
+- **Never during a race.** Nothing may cover the course.
+- **The host passes messages on** only between pilots who see each other, and never says why one was dropped. Four at once, then one every two seconds. What is refused costs nothing.
+- **Mute stays on the phone**, for one pilot or all. Nobody is told. Blocked pilots are muted too.
+- **Blocked pilots may still meet in public races.** Keeping them apart would let anyone avoid stronger rivals by blocking them.
+- **A report alone changes nothing**, because reports can be wrong or arranged. Cheating and unfair flying need a race together within seven days, whose replay is linked. Ten a day, one open report per pilot and reason.
+- **The developer reads the reports.** In the Supabase dashboard, `select * from open_reports` lists them with the most reporters first. `select close_reports('NAME', 'what was found')` closes them. `select take_name('NAME')` replaces an offensive name and bans it. Suspending a pilot comes with P13.3, a page for all this with P13.1.
+
+**Causes found on the way.**
+
+- Since version 42 the friends page could stay on top of a race that had started. A starting race now closes everything above the lobby.
+- The host charged a client for messages it had refused, so a client that kept sending never recovered.
+- A test that saves under the fake clock of Flutter never finishes its write and locks the storage for the next test. That made the first run hang. The app is not affected.
+
+Live as 20261225184750 with the fingerprints of the tested functions. Reporting, repeating, closing and taking a name were run there once in a transaction that was undone.
+
+Tests: the database test `reports` with 18 deliberate faults, `test/quick_message_test.dart` on a real local host, `test/quick_talk_test.dart` on three screen sizes, and the affected tests of lobby, rooms, results, friends, search and rematch. 14 deliberate faults in app and host were each caught. Two got through at first, a message that arrives just before the answer to the next search, and messages after a rematch. Both have exact tests now.
+
+Next: the race host with this commit, version 43 on the A56, then friends and messages on two phones, then P08.2.

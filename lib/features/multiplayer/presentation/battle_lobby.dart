@@ -8,8 +8,9 @@ import 'package:hadal/features/multiplayer/data/battle_transport.dart';
 import 'package:hadal/features/multiplayer/data/friends.dart';
 import 'package:hadal/features/multiplayer/data/ranked_standing.dart';
 import 'package:hadal/features/multiplayer/domain/ranked_rules.dart';
-import 'package:hadal/features/multiplayer/presentation/friends_screen.dart';
 import 'package:hadal/features/multiplayer/presentation/online_page.dart';
+import 'package:hadal/features/multiplayer/presentation/pilot_menu.dart';
+import 'package:hadal/features/multiplayer/presentation/quick_talk.dart';
 import 'package:hadal/features/multiplayer/presentation/rank_emblem.dart';
 import 'package:hadal/features/multiplayer/presentation/room_panel.dart';
 import 'package:material_ui/material_ui.dart';
@@ -162,6 +163,7 @@ class _Header extends ConsumerWidget {
           ],
         ),
       ),
+      if (lobby.session case final s?) TalkButton(s),
       if (lobby.session == null || inRoom)
         Semantics(
           button: true,
@@ -420,11 +422,17 @@ class _Waiting extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
                 for (var row = 0; row < 3; row++)
-                  Row(
-                    children: [
-                      for (final i in [row * 2, row * 2 + 1])
-                        Expanded(child: _Seat(s, i, own: lobby.pilot)),
-                    ],
+                  Expanded(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: _Seat(s, row * 2, own: lobby.pilot)),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: _Seat(s, row * 2 + 1, own: lobby.pilot),
+                        ),
+                      ],
+                    ),
                   ),
               ],
             ),
@@ -483,42 +491,56 @@ class _Waiting extends StatelessWidget {
   }
 }
 
-class _Seat extends StatelessWidget {
+class _Seat extends ConsumerWidget {
   const _Seat(this.session, this.index, {required this.own});
   final BattleSession session;
   final int index;
   final String own;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final taken = index < session.count;
     final name = taken ? session.nameAt(index) : 'Open seat';
-    return Row(
-      children: [
-        Icon(
-          taken ? Icons.person_rounded : Icons.person_outline_rounded,
-          size: 20,
-          color: taken ? HUi.teal : HUi.mist.withValues(alpha: .5),
-        ),
-        const SizedBox(width: 8),
-        Flexible(
-          child: Text(
-            name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: HUi.body(
-              14,
-              color: !taken
-                  ? HUi.mist.withValues(alpha: .6)
-                  : name == own
-                  ? HUi.teal
-                  : HUi.white,
+    final mine = taken && name == own;
+    return PilotTap(
+      taken && !mine ? name : null,
+      child: Row(
+        children: [
+          Icon(
+            taken ? Icons.person_rounded : Icons.person_outline_rounded,
+            size: 20,
+            color: taken ? HUi.teal : HUi.mist.withValues(alpha: .5),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: PilotLine(
+              name: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: HUi.body(
+                        14,
+                        color: !taken
+                            ? HUi.mist.withValues(alpha: .6)
+                            : mine
+                            ? HUi.teal
+                            : HUi.white,
+                      ),
+                    ),
+                  ),
+                  if (mine) Text('  YOU', style: HUi.body(10, color: HUi.teal)),
+                ],
+              ),
+              said: taken
+                  ? saidBy(context, ref, session, index, own: mine)
+                  : null,
             ),
           ),
-        ),
-        if (taken && name == own)
-          Text('  YOU', style: HUi.body(10, color: HUi.teal)),
-      ],
+        ],
+      ),
     );
   }
 }

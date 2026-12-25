@@ -4,8 +4,8 @@ import 'package:hadal/features/multiplayer/data/friends.dart';
 import 'package:hadal/features/multiplayer/data/pilot_comparison.dart';
 import 'package:hadal/features/multiplayer/data/pilot_profile.dart';
 import 'package:hadal/features/multiplayer/domain/race_awards.dart';
-import 'package:hadal/features/multiplayer/presentation/friends_screen.dart';
 import 'package:hadal/features/multiplayer/presentation/online_page.dart';
+import 'package:hadal/features/multiplayer/presentation/pilot_menu.dart';
 import 'package:hadal/features/multiplayer/presentation/rank_emblem.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -81,7 +81,19 @@ class ComparePilotsScreen extends ConsumerWidget {
                 ],
               ),
             ),
-            if (loaded.valueOrNull != null) _next(context, ref),
+            if (loaded.valueOrNull != null) ...[
+              _next(context, ref),
+              const SizedBox(width: 8),
+              Semantics(
+                button: true,
+                label: 'More about $name',
+                child: HIconButton(
+                  icon: Icons.more_horiz_rounded,
+                  size: 38,
+                  onTap: () => openPilotMenu(context, ref, name),
+                ),
+              ),
+            ],
           ],
         ),
         const SizedBox(height: 10),

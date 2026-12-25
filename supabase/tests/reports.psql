@@ -1,0 +1,180 @@
+-- Only run with tools/test_database.ps1 in its new private cluster.
+\ir bootstrap.psql
+\ir ../migrations/001_hadal_schema.sql
+\ir ../migrations/20261218113440_guest_boundaries.sql
+\ir ../migrations/20261221195316_reserve_battle_names.sql
+\ir ../migrations/20261224143118_race_results.sql
+\ir ../migrations/20261224155115_cloud_saves.sql
+\ir ../migrations/20261224163040_delete_account.sql
+\ir ../migrations/20261224194559_race_counts.sql
+\ir ../migrations/20261225010005_race_pairs.sql
+\ir ../migrations/20261225082633_ratings.sql
+\ir ../migrations/20261225121526_rank_progress.sql
+\ir ../migrations/20261225133240_pilot_profile.sql
+\ir ../migrations/20261225141004_leaderboards.sql
+\ir ../migrations/20261225152401_compare_pilots.sql
+\ir ../migrations/20261225163657_friends.sql
+\ir ../migrations/20261225184750_reports.sql
+
+create function public.pilot(n integer) returns uuid language sql immutable as
+  $$ select ('00000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid $$;
+insert into auth.users select public.pilot(n) from generate_series(1, 40) n;
+insert into public.battle_names select public.pilot(n), 'Pilot' || n from generate_series(1, 40) n;
+
+create function public.ask(n integer, p_call text) returns jsonb language plpgsql as $$
+declare v jsonb;
+begin
+  perform set_config('request.jwt.claim.sub', coalesce(public.pilot(n)::text, ''), true);
+  perform set_config('request.jwt.claim.role', 'authenticated', true);
+  set local role authenticated;
+  execute 'select to_jsonb(' || p_call || ')' into v;
+  reset role;
+  return v;
+end $$;
+create function public.same(p_what text, p_got anyelement, p_want anyelement) returns void
+language plpgsql as $$
+begin
+  if p_got is distinct from p_want then
+    raise exception '%: got %, expected %', p_what, p_got, p_want;
+  end if;
+end $$;
+create function public.race(p_pilots integer[], p_age integer, p_outcome text default 'finished')
+returns void language plpgsql as $$
+declare v_id uuid := gen_random_uuid();
+begin
+  perform public.record_race(v_id, jsonb_strip_nulls(jsonb_build_object('mode', 'quick',
+    'outcome', p_outcome, 'reason', case p_outcome when 'void' then 'restart' end,
+    'rules', 4, 'seed', 42, 'laps', 1, 'seats',
+    (select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('seat', i - 1,
+      'pilot', public.pilot(p), 'ship', 'rov7',
+      'status', p_outcome, 'place', case p_outcome when 'finished' then i end,
+      'time', case p_outcome when 'finished' then 40 + i end)))
+      from unnest(p_pilots) with ordinality x(p, i)))),
+    case p_outcome when 'finished' then 'inputs' end);
+  update public.races set recorded_at = now() - make_interval(mins => p_age) where id = v_id;
+end $$;
+create function public.reports(n integer, p_name text, p_reason text) returns text
+language sql as $$ select public.ask(n,
+  format('public.report_pilot(%L, %L)', p_name, p_reason)) #>> '{}' $$;
+
+do $$
+declare
+  v public.open_reports;
+begin
+  perform public.race(array[1, 2, 3], 60), public.race(array[2, 1], 30),
+    public.race(array[4, 2], 20), public.race(array[1, 5], 60 * 24 * 8);
+
+  -- A name can be seen by everybody, flying only by who was there lately.
+  perform public.same('name', public.reports(6, 'pilot2', 'name'), 'sent');
+  perform public.same('never met', public.reports(6, 'Pilot2', 'cheating'), 'unmet');
+  perform public.same('long ago', public.reports(1, 'Pilot5', 'unfair'), 'unmet');
+  perform public.same('met', public.reports(1, 'Pilot2', 'cheating'), 'sent');
+  perform public.same('the last race of both', (select r.recorded_at::text from public.pilot_reports p
+    join public.races r on r.id = p.race_id where p.reporter_id = public.pilot(1)),
+    (now() - interval '30 minutes')::text);
+  perform public.same('twice', public.reports(1, 'Pilot2', 'cheating'), 'again');
+  perform public.same('something else', public.reports(1, 'Pilot2', 'unfair'), 'sent');
+  perform public.same('another pilot', public.reports(4, 'Pilot2', 'cheating'), 'sent');
+  perform public.same('self', public.reports(1, 'Pilot1', 'name'), 'self');
+  perform public.same('unknown', public.reports(1, 'Nobody', 'name'), 'unknown');
+  begin
+    perform public.reports(1, 'Pilot2', 'I do not like them');
+    raise exception 'any reason';
+  exception when check_violation then null; end;
+
+  -- The list. One pilot with many reports weighs as one.
+  perform public.reports(1, 'Pilot3', 'name'), public.reports(1, 'Pilot3', 'unfair'),
+    public.reports(1, 'Pilot3', 'cheating');
+  select * into v from public.open_reports limit 1;
+  perform public.same('first', concat_ws(' ', v.pilot, v.pilots, v.name, v.cheating, v.unfair,
+    array_length(v.races, 1)), 'Pilot2 3 1 2 1 2');
+  -- The name of then stays readable.
+  update public.battle_names set display_name = 'Changed' where pilot_id = public.pilot(3);
+  perform public.same('renamed', (select pilot || ' ' || names_then from public.open_reports
+    where pilot = 'Changed'), 'Changed Pilot3');
+
+  -- Closed with a note, gone from the list, and may be reported anew.
+  perform public.same('closed', public.close_reports('Changed', 'nothing found'), 3);
+  perform public.same('list', (select count(*) from public.open_reports), 1::bigint);
+  perform public.same('note', (select count(*) from public.pilot_reports
+    where note = 'nothing found' and closed_at is not null), 3::bigint);
+  perform public.same('anew', public.reports(1, 'Changed', 'unfair'), 'sent');
+end $$;
+
+do $$
+declare
+  v_new text;
+begin
+  -- An offensive name goes, and nobody gets it again, in any case.
+  v_new := public.take_name('pilot2');
+  if v_new !~ '^Pilot[0-9A-F]{6}$' or (select display_name from public.battle_names
+    where pilot_id = public.pilot(2)) is distinct from v_new then
+    raise exception 'new name %', v_new;
+  end if;
+  perform public.same('no such name', public.take_name('Pilot2'), null);
+  -- Pilot 7 has no name yet, as a new pilot.
+  delete from public.battle_names where pilot_id = public.pilot(7);
+  foreach v_new in array array['Pilot2', 'PILOT2'] loop
+    for i in 2..7 by 5 loop
+      begin
+        -- As the host reserves a name.
+        perform set_config('request.jwt.claim.sub', public.pilot(i)::text, true);
+        set local role authenticated;
+        insert into public.battle_names (pilot_id, display_name) values (public.pilot(i), v_new)
+          on conflict (pilot_id) do update set display_name = excluded.display_name;
+        raise exception 'banned name %', v_new;
+      exception when unique_violation then null; end;
+      reset role;
+    end loop;
+  end loop;
+  -- Any other name is fine, and so is hiding from the leaderboards.
+  update public.battle_names set display_name = 'Better' where pilot_id = public.pilot(2);
+  insert into public.banned_names values ('PILOT8');
+  update public.battle_names set listed = false where pilot_id = public.pilot(8);
+  -- Only the reports about the name are answered with that.
+  perform public.same('left open', (select string_agg(distinct reason, ' ') from public.pilot_reports
+    where reported_id = public.pilot(2) and closed_at is null), 'cheating unfair');
+
+  -- Ten a day, whatever became of them.
+  for i in 20..29 loop
+    perform public.same('one of ten', public.reports(10, 'Pilot' || i, 'name'), 'sent');
+  end loop;
+  perform public.close_reports('Pilot20', 'handled');
+  perform public.same('eleventh', public.reports(10, 'Pilot30', 'name'), 'slow');
+  update public.pilot_reports set created_at = created_at - interval '1 day 1 second';
+  perform public.same('tomorrow', public.reports(10, 'Pilot30', 'name'), 'sent');
+
+  -- A deleted account, on either side.
+  delete from auth.users where id = public.pilot(2);
+  delete from auth.users where id = public.pilot(10);
+  if exists (select 1 from public.pilot_reports
+    where public.pilot(2) in (reported_id, reporter_id) or reporter_id = public.pilot(10)) then
+    raise exception 'deleted';
+  end if;
+end $$;
+
+do $$
+declare
+  f text;
+begin
+  begin
+    perform public.ask(null, 'public.report_pilot(''Pilot3'', ''name'')');
+    raise exception 'signed out';
+  exception when insufficient_privilege then null; end;
+  foreach f in array array['pilot_reports', 'banned_names', 'open_reports'] loop
+    if has_table_privilege('authenticated', 'public.' || f, 'select, insert, update, delete')
+      or has_table_privilege('anon', 'public.' || f, 'select, insert, update, delete') then
+      raise exception 'open table %', f;
+    end if;
+  end loop;
+  foreach f in array array['close_reports(text, text)', 'take_name(text)', 'name_allowed()'] loop
+    if has_function_privilege('authenticated', 'public.' || f, 'execute')
+      or has_function_privilege('anon', 'public.' || f, 'execute') then
+      raise exception 'for the developer only: %', f;
+    end if;
+  end loop;
+  if has_function_privilege('anon', 'public.report_pilot(text, text)', 'execute') then
+    raise exception 'too much access';
+  end if;
+end $$;
+\echo Report checks passed

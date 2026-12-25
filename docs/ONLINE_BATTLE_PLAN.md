@@ -86,7 +86,7 @@ Read this section and the latest entry in [the work log](ONLINE_BATTLE_LOG.md) b
 
 - [~] P08.1 Friends by pilot name, requests, who is here or racing, invites into a private room, last rivals, blocking and limits done on 25 December and live in the database. An invite to a pilot whose game is closed waits up to five minutes, there are no messages to closed apps. Open: two real phones. Search by pilot ID or name, requests, presence, invitations and recent racers. Rate-limit requests, respect blocks and test offline recipients.
 - [ ] P08.2 Mark favorite rivals, display head-to-head records, offer rematches, opt-in friend record alerts and challenge recorded ghosts.
-- [~] P08.3 Blocking stops requests and invites since 25 December. Open: everything else, also whether blocked pilots may meet in public races. Add quick communications, underwater emotes, mute, report and blocking. Build moderation review before enabling public communication.
+- [~] P08.3 Quick messages, mute, report and block since 25 December, version 43. Fixed messages only, never during a race. The developer reads the reports in the database. Open: tried on two real phones. Add quick communications, underwater emotes, mute, report and blocking. Build moderation review before enabling public communication.
 - [ ] P08.4 Introduce optional crews, roles and team boards once group queues can sustain them.
 
 ## 09 · Progress and customization

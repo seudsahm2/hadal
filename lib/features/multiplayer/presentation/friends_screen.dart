@@ -4,41 +4,9 @@ import 'package:hadal/features/multiplayer/data/friends.dart';
 import 'package:hadal/features/multiplayer/domain/pilot_name.dart';
 import 'package:hadal/features/multiplayer/domain/pilot_rank.dart';
 import 'package:hadal/features/multiplayer/presentation/online_page.dart';
+import 'package:hadal/features/multiplayer/presentation/pilot_menu.dart';
 import 'package:hadal/features/multiplayer/presentation/rank_emblem.dart';
 import 'package:material_ui/material_ui.dart';
-
-const _offline = 'That did not work. Check your connection.';
-
-/// Changes something about friends and says what came of it, unless the pilot
-/// went on to something else meanwhile.
-Future<void> actOnFriend(
-  BuildContext context,
-  WidgetRef ref,
-  String function,
-  Map<String, Object?> params,
-  String Function(String? answer) text, {
-  bool Function()? stillHere,
-}) async {
-  String said;
-  try {
-    said = text(await ref.read(friendsProvider.notifier).act(function, params));
-  } catch (_) {
-    said = _offline;
-  }
-  if (!context.mounted || stillHere?.call() == false) return;
-  _say(context, said);
-}
-
-void _say(BuildContext context, String text) => ScaffoldMessenger.of(context)
-  ..hideCurrentSnackBar()
-  ..showSnackBar(
-    SnackBar(content: Text(text), duration: const Duration(seconds: 2)),
-  );
-
-Future<void> askFriend(BuildContext context, WidgetRef ref, String name) =>
-    actOnFriend(context, ref, 'ask_friend', {
-      'p_name': name,
-    }, (answer) => askedText(name, answer));
 
 enum _List {
   friends('Friends'),
@@ -78,70 +46,15 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
           'p_name': name,
         }),
         closed: (text) {
-          if (mounted) _say(context, text);
+          if (mounted) tellPilot(context, text);
         },
       ),
     );
-    if (said != null && mounted) _say(context, said);
+    if (said != null && mounted) tellPilot(context, said);
   }
-
-  Future<void> _more(String name, {required bool friend}) async {
-    final choice = await showDialog<String>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: Text(name),
-        children: [
-          if (friend) ...[
-            _option(context, 'compare', 'Side by side'),
-            _option(context, 'drop', 'Remove friend'),
-          ],
-          _option(
-            context,
-            'block',
-            'Block',
-            'No requests or invites from them. They are not told.',
-          ),
-        ],
-      ),
-    );
-    if (!mounted) return;
-    switch (choice) {
-      case 'compare':
-        widget.onCompare(name);
-      case 'drop':
-        await _drop(name, '$name is not your friend any more.');
-      case 'block':
-        await _block(name, true);
-    }
-  }
-
-  Widget _option(
-    BuildContext context,
-    String value,
-    String label, [
-    String? detail,
-  ]) => SimpleDialogOption(
-    onPressed: () => Navigator.pop(context, value),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label),
-        if (detail != null)
-          Text(detail, style: Theme.of(context).textTheme.bodySmall),
-      ],
-    ),
-  );
 
   Future<void> _drop(String name, String said) =>
       actOnFriend(context, ref, 'drop_friend', {'p_name': name}, (_) => said);
-
-  Future<void> _block(String name, bool block) => actOnFriend(
-    context,
-    ref,
-    'block_pilot',
-    {'p_name': name, 'p_block': block},
-    (_) => block ? '$name is blocked.' : '$name is not blocked any more.',
-  );
 
   Future<void> _answer(String name, bool yes) => actOnFriend(
     context,
@@ -161,7 +74,12 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
   Widget _moreButton(String name, {bool friend = false}) => _button(
     Icons.more_horiz_rounded,
     'More about $name',
-    () => _more(name, friend: friend),
+    () => openPilotMenu(
+      context,
+      ref,
+      name,
+      onCompare: friend ? () => widget.onCompare(name) : null,
+    ),
   );
 
   List<_Row> _rows(FriendsHome home) => switch (list) {
@@ -243,7 +161,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
             _button(
               Icons.lock_open_rounded,
               'Unblock $name',
-              () => _block(name, false),
+              () => blockPilot(context, ref, name, false),
             ),
           ],
         ),
@@ -494,7 +412,7 @@ class _NameDialogState extends State<_NameDialog> {
       sent = answer == 'sent' || answer == 'friends';
       said = askedText(wanted, answer);
     } catch (_) {
-      said = _offline;
+      said = offlineText;
     }
     if (!mounted) return widget.closed(said);
     if (sent) return Navigator.pop(context, said);

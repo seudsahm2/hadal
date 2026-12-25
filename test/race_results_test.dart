@@ -10,6 +10,7 @@ import 'package:hadal/features/descent/progress/save_sync.dart';
 import 'package:hadal/features/descent/ui/hadal_ui.dart';
 import 'package:hadal/features/multiplayer/data/battle_session.dart';
 import 'package:hadal/features/multiplayer/data/race_rewards.dart';
+import 'package:hadal/features/multiplayer/domain/quick_message.dart';
 import 'package:hadal/features/multiplayer/domain/race_awards.dart';
 import 'package:hadal/features/multiplayer/presentation/rank_emblem.dart';
 import 'package:hadal/features/multiplayer/presentation/race_podium.dart';
@@ -59,6 +60,11 @@ class _Finished extends BattleSession {
   }
   final List<int> here, wants;
   final sent = <bool>[];
+  Map<int, QuickMessage> said = const {};
+  @override
+  bool get maySay => said.isNotEmpty;
+  @override
+  QuickMessage? saidBy(int i) => said[i];
   @override
   List<int> get rematchHere => here;
   @override
@@ -419,6 +425,31 @@ void main() {
     expect(find.text('Overtakes'), findsNothing);
     expect(find.text('REMATCH'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Messages fit between six pilots, and a pilot has a menu', (
+    tester,
+  ) async {
+    for (final size in const [
+      Size(568, 320),
+      Size(780, 360),
+      Size(1024, 768),
+    ]) {
+      final session = _Finished(pilots: 6, here: [0, 1, 2, 3, 4], wants: [2])
+        ..said = {for (var i = 0; i < 5; i++) i: QuickMessage.values[i + 3]};
+      await open(tester, session, size: size);
+      expect(find.text('That was close'), findsOneWidget);
+      // The time of a silent pilot stays.
+      expect(find.text(session.resultTime(5)), findsOneWidget);
+      expect(find.text('NAUTILUS_123'), findsWidgets);
+      await shot(tester, 'talk-${size.width.round()}');
+      expect(tester.takeException(), isNull);
+    }
+    expect(find.bySemanticsLabel('Quick messages'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^More about DIVER')), findsNothing);
+    await tester.tap(find.bySemanticsLabel(RegExp('^More about MARLIN')));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('REPORT'), findsOneWidget);
   });
 
   testWidgets('The rematch button votes and takes the vote back', (

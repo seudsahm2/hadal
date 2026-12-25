@@ -17,6 +17,10 @@ Each release advances the integer build across all stages, including promotions.
 
 Before distribution, record changes and compatibility, run tests and check, build without overriding Flutter version flags, verify the package name, signature and version, then test an upgrade with existing progress. Archive the artifact and SHA-256 under its full version. Use a fresh build number even when reverting a released change. Keep server protocol compatibility separate from marketing versions.
 
+## 1.1.0-beta.42+43
+
+Private Android profile. Eight quick messages while pilots wait together and after their race, with mute, block and report in the menu of a pilot. Friend requests answer at once on a weak connection. A race that starts closes any page or question that is still open above the lobby. Messages need the host of the same commit. Protocol `shelf-8.4`, unchanged, so versions 36 to 42 can still race online, but neither see nor send messages.
+
 ## 1.1.0-beta.41+42
 
 Private Android profile. Friends: add by pilot name, see who is here, invite into a private room, challenge to one against one, block. The home screen tells of requests and invites. Protocol `shelf-8.4`, unchanged, so versions 36 to 41 can still race online, but only this one shows invites.

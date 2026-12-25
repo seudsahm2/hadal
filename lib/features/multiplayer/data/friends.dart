@@ -204,6 +204,14 @@ String askedText(String name, String? answer) => switch (answer) {
   _ => 'Fly one Quick Battle first, so that friends can find you.',
 };
 
+String reportedText(String name, String? answer) => switch (answer) {
+  'sent' => 'Reported. Thank you for telling us.',
+  'again' => 'You reported that already. We will look at it.',
+  'unmet' => 'You can report that after a race with $name.',
+  'slow' => 'That was a lot of reports. Try again tomorrow.',
+  _ => '$name has another name now.',
+};
+
 String invitedText(String name, String? answer) => switch (answer) {
   'sent' => 'Invite sent to $name.',
   'slow' => '$name has an invite already. Try again in half a minute.',
