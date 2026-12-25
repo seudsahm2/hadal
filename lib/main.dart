@@ -6,7 +6,6 @@ import 'package:hadal/app/screen_pace.dart';
 import 'package:hadal/core/constants/remote_config_defaults.dart';
 import 'package:hadal/core/storage/hadal_storage_service.dart';
 import 'package:hadal/core/telemetry/crashlytics_service.dart';
-import 'package:hadal/features/monetization/ads/consent_manager.dart';
 import 'package:hadal/features/monetization/iap/revenuecat_service.dart';
 import 'package:hadal/features/multiplayer/data/hadal_supabase_client.dart';
 import 'package:material_ui/material_ui.dart';
@@ -21,7 +20,6 @@ Future<void> main() async {
     firebaseAvailable: firebaseReady,
   );
   await HadalSupabaseClient.instance.initialize();
-  ConsentManager.instance.gatherConsentAndInitAds();
   RevenueCatService.instance.initialize();
 
   // Landscape racer (chase camera), like the console-style kart games.

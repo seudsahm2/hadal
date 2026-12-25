@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hadal/features/multiplayer/data/online_rules.dart';
 import 'package:hadal/core/storage/hadal_storage_service.dart';
 import 'package:hadal/core/ui/tap_gate.dart';
 import 'package:hadal/features/descent/sim/ship_spec.dart';
@@ -56,6 +57,7 @@ Map<String, dynamic> saved({int ranked = 23, int now = 1534}) => {
 };
 
 void main() {
+  setUpAll(OnlineRules.accept);
   setUpAll(() => HadalStorageService.instance.init());
   var clock = 0;
   setUp(() => TapGate.testClock = () => clock += 1000);

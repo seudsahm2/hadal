@@ -7,22 +7,16 @@ import 'package:hadal/features/game/domain/match_state.dart';
 import 'package:hadal/features/game/flame/hadal_game.dart';
 import 'package:hadal/features/hangar/domain/hull_cosmetic.dart';
 import 'package:hadal/features/monetization/ads/ad_service.dart';
-import 'package:hadal/features/monetization/ads/consent_manager.dart';
 import 'package:hadal/features/monetization/iap/revenuecat_service.dart';
 import 'package:hadal/features/profile/presentation/player_profile_controller.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  group('Phase 15 — Google AdMob (UMP, Rewarded/Interstitial) & RevenueCat IAP', () {
+  group('Phase 15 — Ad cadence & RevenueCat IAP', () {
     setUp(() async {
       await HadalStorageService.instance.init();
       await HadalStorageService.instance.clearForTest();
-    });
-
-    test('ConsentManager initializes safely in headless test mode', () async {
-      await ConsentManager.instance.gatherConsentAndInitAds();
-      expect(ConsentManager.instance.isConsentReady, isTrue);
     });
 
     test('Interstitial cadence triggers every 3rd Online Duel and bypasses when No-Ads owned', () {
@@ -61,24 +55,7 @@ void main() {
       );
     });
 
-    test('MockAdGateway records all 3 rewarded placements & HadalGame revives at 40% PSI', () async {
-      final mockGw = MockAdGateway();
-      final ads = HadalAdService(gateway: mockGw);
-
-      expect(
-        await ads.showRewardedAd(RewardedPlacement.emergencyHullPatch),
-        isTrue,
-      );
-      expect(
-        await ads.showRewardedAd(RewardedPlacement.decryptBlackboxFast),
-        isTrue,
-      );
-      expect(
-        await ads.showRewardedAd(RewardedPlacement.doubleSalvageExtraction),
-        isTrue,
-      );
-      expect(mockGw.rewardedShown.length, 3);
-
+    test('HadalGame revives at 40% PSI', () async {
       final game = HadalGame(splitScreenEnabled: false);
       game.onGameResize(Vector2(390, 844));
       await game.onLoad();

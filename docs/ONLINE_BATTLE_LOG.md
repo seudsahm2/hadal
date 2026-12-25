@@ -1209,3 +1209,22 @@ Tests: the database test `rivals` with 21 deliberate faults, all database tests,
 Version 44 is installed over 43 on the A07 (SHA-256 `372D7315EC6476CE7A59E2D98A7AF4BA666895861CDDDF9497FE672E33DD62D6`), progress kept. The A56 still has 43. Rivals have not been tried on a phone yet.
 
 Next: rivals, friends and messages on two phones, and P10.1, consent, age and store rules. Seen there already: the consent code starts the ads in every case, also when the question fails, and the app identifier for ads is the public test one.
+
+Version 44 is also installed over 43 on the A56 (23:23), progress kept.
+
+## December 25 | Consent, age and store rules (P10.1)
+
+The rules of Google Play and AdMob were read again and written down with the decisions and what is still open: [STORE_RULES.md](STORE_RULES.md). A [privacy policy](PRIVACY_POLICY.md) is drafted and not published.
+
+**Causes found and fixed.**
+
+- **Ads started without permission.** The old code started them after every outcome: refused, failed, no question, no internet. Now nothing starts and no ad is asked for until Google's consent tool says `canRequestAds`. The home screen asks whenever it comes to the front until it got an answer, so a start without internet is made up for.
+- **The question could cover a race.** It was shown when it had loaded, wherever the player was by then. It now waits for the home screen.
+- **An answer could not be changed.** Account, Privacy and rules, Ads has the button where Google requires one. Ads that were loaded under the old answer are thrown away.
+- **Leaving the results waited for an ad.** The full-screen ad was loaded only when the player tapped, with all buttons locked and no limit. It is now loaded while the results are read, and without one the player goes on at once. For a reward the player asked for, the wait ends after ten seconds with a short note, and an ad that comes later is kept for the next time.
+- **The results said "DOUBLED"** when doubling was only not on offer.
+- **Players could take a public name without having accepted any rules.** Before the first online action five short rules are shown once. Without a yes there is no name and no account, and offline play goes on.
+
+**Decisions.** 13 and older, no question about the age, and for everybody ads for teenagers that are not personal and at most PG. Buttons that start an ad now say so.
+
+Tests: `test/ad_consent_test.dart` and `test/privacy_panel_test.dart` on two screen sizes, and the affected tests of account, lobby, dock, friends, profile, results and search. 21 deliberate faults were each caught. One got through at first, a second tap while an ad is on the screen, and has an exact test now.

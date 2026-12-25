@@ -29,7 +29,8 @@
 ## 4. Google AdMob & UMP Consent
 - [ ] Replace sample `com.google.android.gms.ads.APPLICATION_ID` in `android/app/src/main/AndroidManifest.xml` with production AdMob App ID
 - [ ] Replace Test Ad Unit IDs in `lib/features/monetization/ads/ad_service.dart` with production Rewarded & Interstitial IDs
-- [ ] Verify GDPR/EEA UMP consent message triggers prior to `MobileAds.instance.initialize()`
+- [ ] Create the consent messages for Europe and the US states in AdMob, then try them on a phone as listed in [STORE_RULES.md](STORE_RULES.md). The app asks for no ad before `canRequestAds` (`test/ad_consent_test.dart`).
+- [ ] Publish the [privacy policy](PRIVACY_POLICY.md) and a page for account deletion, and enter the answers of [STORE_RULES.md](STORE_RULES.md) in Play Console
 
 ## 5. Google Play Console & RevenueCat (v3 Products)
 - [ ] Upload signed `.aab` to **Internal Testing** track

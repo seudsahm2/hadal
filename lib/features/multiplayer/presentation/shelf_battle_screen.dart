@@ -22,6 +22,7 @@ import 'package:hadal/features/multiplayer/presentation/battle_lobby.dart';
 import 'package:hadal/features/multiplayer/presentation/compare_pilots_screen.dart';
 import 'package:hadal/features/multiplayer/presentation/friends_screen.dart';
 import 'package:hadal/features/multiplayer/presentation/leaderboard_screen.dart';
+import 'package:hadal/features/descent/ui/privacy_panel.dart';
 import 'package:hadal/features/multiplayer/presentation/pilot_menu.dart';
 import 'package:hadal/features/multiplayer/presentation/pilot_profile_screen.dart';
 import 'package:hadal/features/multiplayer/presentation/race_podium.dart';
@@ -136,8 +137,14 @@ class _ShelfBattleScreenState extends ConsumerState<ShelfBattleScreen>
     return mounted && !leaving;
   }
 
+  /// The rules and a name come before anything others can see.
+  Future<bool> _ready() async {
+    if (!await acceptOnlineRules(context) || !mounted || leaving) return false;
+    return pilot.isNotEmpty || await _edit();
+  }
+
   Future<void> _choose(String choice) async {
-    if (pilot.isEmpty && !(await _edit())) return;
+    if (!await _ready()) return;
     if (choice == 'join') {
       final code = await _prompt(code: true);
       if (code == null || !mounted || leaving) return;
@@ -306,7 +313,7 @@ class _ShelfBattleScreenState extends ConsumerState<ShelfBattleScreen>
 
   /// Who this pilot is online. A new pilot chooses a name first.
   Future<void> _profile() async {
-    if (leaving || (pilot.isEmpty && !(await _edit())) || !mounted) return;
+    if (leaving || !await _ready() || !mounted) return;
     await _open(
       PilotProfileScreen(
         name: pilot,

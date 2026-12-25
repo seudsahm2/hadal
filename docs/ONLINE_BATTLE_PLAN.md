@@ -97,7 +97,7 @@ Read this section and the latest entry in [the work log](ONLINE_BATTLE_LOG.md) b
 
 ## 10 · Advertising and optional purchases
 
-- [ ] P10.1 Review consent, age and regional requirements, app-store rules and current ad network policies before release. Start with test ads, consent handling and opt-out paths. Keep normal play and base rewards available when declined or unavailable.
+- [~] P10.1 Consent before any ad, a way to change it, online rules before the first name, and the [review of the store rules](STORE_RULES.md), since 25 December. Open: consent messages in AdMob and their trial on a phone, public pages for privacy and account deletion, and the forms in Play Console, all with the developer. Review consent, age and regional requirements, app-store rules and current ad network policies before release. Start with test ads, consent handling and opt-out paths. Keep normal play and base rewards available when declined or unavailable.
 - [ ] P10.2 Implement clearly labeled opt-in bonuses for completed races, daily claims, missions, weekly challenges, event cosmetics, welcome-back rewards and victory XP. Show the exact extra reward in advance. Grant only nontransferable in-game value.
 - [ ] P10.3 Add casual submarine and skin trials, daily showcase tests, cosmetic materials, profile decorations and sponsor tasks. Never sell competitive advantage, ranked revives, ad clicks or guaranteed wins.
 - [ ] P10.4 Verify eligible reward callbacks on the server, bind them to account and placement, deduplicate and reconcile late or offline grants. Test cancellation, duplicate callbacks, missing inventory, no fill and SDK failure.

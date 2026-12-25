@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
+import 'package:hadal/features/monetization/ads/ad_consent.dart';
 
 /// Rewarded ad placement types (`Phase 15`).
 enum RewardedPlacement {
@@ -18,55 +18,55 @@ enum RewardedPlacement {
   extraDailyShift,
 }
 
+/// After a reward did not come: no ad was there, or it was closed early.
+const noAdText = 'No reward this time. Ads are not always there.';
+
+enum AdKind { rewarded, interstitial }
+
+/// One advertisement that is ready to be shown, once.
+abstract class ReadyAd {
+  /// Ends when it is closed. True when a rewarded one was watched to its
+  /// reward, or an interstitial was shown.
+  Future<bool> show();
+  void dispose();
+}
+
 abstract class AdGateway {
-  Future<bool> showRewarded(RewardedPlacement placement);
-  Future<bool> showInterstitial();
+  /// Null when there is none.
+  Future<ReadyAd?> load(AdKind kind);
 }
 
-class MockAdGateway implements AdGateway {
-  MockAdGateway({this.rewardGranted = true, this.interstitialShown = true});
-
-  final bool rewardGranted;
-  final bool interstitialShown;
-  final List<RewardedPlacement> rewardedShown = <RewardedPlacement>[];
-  int interstitialCount = 0;
-
-  @override
-  Future<bool> showRewarded(RewardedPlacement placement) async {
-    rewardedShown.add(placement);
-    return rewardGranted;
-  }
-
-  @override
-  Future<bool> showInterstitial() async {
-    interstitialCount++;
-    return interstitialShown;
-  }
-}
-
-/// Manages Google AdMob Rewarded & Interstitial ads with official Test IDs.
+/// Shows advertisements, and only while [AdConsent] allows them. Nothing in
+/// the game depends on one: without an ad the player simply plays on.
 class HadalAdService {
-  HadalAdService({AdGateway? gateway}) : _gateway = gateway;
+  HadalAdService({
+    AdGateway? gateway,
+    AdConsent? consent,
+    DateTime Function()? now,
+  }) : _gateway = gateway ?? GoogleAdGateway(),
+       _consent = consent ?? AdConsent.instance,
+       _now = now ?? DateTime.now {
+    _consent.addListener(_forget);
+  }
 
   static final HadalAdService instance = HadalAdService();
 
-  final AdGateway? _gateway;
-  int _onlineDuelsSinceInterstitial = 0;
+  /// Google counts an ad for one hour after it was loaded.
+  static const keptFor = Duration(minutes: 55);
 
-  // Official Google AdMob Test Ad Unit IDs
-  static String get rewardedAdUnitId {
-    if (!kIsWeb && Platform.isIOS) {
-      return 'ca-app-pub-3940256099942544/1712485313';
-    }
-    return 'ca-app-pub-3940256099942544/5224354917';
-  }
+  /// A player who asked for a reward looks at a locked screen meanwhile. An ad
+  /// that comes later is kept for the next time.
+  static const patience = Duration(seconds: 10);
 
-  static String get interstitialAdUnitId {
-    if (!kIsWeb && Platform.isIOS) {
-      return 'ca-app-pub-3940256099942544/4411468910';
-    }
-    return 'ca-app-pub-3940256099942544/1033173712';
-  }
+  final AdGateway _gateway;
+  final AdConsent _consent;
+  final DateTime Function() _now;
+  final _ready = <AdKind, ({ReadyAd ad, DateTime at})>{};
+  final _loading = <AdKind, Future<void>>{};
+  int _onlineDuelsSinceInterstitial = 0, _answer = 0;
+
+  /// False while ads are not allowed. Nothing should offer one then.
+  bool get available => _consent.adsAllowed;
 
   int get onlineDuelsSinceInterstitial => _onlineDuelsSinceInterstitial;
 
@@ -91,89 +91,165 @@ class HadalAdService {
     _onlineDuelsSinceInterstitial = 0;
   }
 
-  /// Only one full-screen ad may be in flight at a time; repeated calls while
-  /// one is loading/showing get that same result instead of a second ad.
-  Future<bool>? _inFlight;
-
-  Future<bool> _single(Future<bool> Function() show) {
-    final cur = _inFlight;
-    if (cur != null) return cur.then((_) => false);
-    final f = show();
-    _inFlight = f;
-    return f.whenComplete(() => _inFlight = null);
+  /// Ads that were asked for under an earlier privacy answer are not shown.
+  void _forget() {
+    _answer++;
+    for (final kept in _ready.values) {
+      kept.ad.dispose();
+    }
+    _ready.clear();
+    _loading.clear();
   }
 
+  /// Loads an ad ahead, so that showing it needs no internet and no waiting.
+  Future<void> prepare(AdKind kind) {
+    final kept = _ready[kind];
+    if (kept != null) {
+      if (_now().difference(kept.at) < keptFor) return Future.value();
+      _ready.remove(kind)!.ad.dispose();
+    }
+    if (!available) return Future.value();
+    final running = _loading[kind];
+    if (running != null) return running;
+    late final Future<void> load;
+    load = _load(kind).whenComplete(() {
+      if (identical(_loading[kind], load)) _loading.remove(kind);
+    });
+    return _loading[kind] = load;
+  }
+
+  Future<void> _load(AdKind kind) async {
+    final answer = _answer;
+    try {
+      final ad = await _gateway.load(kind);
+      if (ad == null) return;
+      if (answer == _answer) {
+        _ready[kind] = (ad: ad, at: _now());
+      } else {
+        ad.dispose();
+      }
+    } catch (error) {
+      debugPrint('No ad: $error');
+    }
+  }
+
+  /// Only one full-screen ad may be in flight at a time.
+  bool _showing = false;
+
+  Future<bool> _show(AdKind kind, {required Duration wait}) async {
+    if (_showing) return false;
+    _showing = true;
+    try {
+      final loading = prepare(kind);
+      if (wait > Duration.zero) {
+        await loading.timeout(wait, onTimeout: () {});
+      }
+      final ad = _ready.remove(kind)?.ad;
+      return ad != null && await ad.show();
+    } catch (error) {
+      debugPrint('Ad not shown: $error');
+      return false;
+    } finally {
+      _showing = false;
+    }
+  }
+
+  /// True when the player earned the reward.
   Future<bool> showRewardedAd(RewardedPlacement placement) =>
-      _single(() => _showRewarded(placement));
+      _show(AdKind.rewarded, wait: patience);
 
-  Future<bool> showInterstitialAd() => _single(_showInterstitial);
+  /// Shows one that [prepare] has ready. Without one the player goes on at
+  /// once, because nobody waits for an ad they did not ask for.
+  Future<bool> showInterstitialAd() async {
+    if (!_ready.containsKey(AdKind.interstitial)) return false;
+    return _show(AdKind.interstitial, wait: Duration.zero);
+  }
+}
 
-  Future<bool> _showRewarded(RewardedPlacement placement) async {
-    final gw = _gateway;
-    if (gw != null) return gw.showRewarded(placement);
+/// Google AdMob with its official test ads.
+class GoogleAdGateway implements AdGateway {
+  static String get rewardedAdUnitId => !kIsWeb && Platform.isIOS
+      ? 'ca-app-pub-3940256099942544/1712485313'
+      : 'ca-app-pub-3940256099942544/5224354917';
 
-    final isTest =
-        WidgetsBinding.instance.runtimeType.toString().contains('Test');
-    if (isTest || kIsWeb) return true;
+  static String get interstitialAdUnitId => !kIsWeb && Platform.isIOS
+      ? 'ca-app-pub-3940256099942544/4411468910'
+      : 'ca-app-pub-3940256099942544/1033173712';
 
-    final completer = Completer<bool>();
-    RewardedAd.load(
-      adUnitId: rewardedAdUnitId,
-      request: const AdRequest(),
-      rewardedAdLoadCallback: RewardedAdLoadCallback(
-        onAdLoaded: (ad) {
-          var earned = false;
-          ad.fullScreenContentCallback = FullScreenContentCallback(
-            onAdDismissedFullScreenContent: (ad) {
-              ad.dispose();
-              if (!completer.isCompleted) completer.complete(earned);
-            },
-            onAdFailedToShowFullScreenContent: (ad, _) {
-              ad.dispose();
-              if (!completer.isCompleted) completer.complete(false);
-            },
-          );
-          ad.show(onUserEarnedReward: (_, _) => earned = true);
-        },
-        onAdFailedToLoad: (_) {
-          if (!completer.isCompleted) completer.complete(false);
-        },
-      ),
+  @override
+  Future<ReadyAd?> load(AdKind kind) {
+    final done = Completer<ReadyAd?>();
+    switch (kind) {
+      case AdKind.rewarded:
+        RewardedAd.load(
+          adUnitId: rewardedAdUnitId,
+          request: const AdRequest(),
+          rewardedAdLoadCallback: RewardedAdLoadCallback(
+            onAdLoaded: (ad) => done.complete(_Rewarded(ad)),
+            onAdFailedToLoad: (_) => done.complete(null),
+          ),
+        );
+      case AdKind.interstitial:
+        InterstitialAd.load(
+          adUnitId: interstitialAdUnitId,
+          request: const AdRequest(),
+          adLoadCallback: InterstitialAdLoadCallback(
+            onAdLoaded: (ad) => done.complete(_Interstitial(ad)),
+            onAdFailedToLoad: (_) => done.complete(null),
+          ),
+        );
+    }
+    return done.future;
+  }
+}
+
+class _Rewarded implements ReadyAd {
+  _Rewarded(this._ad);
+  final RewardedAd _ad;
+
+  @override
+  Future<bool> show() {
+    final done = Completer<bool>();
+    var earned = false;
+    _ad.fullScreenContentCallback = FullScreenContentCallback(
+      onAdDismissedFullScreenContent: (ad) {
+        ad.dispose();
+        done.complete(earned);
+      },
+      onAdFailedToShowFullScreenContent: (ad, _) {
+        ad.dispose();
+        done.complete(false);
+      },
     );
-    return completer.future;
+    _ad.show(onUserEarnedReward: (_, _) => earned = true);
+    return done.future;
   }
 
-  Future<bool> _showInterstitial() async {
-    final gw = _gateway;
-    if (gw != null) return gw.showInterstitial();
+  @override
+  void dispose() => _ad.dispose();
+}
 
-    final isTest =
-        WidgetsBinding.instance.runtimeType.toString().contains('Test');
-    if (isTest || kIsWeb) return false;
+class _Interstitial implements ReadyAd {
+  _Interstitial(this._ad);
+  final InterstitialAd _ad;
 
-    final completer = Completer<bool>();
-    InterstitialAd.load(
-      adUnitId: interstitialAdUnitId,
-      request: const AdRequest(),
-      adLoadCallback: InterstitialAdLoadCallback(
-        onAdLoaded: (ad) {
-          ad.fullScreenContentCallback = FullScreenContentCallback(
-            onAdDismissedFullScreenContent: (ad) {
-              ad.dispose();
-              if (!completer.isCompleted) completer.complete(true);
-            },
-            onAdFailedToShowFullScreenContent: (ad, _) {
-              ad.dispose();
-              if (!completer.isCompleted) completer.complete(false);
-            },
-          );
-          ad.show();
-        },
-        onAdFailedToLoad: (_) {
-          if (!completer.isCompleted) completer.complete(false);
-        },
-      ),
+  @override
+  Future<bool> show() {
+    final done = Completer<bool>();
+    _ad.fullScreenContentCallback = FullScreenContentCallback(
+      onAdDismissedFullScreenContent: (ad) {
+        ad.dispose();
+        done.complete(true);
+      },
+      onAdFailedToShowFullScreenContent: (ad, _) {
+        ad.dispose();
+        done.complete(false);
+      },
     );
-    return completer.future;
+    _ad.show();
+    return done.future;
   }
+
+  @override
+  void dispose() => _ad.dispose();
 }

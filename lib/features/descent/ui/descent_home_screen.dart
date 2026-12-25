@@ -3,6 +3,7 @@ import '../render/graphics_settings.dart';
 import 'package:hadal/core/ui/tap_gate.dart';
 import 'package:hadal/features/multiplayer/data/friends.dart';
 import 'package:hadal/features/multiplayer/data/rivals.dart';
+import 'package:hadal/features/multiplayer/presentation/pilot_menu.dart';
 import 'package:hadal/features/multiplayer/presentation/shelf_battle_screen.dart';
 import 'package:hadal/features/multiplayer/data/running_race.dart';
 import 'dart:async';
@@ -29,6 +30,7 @@ import 'package:hadal/features/descent/ui/ship_model_view.dart';
 import 'package:hadal/features/descent/ui/race_factory.dart';
 import 'package:hadal/features/descent/ui/save_panels.dart';
 import 'package:hadal/features/descent/ui/story_screens.dart';
+import 'package:hadal/features/monetization/ads/ad_consent.dart';
 import 'package:hadal/features/monetization/ads/ad_service.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -88,6 +90,8 @@ class _DescentHomeScreenState extends ConsumerState<DescentHomeScreen>
         _push(const IntroScreen());
       } else if (p.giftAvailable(todayKey())) {
         _panel(const GiftPanel());
+      } else {
+        _inFront();
       }
     });
   }
@@ -118,7 +122,7 @@ class _DescentHomeScreenState extends ConsumerState<DescentHomeScreen>
       _attract.resumeEngine();
       _bob.repeat();
       HadalAudioEngine.instance.playMusic(HadalMusic.menu);
-      _offerChoice();
+      _inFront();
     }
   }
 
@@ -158,7 +162,17 @@ class _DescentHomeScreenState extends ConsumerState<DescentHomeScreen>
     await showPanel(context, panel);
     if (!mounted) return;
     _attract.resumeEngine();
+    _inFront();
+  }
+
+  /// Questions belong here, where they never cover a race.
+  void _inFront() {
     _offerChoice();
+    unawaited(
+      AdConsent.instance.ask(
+        calm: () => mounted && (ModalRoute.of(context)?.isCurrent ?? false),
+      ),
+    );
   }
 
   /// Asks once by itself, and only while the home screen is in front. After
@@ -183,6 +197,8 @@ class _DescentHomeScreenState extends ConsumerState<DescentHomeScreen>
   Future<void> _daily() async {
     final p = ref.read(descentProgressProvider);
     if (p.dailyAttempts >= DescentProgress.freeDailyAttempts) {
+      final ads = HadalAdService.instance;
+      unawaited(ads.prepare(AdKind.rewarded));
       final watch = await showDialog<bool>(
         context: context,
         barrierColor: const Color(0xCC000000),
@@ -196,18 +212,21 @@ class _DescentHomeScreenState extends ConsumerState<DescentHomeScreen>
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'Today\'s trench shifts again at 03:17 UTC.\nWatch a short transmission for one more dive?',
+                  'Today\'s trench shifts again at 03:17 UTC.'
+                  '${ads.available ? '\nWatch an ad for one more dive?' : ''}',
                   textAlign: TextAlign.center,
                   style: HUi.body(16),
                 ),
                 const SizedBox(height: 18),
-                ChunkyButton(
-                  label: 'WATCH  +1 DIVE',
-                  icon: Icons.play_circle_fill_rounded,
-                  height: 58,
-                  onTap: () => Navigator.pop(ctx, true),
-                ),
-                const SizedBox(height: 10),
+                if (ads.available) ...[
+                  ChunkyButton(
+                    label: 'WATCH AD  +1 DIVE',
+                    icon: Icons.play_circle_fill_rounded,
+                    height: 58,
+                    onTap: () => Navigator.pop(ctx, true),
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 ChunkyButton(
                   label: 'LATER',
                   tone: ChunkyTone.steel,
@@ -220,10 +239,11 @@ class _DescentHomeScreenState extends ConsumerState<DescentHomeScreen>
         ),
       );
       if (watch != true) return;
-      final ok = await HadalAdService.instance.showRewardedAd(
-        RewardedPlacement.extraDailyShift,
-      );
-      if (!ok) return;
+      final ok = await ads.showRewardedAd(RewardedPlacement.extraDailyShift);
+      if (!ok) {
+        if (mounted) tellPilot(context, noAdText);
+        return;
+      }
       ref.read(descentProgressProvider.notifier).grantDailyAttempt();
     }
     if (!mounted) return;

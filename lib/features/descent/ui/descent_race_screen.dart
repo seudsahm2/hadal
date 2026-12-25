@@ -1,6 +1,7 @@
 import 'package:hadal/core/ui/tap_gate.dart';
 import 'package:hadal/features/multiplayer/data/battle_session.dart';
 import 'package:hadal/features/multiplayer/presentation/battle_lobby.dart';
+import 'package:hadal/features/multiplayer/presentation/pilot_menu.dart';
 import '../render/frame_policy.dart';
 import '../render/graphics_settings.dart';
 import '../render/phone_heat.dart';
@@ -175,7 +176,10 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> with Widg
       reward = ctrl.applyOutcome(o, daily: _config.isDaily);
     }
     HapticFeedback.mediumImpact();
-    if (mounted) setState(() => _reward = reward);
+    if (!mounted) return;
+    setState(() => _reward = reward);
+    // While the results are read, never during a race.
+    if (_adDue) unawaited(HadalAdService.instance.prepare(AdKind.interstitial));
   }
 
   // --------------------------------------------------------------- steering
@@ -270,15 +274,18 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> with Widg
   /// An advertisement must not hide an online race that starts.
   bool get _searching => widget.search?.stage == BattleStage.queued;
 
-  Future<void> _maybeInterstitial() async {
-    if (_searching) return;
+  bool get _adDue {
+    if (_searching) return false;
     final p = ref.read(descentProgressProvider);
     final noAds = ref.read(playerProfileProvider).hasNoAdsLicense;
     final won = (_game.hud.outcome.value?.place ?? 4) == 1;
     // Policy (HADAL v2 §5): never in the first 5 races, never after a win,
     // at most one per 3 races.
-    if (noAds || won || p.races < 5 || p.races % 3 != 0) return;
-    await HadalAdService.instance.showInterstitialAd();
+    return !noAds && !won && p.races >= 5 && p.races % 3 == 0;
+  }
+
+  Future<void> _maybeInterstitial() async {
+    if (_adDue) await HadalAdService.instance.showInterstitialAd();
   }
 
   void _restartShelfPreview() {
@@ -387,7 +394,8 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> with Widg
     final ok = await HadalAdService.instance.showRewardedAd(
       RewardedPlacement.doubleLumen,
     );
-    if (!ok || !mounted) return;
+    if (!mounted) return;
+    if (!ok) return tellPilot(context, noAdText);
     ref.read(descentProgressProvider.notifier).doubleLumen(r.lumenGain);
     setState(() => _doubled = true);
   }
@@ -529,7 +537,7 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> with Widg
                   doubled: _doubled,
                   onAgain: () => TapGate.run(_raceAgain),
                   onHome: () => TapGate.run(_home),
-                  onDouble: _searching
+                  onDouble: _searching || !HadalAdService.instance.available
                       ? null
                       : () => TapGate.run(_doubleLumen),
                   onChapter: _openChapter,
@@ -1593,7 +1601,7 @@ class _ResultsOverlay extends StatelessWidget {
                               children: [
                                 if (r != null) ...[
                                   const SizedBox(height: 6),
-                                  _RewardStrip(
+                                  RewardStrip(
                                     reward: r,
                                     doubled: doubled,
                                     onDouble: onDouble,
@@ -1828,8 +1836,8 @@ class _Stat extends StatelessWidget {
 }
 
 /// Green reward strip with the ×2 video button (the "you got" moment).
-class _RewardStrip extends StatelessWidget {
-  const _RewardStrip({
+class RewardStrip extends StatelessWidget {
+  const RewardStrip({
     required this.reward,
     required this.doubled,
     required this.onDouble,
@@ -1883,14 +1891,14 @@ class _RewardStrip extends StatelessWidget {
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        'DOUBLE IT',
+                        'WATCH AD  ×2',
                         style: HUi.display(12, color: const Color(0xFF231505)),
                       ),
                     ],
                   ),
                 ),
               )
-            else
+            else if (doubled)
               Text(
                 'DOUBLED',
                 style: HUi.body(

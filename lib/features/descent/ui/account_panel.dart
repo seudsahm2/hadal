@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hadal/core/ui/tap_gate.dart';
 import 'package:hadal/features/descent/progress/descent_progress.dart';
 import 'package:hadal/features/descent/ui/hadal_ui.dart';
+import 'package:hadal/features/descent/ui/privacy_panel.dart';
 import 'package:hadal/features/descent/ui/save_panels.dart';
 import 'package:hadal/features/multiplayer/data/pilot_account.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,10 +17,13 @@ class AccountPanel extends ConsumerStatefulWidget {
 }
 
 class _AccountPanelState extends ConsumerState<AccountPanel> {
-  bool _deleting = false;
+  bool _deleting = false, _reading = false;
 
   @override
   Widget build(BuildContext context) {
+    if (_reading) {
+      return PrivacyPanel(onBack: () => setState(() => _reading = false));
+    }
     final account = ref.watch(pilotAccountProvider);
     final won = ref.watch(descentProgressProvider.select((p) => p.onlineLumen));
     final actions = ref.read(pilotAccountProvider.notifier);
@@ -56,35 +60,36 @@ class _AccountPanelState extends ConsumerState<AccountPanel> {
             ),
           };
 
-    Widget pair(
-      String no,
-      VoidCallback onNo,
-      String yes,
-      VoidCallback onYes,
-    ) => Row(
-      children: [
-        Expanded(
-          child: ChunkyButton(
-            label: no,
-            tone: ChunkyTone.steel,
-            height: 52,
-            fontSize: 16,
-            enabled: !account.busy,
-            onTap: onNo,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: ChunkyButton(
-            label: yes,
-            tone: ChunkyTone.coral,
-            height: 52,
-            fontSize: 16,
-            enabled: !account.busy,
-            onTap: onYes,
-          ),
-        ),
-      ],
+    Widget pair(String no, VoidCallback onNo, String yes, VoidCallback onYes) =>
+        Row(
+          children: [
+            Expanded(
+              child: ChunkyButton(
+                label: no,
+                tone: ChunkyTone.steel,
+                height: 52,
+                fontSize: 16,
+                enabled: !account.busy,
+                onTap: onNo,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: ChunkyButton(
+                label: yes,
+                tone: ChunkyTone.coral,
+                height: 52,
+                fontSize: 16,
+                enabled: !account.busy,
+                onTap: onYes,
+              ),
+            ),
+          ],
+        );
+
+    Widget link(String text, VoidCallback onTap) => TextButton(
+      onPressed: onTap,
+      child: Text(text, style: HUi.body(13, color: HUi.mist)),
     );
 
     return Stack(
@@ -152,15 +157,20 @@ class _AccountPanelState extends ConsumerState<AccountPanel> {
                           style: HUi.body(13, color: HUi.gold),
                         ),
                       )
-                    : pilot != null && !_deleting && !account.taken
-                    ? Center(
-                        child: TextButton(
-                          onPressed: () => setState(() => _deleting = true),
-                          child: Text(
-                            'Delete account',
-                            style: HUi.body(13, color: HUi.mist),
+                    : !_deleting && !account.taken
+                    ? Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          link(
+                            'Privacy and rules',
+                            () => setState(() => _reading = true),
                           ),
-                        ),
+                          if (pilot != null)
+                            link(
+                              'Delete account',
+                              () => setState(() => _deleting = true),
+                            ),
+                        ],
                       )
                     : null,
               ),
