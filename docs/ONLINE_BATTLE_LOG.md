@@ -1049,3 +1049,22 @@ Not known: which part of Windows holds the data back. Recording its packets need
 From now on scripted guests connect through Linux. Failed races of Windows guests say nothing about the game. The peer tool now counts finished races for each guest, because Ranked opens for each pilot separately.
 
 Next: a ranked race of the A56 against two scripted guests, then P07.4, the pilot profile.
+
+## December 25 | First ranked races of a real pilot, pilot profile built
+
+**Ranked on a phone.** Real network, production host b8777df. The A56 on version 38 raced in Ranked twice. First against one scripted guest: second in 45.857 s against 45.372 s, from 1000 to 973 points. The guest compared 978 of 978 frames with the host, all equal; the second guest joined too late. Then against both guests: first in 41.491 s, from 973 to 1029 points. **That win does not count as a test.** The guests were stopped on the computer by mistake seven seconds into the race, so both are saved as not finished. A full ranked race with three pilots is still open.
+
+**Open question.** While waiting alone in the Ranked search, a scripted guest lost its connection once and the search ended with "Disconnected from the race host". The cause is unknown; the computer was almost out of memory at that moment. A pilot should not lose a search over one short drop, so check this in P04.3.
+
+**Pilot profile (P07.4).** The pilot name in the lobby opens it. It shows the rank or the placement races, points, highest points, wins in a row, races, wins, win rate, best time over one lap, overtakes, hits landed and taken, guardian escapes, the ship flown most and the last five races. The name is changed there.
+
+- `pilot_profile` works everything out from the saved races. It stores nothing new, so it cannot disagree with the results or be forged. Every pilot reads only their own. Cancelled races do not count, and the best time compares only races under the rules of the app.
+- Live as 20261225133240 with the fingerprint of the tested function. Read as the pilot of the A56 it answers 50 races, 29 wins and both ranked races with the right points.
+- Without a connection the page says so and offers another try. A mode or ship the app does not know yet does not break it.
+- Lobby and results now share one page layout with the profile instead of each having a copy.
+
+Tests: the database test `pilot_profile`, where four deliberate faults were each caught, after its tie check had missed one and was tightened. `test/pilot_profile_test.dart` on three screen sizes, plus lobby and results, 24 passed.
+
+Left open on purpose: showing a profile to others needs visibility controls first. Avatar, frames, level, trophies and achievements follow their own tasks.
+
+Next: install version 39 on the A56, look at the profile there, then P07.3, the leaderboards.

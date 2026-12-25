@@ -1,0 +1,142 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hadal/features/descent/sim/race_rules.dart';
+import 'package:hadal/features/descent/sim/ship_spec.dart';
+import 'package:hadal/features/multiplayer/data/hadal_supabase_client.dart';
+import 'package:hadal/features/multiplayer/domain/pilot_rank.dart';
+import 'package:hadal/features/multiplayer/domain/race_awards.dart';
+import 'package:hadal/features/multiplayer/domain/ranked_rules.dart';
+
+/// Everything this pilot did online, worked out from the races the host saved.
+class PilotProfile {
+  const PilotProfile({
+    this.races = 0,
+    this.finished = 0,
+    this.wins = 0,
+    this.best,
+    this.counts = const RaceCounts(),
+    this.ship,
+    this.rating,
+    this.recent = const [],
+  });
+
+  PilotProfile.fromJson(Map<String, dynamic> json)
+    : races = json['races'] as int,
+      finished = json['finished'] as int,
+      wins = json['wins'] as int,
+      best = (json['best'] as num?)?.toDouble(),
+      counts = RaceCounts(
+        passes: json['passes'] as int,
+        hits: json['hits'] as int,
+        taken: json['taken'] as int,
+        breaches: json['breaches'] as int,
+        escapes: json['escapes'] as int,
+      ),
+      ship = _ship(json['ship']),
+      rating = switch (json['rating']) {
+        final Map<String, dynamic> r => ProfileRating.fromJson(r),
+        _ => null,
+      },
+      recent = [
+        for (final race in json['recent'] as List)
+          PastRace.fromJson(race as Map<String, dynamic>),
+      ];
+
+  /// Started, finished and won. Cancelled races do not count.
+  final int races, finished, wins;
+
+  /// The best time over one lap under the rules of this app.
+  final double? best;
+  final RaceCounts counts;
+
+  /// Flown most often. Null for a new pilot, or a ship this app does not know.
+  final ShipSpec? ship;
+
+  /// Null before the first ranked race.
+  final ProfileRating? rating;
+
+  /// The last races, newest first.
+  final List<PastRace> recent;
+}
+
+class ProfileRating {
+  const ProfileRating({
+    required this.now,
+    required this.races,
+    this.peak,
+    this.streak = 0,
+  });
+  ProfileRating.fromJson(Map<String, dynamic> json)
+    : now = json['now'] as int,
+      races = json['races'] as int,
+      peak = json['peak'] as int?,
+      streak = json['streak'] as int;
+
+  final int now, races;
+
+  /// The highest rating since the placement races. Null during them.
+  final int? peak;
+
+  /// Ranked wins in a row.
+  final int streak;
+
+  /// Null during the placement races.
+  PilotRank? get rank => races < placementRaces ? null : PilotRank.of(now);
+}
+
+class PastRace {
+  const PastRace({
+    required this.mode,
+    required this.at,
+    this.ship,
+    this.place,
+    this.time,
+    this.points,
+    this.forfeit = false,
+  });
+  PastRace.fromJson(Map<String, dynamic> json)
+    : mode = json['mode'] as String,
+      at = DateTime.parse(json['at'] as String),
+      ship = _ship(json['ship']),
+      place = json['place'] as int?,
+      time = (json['time'] as num?)?.toDouble(),
+      points = json['points'] as int?,
+      forfeit = json['status'] == 'forfeit';
+
+  final String mode;
+  final DateTime at;
+  final ShipSpec? ship;
+
+  /// Null unless the pilot finished.
+  final int? place;
+  final double? time;
+
+  /// What a ranked race did to the rating.
+  final int? points;
+  final bool forfeit;
+
+  String get modeLabel => switch (mode) {
+    'quick' => 'Quick Battle',
+    'private' => 'With friends',
+    'ranked' => 'Ranked',
+    _ => 'Race',
+  };
+}
+
+ShipSpec? _ship(Object? id) =>
+    ShipSpec.all.where((s) => s.id.name == id).firstOrNull;
+
+final pilotProfileProvider = FutureProvider.autoDispose<PilotProfile>((
+  ref,
+) async {
+  final client = HadalSupabaseClient.instance.clientOrNull;
+  if (client == null) throw StateError('Not connected');
+  // Nobody has raced online on this phone yet.
+  if (client.auth.currentUser == null) return const PilotProfile();
+  final json = await client
+      .rpc<Map<String, dynamic>>(
+        'pilot_profile',
+        params: {'p_rules': raceRules},
+      )
+      .timeout(const Duration(seconds: 10));
+  return PilotProfile.fromJson(json);
+});

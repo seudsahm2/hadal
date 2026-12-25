@@ -7,6 +7,7 @@ import 'package:hadal/features/multiplayer/data/battle_session.dart';
 import 'package:hadal/features/multiplayer/data/battle_transport.dart';
 import 'package:hadal/features/multiplayer/data/ranked_standing.dart';
 import 'package:hadal/features/multiplayer/domain/ranked_rules.dart';
+import 'package:hadal/features/multiplayer/presentation/online_page.dart';
 import 'package:hadal/features/multiplayer/presentation/rank_emblem.dart';
 import 'package:hadal/features/multiplayer/presentation/room_panel.dart';
 import 'package:material_ui/material_ui.dart';
@@ -25,7 +26,7 @@ class BattleLobby extends StatelessWidget {
     required this.onPractice,
     required this.onCreate,
     required this.onJoin,
-    required this.onRename,
+    required this.onProfile,
     required this.onRetry,
     required this.onLeave,
   });
@@ -44,7 +45,7 @@ class BattleLobby extends StatelessWidget {
       onPractice,
       onCreate,
       onJoin,
-      onRename,
+      onProfile,
       onRetry;
   final VoidCallback onLeave;
 
@@ -52,66 +53,44 @@ class BattleLobby extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = session;
     final waiting = s?.stage == BattleStage.queued;
-    return LayoutBuilder(
-      builder: (context, box) {
-        // One layout, scaled to the phone.
-        const width = 780.0;
-        final height = (width * box.maxHeight / box.maxWidth).clamp(
-          350.0,
-          470.0,
-        );
-        return FittedBox(
-          child: SizedBox(
-            width: width,
-            height: height,
-            child: MediaQuery.withClampedTextScaling(
-              maxScaleFactor: 1.15,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(26, 14, 26, 14),
-                child: Column(
-                  children: [
-                    _Header(this, title: _title),
-                    const SizedBox(height: 10),
-                    Expanded(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(
-                            flex: 9,
-                            child: HSurface(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 8,
-                              ),
-                              child: Center(
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: SizedBox(width: 280, child: side),
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            flex: 12,
-                            child: s == null
-                                ? _Modes(this)
-                                : waiting && s.roomCode.isNotEmpty
-                                ? RoomPanel(session: s, onLeave: onLeave)
-                                : waiting
-                                ? _Waiting(this, s)
-                                : _Failed(this, s),
-                          ),
-                        ],
-                      ),
+    return OnlinePage(
+      children: [
+        _Header(this, title: _title),
+        const SizedBox(height: 10),
+        Expanded(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                flex: 9,
+                child: HSurface(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  child: Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: SizedBox(width: 280, child: side),
                     ),
-                  ],
+                  ),
                 ),
               ),
-            ),
+              const SizedBox(width: 14),
+              Expanded(
+                flex: 12,
+                child: s == null
+                    ? _Modes(this)
+                    : waiting && s.roomCode.isNotEmpty
+                    ? RoomPanel(session: s, onLeave: onLeave)
+                    : waiting
+                    ? _Waiting(this, s)
+                    : _Failed(this, s),
+              ),
+            ],
           ),
-        );
-      },
+        ),
+      ],
     );
   }
 
@@ -167,10 +146,10 @@ class _Header extends StatelessWidget {
       if (lobby.session == null)
         Semantics(
           button: true,
-          label: 'Change pilot name',
+          label: 'Pilot profile',
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: lobby.onRename,
+            onTap: lobby.onProfile,
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Column(
@@ -183,7 +162,11 @@ class _Header extends StatelessWidget {
                         style: HUi.body(15, color: HUi.teal),
                       ),
                       const SizedBox(width: 6),
-                      const Icon(Icons.edit_rounded, size: 15, color: HUi.teal),
+                      const Icon(
+                        Icons.person_rounded,
+                        size: 17,
+                        color: HUi.teal,
+                      ),
                     ],
                   ),
                   Text('v$appVersion', style: HUi.body(9, color: HUi.mist)),

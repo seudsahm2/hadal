@@ -1,7 +1,7 @@
 # Local PostgreSQL only. No credentials, ports or data from an existing instance.
 param(
     [string]$Bin = 'C:\Program Files\PostgreSQL\17\bin',
-    [string[]]$Tests = @('guest_boundaries', 'race_results', 'race_counts', 'race_pairs', 'ratings', 'race_records', 'cloud_saves', 'delete_account')
+    [string[]]$Tests = @('guest_boundaries', 'race_results', 'race_counts', 'race_pairs', 'ratings', 'race_records', 'pilot_profile', 'cloud_saves', 'delete_account')
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path

@@ -8,6 +8,7 @@ import 'package:hadal/features/multiplayer/data/race_rewards.dart';
 import 'package:hadal/features/multiplayer/domain/pilot_rank.dart';
 import 'package:hadal/features/multiplayer/domain/race_awards.dart';
 import 'package:hadal/features/multiplayer/domain/ranked_rules.dart';
+import 'package:hadal/features/multiplayer/presentation/online_page.dart';
 import 'package:hadal/features/multiplayer/presentation/rank_emblem.dart';
 import 'package:hadal/features/multiplayer/presentation/victory_card.dart';
 import 'package:material_ui/material_ui.dart';
@@ -74,109 +75,77 @@ class RaceResults extends StatelessWidget {
     final s = session;
     final awards = _awards;
     final won = s.placeOf(s.seat) == 1;
-    return LayoutBuilder(
-      builder: (context, box) {
-        // One layout, scaled to the phone.
-        const width = 780.0;
-        final height = (width * box.maxHeight / box.maxWidth).clamp(
-          340.0,
-          460.0,
-        );
-        return FittedBox(
-          child: SizedBox(
-            width: width,
-            height: height,
-            child: MediaQuery.withClampedTextScaling(
-              maxScaleFactor: 1.15,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(26, 14, 26, 14),
+    return OnlinePage(
+      minHeight: 340,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  HText(
+                    s.resultTitle,
+                    size: 30,
+                    color: won ? HUi.gold : HUi.white,
+                  ),
+                  const SizedBox(height: 4),
+                  HLabel(
+                    s.photoFinish == null
+                        ? 'Sunlit Vortex Shelf  ·  ${s.lapText}  ·  '
+                              '${s.ranked ? 'Ranked' : 'Unranked'}'
+                        : 'Photo finish  ·  ${s.photoFinish} s',
+                    size: 10,
+                  ),
+                ],
+              ),
+            ),
+            Semantics(
+              button: true,
+              label: 'Connection and pace',
+              child: HIconButton(
+                icon: Icons.speed_rounded,
+                size: 38,
+                onTap: () => _stats(context),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Semantics(
+              button: true,
+              label: 'Share your race',
+              child: HIconButton(
+                icon: Icons.ios_share_rounded,
+                size: 38,
+                onTap: () => _card(context, awards),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Expanded(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(flex: 11, child: _Standings(s, mvp: awards?.mvp)),
+              const SizedBox(width: 14),
+              Expanded(
+                flex: 10,
                 child: Column(
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              HText(
-                                s.resultTitle,
-                                size: 30,
-                                color: won ? HUi.gold : HUi.white,
-                              ),
-                              const SizedBox(height: 4),
-                              HLabel(
-                                s.photoFinish == null
-                                    ? 'Sunlit Vortex Shelf  ·  ${s.lapText}  ·  '
-                                          '${s.ranked ? 'Ranked' : 'Unranked'}'
-                                    : 'Photo finish  ·  ${s.photoFinish} s',
-                                size: 10,
-                              ),
-                            ],
-                          ),
-                        ),
-                        Semantics(
-                          button: true,
-                          label: 'Connection and pace',
-                          child: HIconButton(
-                            icon: Icons.speed_rounded,
-                            size: 38,
-                            onTap: () => _stats(context),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Semantics(
-                          button: true,
-                          label: 'Share your race',
-                          child: HIconButton(
-                            icon: Icons.ios_share_rounded,
-                            size: 38,
-                            onTap: () => _card(context, awards),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Expanded(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(
-                            flex: 11,
-                            child: _Standings(s, mvp: awards?.mvp),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            flex: 10,
-                            child: Column(
-                              children: [
-                                Expanded(flex: 11, child: _Reward(s)),
-                                if (awards != null) ...[
-                                  const SizedBox(height: 10),
-                                  Expanded(
-                                    flex: 10,
-                                    child: _Highlights(s, awards),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    _Actions(
-                      s,
-                      onAgain: onAgain,
-                      onJoinRoom: onJoinRoom,
-                      onMenu: onMenu,
-                    ),
+                    Expanded(flex: 11, child: _Reward(s)),
+                    if (awards != null) ...[
+                      const SizedBox(height: 10),
+                      Expanded(flex: 10, child: _Highlights(s, awards)),
+                    ],
                   ],
                 ),
               ),
-            ),
+            ],
           ),
-        );
-      },
+        ),
+        const SizedBox(height: 12),
+        _Actions(s, onAgain: onAgain, onJoinRoom: onJoinRoom, onMenu: onMenu),
+      ],
     );
   }
 }

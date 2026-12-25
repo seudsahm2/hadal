@@ -3,6 +3,8 @@ from pathlib import Path
 import re
 import sys
 
+# The plan has characters that a Windows pipe cannot print by default.
+sys.stdout.reconfigure(encoding="utf-8")
 docs = Path(__file__).resolve().parents[1] / "docs"
 plan = (docs / "ONLINE_BATTLE_PLAN.md").read_text(encoding="utf-8")
 log = (docs / "ONLINE_BATTLE_LOG.md").read_text(encoding="utf-8")

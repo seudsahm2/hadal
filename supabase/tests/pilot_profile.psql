@@ -1,0 +1,105 @@
+-- Only run with tools/test_database.ps1 in its new private cluster.
+\ir bootstrap.psql
+\ir ../migrations/001_hadal_schema.sql
+\ir ../migrations/20261218113440_guest_boundaries.sql
+\ir ../migrations/20261221195316_reserve_battle_names.sql
+\ir ../migrations/20261224143118_race_results.sql
+\ir ../migrations/20261224155115_cloud_saves.sql
+\ir ../migrations/20261224163040_delete_account.sql
+\ir ../migrations/20261224194559_race_counts.sql
+\ir ../migrations/20261225010005_race_pairs.sql
+\ir ../migrations/20261225082633_ratings.sql
+\ir ../migrations/20261225121526_rank_progress.sql
+\ir ../migrations/20261225133240_pilot_profile.sql
+
+create function public.pilot(n integer) returns uuid language sql immutable as
+  $$ select ('00000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid $$;
+insert into auth.users select public.pilot(n) from generate_series(1, 3) n;
+-- Pilot 1 against pilot 2, "age" minutes ago. Without a place the first one
+-- lost the connection.
+create function public.race(p_mode text, p_ship text, p_place integer, p_time numeric,
+  p_age integer, p_rules integer default 4, p_laps integer default 1,
+  p_stats jsonb default null) returns void language plpgsql as $$
+declare v_id uuid := gen_random_uuid();
+begin
+  perform public.record_race(v_id, jsonb_build_object('mode', p_mode,
+    'outcome', 'finished', 'rules', p_rules, 'seed', 42, 'laps', p_laps, 'seats',
+    jsonb_build_array(
+      jsonb_strip_nulls(jsonb_build_object('seat', 0, 'pilot', public.pilot(1),
+        'ship', p_ship, 'status', case when p_place is null then 'dnf' else 'finished' end,
+        'place', p_place, 'time', p_time, 'stats', p_stats)),
+      jsonb_build_object('seat', 1, 'pilot', public.pilot(2), 'ship', 'manta',
+        'status', 'finished', 'place', case p_place when 1 then 2 else 1 end,
+        'time', 60))), 'inputs');
+  update public.races set recorded_at = now() - make_interval(mins => p_age) where id = v_id;
+end $$;
+-- Reads a profile the way the app does.
+create function public.profile(n integer) returns jsonb language plpgsql as $$
+declare v jsonb;
+begin
+  perform set_config('request.jwt.claim.sub', public.pilot(n)::text, true);
+  perform set_config('request.jwt.claim.role', 'authenticated', true);
+  set local role authenticated;
+  v := public.pilot_profile(4);
+  reset role;
+  return v;
+end $$;
+
+do $$
+declare
+  v jsonb;
+  v_empty jsonb := '{"races":0,"finished":0,"wins":0,"best":null,"passes":0,"hits":0,
+    "taken":0,"breaches":0,"escapes":0,"ship":null,"rating":null,"recent":[]}';
+begin
+  if public.profile(1) <> v_empty then raise exception 'new pilot %', public.profile(1); end if;
+
+  perform public.race('quick', 'rov7', 2, 50, 90, p_stats => '{"passes":1,"hits":2,"taken":3,"breaches":4,"escapes":5}');
+  perform public.race('quick', 'rov7', null, null, 80, p_stats => '{"passes":1,"hits":1,"taken":1,"breaches":1,"escapes":1}');
+  -- Faster, but under older rules or over more laps. And without counts.
+  perform public.race('quick', 'viper', 1, 30, 70, p_rules => 3);
+  perform public.race('private', 'viper', 1, 40, 60, p_laps => 2);
+  perform public.record_race(gen_random_uuid(), jsonb_build_object('mode', 'quick',
+    'outcome', 'void', 'reason', 'restart', 'rules', 4, 'seed', 7, 'laps', 1, 'seats',
+    (select jsonb_agg(jsonb_build_object('seat', i, 'pilot', public.pilot(i + 1),
+      'ship', 'dart', 'status', 'void')) from generate_series(0, 1) i)), null);
+  v := public.profile(1);
+  if v - 'recent' <> '{"races":4,"finished":3,"wins":2,"best":50,"passes":2,"hits":3,
+      "taken":4,"breaches":5,"escapes":6,"ship":"viper","rating":null}' then
+    raise exception 'unranked %', v;
+  end if;
+  if (select array_agg(r ->> 'status' || coalesce(r ->> 'place', '-') order by i)
+      from jsonb_array_elements(v -> 'recent') with ordinality x(r, i))
+    <> array['finished1', 'finished1', 'dnf-', 'finished2']
+    or v -> 'recent' -> 0 ->> 'mode' <> 'private'
+    or v -> 'recent' -> 0 -> 'points' <> 'null' then
+    raise exception 'recent %', v -> 'recent';
+  end if;
+
+  -- Placement: no highest rating yet. Then a loss ends the wins in a row.
+  perform public.race('ranked', 'rov7', 1, 45, 50 - i) from generate_series(1, 4) i;
+  v := public.profile(1);
+  if v -> 'rating' ->> 'races' <> '4' or v -> 'rating' -> 'peak' <> 'null'
+    or v -> 'rating' ->> 'streak' <> '4' or v ->> 'best' <> '45' or v ->> 'ship' <> 'rov7' then
+    raise exception 'placement %', v;
+  end if;
+  perform public.race('ranked', 'rov7', 1, 46, 40);
+  perform public.race('ranked', 'rov7', 2, 61, 30);
+  v := public.profile(1);
+  if v -> 'rating' ->> 'streak' <> '0' or v -> 'rating' ->> 'races' <> '6'
+    or (v -> 'rating' ->> 'peak')::integer <= (v -> 'rating' ->> 'now')::integer
+    or jsonb_array_length(v -> 'recent') <> 5
+    or (v -> 'recent' -> 0 ->> 'points')::integer >= 0
+    or (v -> 'recent' -> 1 ->> 'points')::integer <= 0 then
+    raise exception 'ranked %', v;
+  end if;
+
+  -- Each pilot sees their own races only.
+  if public.profile(2) ->> 'wins' <> '3' or public.profile(2) ->> 'ship' <> 'manta' then
+    raise exception 'rival %', public.profile(2);
+  end if;
+  if public.profile(3) <> v_empty then raise exception 'outsider'; end if;
+  if has_function_privilege('anon', 'public.pilot_profile(integer)', 'execute') then
+    raise exception 'too much access';
+  end if;
+end $$;
+\echo 'Pilot profile checks passed'

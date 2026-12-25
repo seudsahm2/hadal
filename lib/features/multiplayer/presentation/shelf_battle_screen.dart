@@ -18,6 +18,7 @@ import 'package:hadal/features/multiplayer/data/race_link.dart';
 import 'package:hadal/features/multiplayer/data/running_race.dart';
 import 'package:hadal/features/multiplayer/data/shelf_account.dart';
 import 'package:hadal/features/multiplayer/presentation/battle_lobby.dart';
+import 'package:hadal/features/multiplayer/presentation/pilot_profile_screen.dart';
 import 'package:hadal/features/multiplayer/presentation/race_podium.dart';
 import 'package:hadal/features/multiplayer/presentation/race_results.dart';
 
@@ -288,6 +289,27 @@ class _ShelfBattleScreenState extends ConsumerState<ShelfBattleScreen>
     });
   }
 
+  /// Who this pilot is online. A new pilot chooses a name first.
+  Future<void> _profile() async {
+    if (leaving || (pilot.isEmpty && !(await _edit())) || !mounted) return;
+    await Navigator.of(context).push(
+      PageRouteBuilder<void>(
+        transitionDuration: const Duration(milliseconds: 280),
+        pageBuilder: (_, _, _) => _Water(
+          child: PilotProfileScreen(
+            name: pilot,
+            onRename: () async {
+              await _edit();
+              return pilot;
+            },
+          ),
+        ),
+        transitionsBuilder: (_, a, _, child) =>
+            FadeTransition(opacity: a, child: child),
+      ),
+    );
+  }
+
   bool _practising = false;
 
   /// The same race against AI. A search goes on behind it.
@@ -412,7 +434,7 @@ class _ShelfBattleScreenState extends ConsumerState<ShelfBattleScreen>
         onPractice: _practice,
         onCreate: () => _choose('create'),
         onJoin: () => _choose('join'),
-        onRename: _edit,
+        onProfile: _profile,
         onRetry: () async {
           if (s?.nameConflict != true) return _choose(mode);
           if (await _edit() && mounted) await _join();
