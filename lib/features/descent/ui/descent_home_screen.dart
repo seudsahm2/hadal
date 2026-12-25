@@ -1,6 +1,7 @@
 import '../render/frame_policy.dart';
 import '../render/graphics_settings.dart';
 import 'package:hadal/core/ui/tap_gate.dart';
+import 'package:hadal/features/multiplayer/data/friends.dart';
 import 'package:hadal/features/multiplayer/presentation/shelf_battle_screen.dart';
 import 'package:hadal/features/multiplayer/data/running_race.dart';
 import 'dart:async';
@@ -659,15 +660,25 @@ class _DescentHomeScreenState extends ConsumerState<DescentHomeScreen>
                                   ),
                                   const SizedBox(width: 10),
                                   Expanded(
-                                    child: ChunkyButton(
-                                      label: 'MULTIPLAYER',
-                                      sublabel: '2–6 pilots',
-                                      icon: Icons.groups_rounded,
-                                      tone: ChunkyTone.teal,
-                                      height: 64,
-                                      fontSize: 13,
-                                      onTap: () =>
-                                          _push(const ShelfBattleScreen()),
+                                    child: Consumer(
+                                      builder: (context, ref, _) {
+                                        final news = friendsOnScreen(
+                                          context,
+                                          ref,
+                                        )?.news;
+                                        return ChunkyButton(
+                                          label: 'MULTIPLAYER',
+                                          sublabel: news ?? '2–6 pilots',
+                                          icon: news == null
+                                              ? Icons.groups_rounded
+                                              : Icons.mail_rounded,
+                                          tone: ChunkyTone.teal,
+                                          height: 64,
+                                          fontSize: 13,
+                                          onTap: () =>
+                                              _push(const ShelfBattleScreen()),
+                                        );
+                                      },
                                     ),
                                   ),
                                 ],

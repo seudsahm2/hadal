@@ -1120,3 +1120,25 @@ Tests: the database test `compare_pilots`, where 12 deliberate faults were each 
 Version 41 is installed over 40 on the A56 (SHA-256 `5A5531900DF47D0C9280CFD342A0A87188DA37195176077AE5772EAE63862D3A`), progress kept. The comparison has not been seen on the phone yet, because no other pilot is on the leaderboards.
 
 Next: P08.1, friends.
+
+## December 25 | Friends and invites (P08.1)
+
+**Two phones, version 41.** The developer raced the A56 and a Galaxy A17 on the live host: eight races between 16:03 and 16:11 UTC, three quick, four private and one ranked. Both pilots finished every one, and in the five with visible timing no result differed. In the ranked race both phones paused 4.7 s at the same moment, which points to a shared connection but is not proven. Whether the phones were on separate networks is not known, so P04.6 stays open.
+
+**What is new.** A friends button in Multiplayer opens friends, requests, the last rivals and blocked pilots. A friend is added by pilot name, from the last rivals or from the page that shows two pilots side by side. INVITE opens a private room and sends its code by itself. The friend sees JOIN and NOT NOW in Multiplayer, and the home screen says "Race invite" or "Friend request". A friend can also be challenged to one against one from the comparison.
+
+- **Names only.** No app reads the five new tables. Seven functions take and give pilot names, never an id.
+- **A no does not give itself away.** Declined and blocked pilots still read "waiting", and asking again does not reach the other one.
+- **Limits.** 30 requests a day, 100 friends, a new invite to the same friend after 30 seconds. An invite counts for five minutes, as long as a room keeps a place.
+- **Presence.** The game asks every 15 seconds while a menu is on screen, which also tells friends that this pilot is here. It does not ask during a race, under another page or in the background. A race is told once at its start.
+- **Friends see each other side by side** even when one hides from the leaderboards.
+
+**Causes found while testing the app.** A slow first answer could replace a newer one. A message about an invite could appear over a race that had started meanwhile. Both are fixed where they arise and tested.
+
+Live as 20261225163657 with the fingerprints of the tested functions. The whole way from request to invite was run there once with two existing pilots inside a transaction that was undone, so nothing was kept.
+
+Tests: the database test `friends`, where 23 deliberate faults were each caught, all database tests, and `test/friends_test.dart` on three screen sizes with eight deliberate faults, each caught after one gap was closed. `friend_home` takes 6 ms with 100,000 races on this PC.
+
+**Left open on purpose.** Messages to a closed game need a push service. Blocked pilots can still meet in Quick Battle, to be decided with P08.3. A leaderboard of friends stays in P07.3.
+
+Next: two phones with this version, then P08.3, quick messages, mute and report.

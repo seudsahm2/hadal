@@ -5,8 +5,10 @@ import 'package:hadal/core/app_version.dart';
 import 'package:hadal/features/descent/ui/hadal_ui.dart';
 import 'package:hadal/features/multiplayer/data/battle_session.dart';
 import 'package:hadal/features/multiplayer/data/battle_transport.dart';
+import 'package:hadal/features/multiplayer/data/friends.dart';
 import 'package:hadal/features/multiplayer/data/ranked_standing.dart';
 import 'package:hadal/features/multiplayer/domain/ranked_rules.dart';
+import 'package:hadal/features/multiplayer/presentation/friends_screen.dart';
 import 'package:hadal/features/multiplayer/presentation/online_page.dart';
 import 'package:hadal/features/multiplayer/presentation/rank_emblem.dart';
 import 'package:hadal/features/multiplayer/presentation/room_panel.dart';
@@ -28,6 +30,8 @@ class BattleLobby extends StatelessWidget {
     required this.onJoin,
     required this.onProfile,
     required this.onLeaderboards,
+    required this.onFriends,
+    required this.onInvited,
     required this.onRetry,
     required this.onLeave,
   });
@@ -48,8 +52,12 @@ class BattleLobby extends StatelessWidget {
       onJoin,
       onProfile,
       onLeaderboards,
+      onFriends,
       onRetry;
   final VoidCallback onLeave;
+
+  /// This pilot takes the invite of a friend.
+  final void Function(String name, String code) onInvited;
 
   @override
   Widget build(BuildContext context) {
@@ -107,13 +115,22 @@ class BattleLobby extends StatelessWidget {
   }
 }
 
-class _Header extends StatelessWidget {
+class _Header extends ConsumerWidget {
   const _Header(this.lobby, {required this.title});
   final BattleLobby lobby;
   final String title;
 
   @override
-  Widget build(BuildContext context) => Row(
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Also while this pilot searches, so that friends see who is here.
+    final home = friendsOnScreen(context, ref);
+    final inRoom =
+        lobby.session?.stage == BattleStage.queued &&
+        lobby.session!.roomCode.isNotEmpty;
+    return _row(asking: home?.asking.isNotEmpty == true, inRoom: inRoom);
+  }
+
+  Widget _row({required bool asking, required bool inRoom}) => Row(
     children: [
       Semantics(
         button: true,
@@ -145,7 +162,24 @@ class _Header extends StatelessWidget {
           ],
         ),
       ),
+      if (lobby.session == null || inRoom)
+        Semantics(
+          button: true,
+          label: inRoom ? 'Invite friends' : 'Friends',
+          child: Badge(
+            isLabelVisible: asking,
+            backgroundColor: HUi.coral,
+            child: HIconButton(
+              icon: inRoom
+                  ? Icons.person_add_alt_1_rounded
+                  : Icons.group_rounded,
+              size: 38,
+              onTap: lobby.onFriends,
+            ),
+          ),
+        ),
       if (lobby.session == null) ...[
+        const SizedBox(width: 8),
         Semantics(
           button: true,
           label: 'Leaderboards',
@@ -267,6 +301,49 @@ class _Modes extends ConsumerWidget {
         ),
       ),
       const SizedBox(height: 12),
+      ..._friends(context, ref),
+    ],
+  );
+
+  /// Private rooms, or the way into the one a friend waits in.
+  List<Widget> _friends(BuildContext context, WidgetRef ref) {
+    final invite = friendsOnScreen(context, ref)?.invites.firstOrNull;
+    if (invite != null) {
+      return [
+        HLabel(
+          '${invite.name} invites you to a race',
+          size: 10,
+          color: HUi.gold,
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: ChunkyButton(
+                label: 'JOIN',
+                icon: Icons.sports_score_rounded,
+                height: 52,
+                fontSize: 14,
+                onTap: () => lobby.onInvited(invite.name, invite.code),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: ChunkyButton(
+                label: 'NOT NOW',
+                tone: ChunkyTone.steel,
+                height: 52,
+                fontSize: 14,
+                onTap: () => actOnFriend(context, ref, 'dismiss_invite', {
+                  'p_name': invite.name,
+                }, (_) => 'Invite put away.'),
+              ),
+            ),
+          ],
+        ),
+      ];
+    }
+    return [
       const HLabel('Play with friends', size: 10),
       const SizedBox(height: 8),
       Row(
@@ -294,8 +371,8 @@ class _Modes extends ConsumerWidget {
           ),
         ],
       ),
-    ],
-  );
+    ];
+  }
 }
 
 String clockText(int seconds) =>

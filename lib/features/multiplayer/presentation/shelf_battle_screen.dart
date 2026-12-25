@@ -13,12 +13,14 @@ import 'package:hadal/features/descent/sim/ship_spec.dart';
 import 'package:hadal/features/descent/ui/descent_race_screen.dart';
 import 'package:hadal/features/descent/ui/race_factory.dart';
 import 'package:hadal/features/multiplayer/data/battle_session.dart';
+import 'package:hadal/features/multiplayer/data/friends.dart';
 import 'package:hadal/features/multiplayer/data/hadal_supabase_client.dart';
 import 'package:hadal/features/multiplayer/data/race_link.dart';
 import 'package:hadal/features/multiplayer/data/running_race.dart';
 import 'package:hadal/features/multiplayer/data/shelf_account.dart';
 import 'package:hadal/features/multiplayer/presentation/battle_lobby.dart';
 import 'package:hadal/features/multiplayer/presentation/compare_pilots_screen.dart';
+import 'package:hadal/features/multiplayer/presentation/friends_screen.dart';
 import 'package:hadal/features/multiplayer/presentation/leaderboard_screen.dart';
 import 'package:hadal/features/multiplayer/presentation/pilot_profile_screen.dart';
 import 'package:hadal/features/multiplayer/presentation/race_podium.dart';
@@ -262,6 +264,14 @@ class _ShelfBattleScreenState extends ConsumerState<ShelfBattleScreen>
       }
       if (s.stage == BattleStage.loading) {
         _endPractice();
+        if (!RunningRace.pending) {
+          // Friends see a race instead of an empty place.
+          unawaited(
+            ref
+                .read(friendCallProvider)('friend_home', {'p_racing': true})
+                .then((_) {}, onError: (_) {}),
+          );
+        }
         RunningRace.started();
       } else if (s.stage == BattleStage.queued ||
           s.stage == BattleStage.finished ||
@@ -270,6 +280,7 @@ class _ShelfBattleScreenState extends ConsumerState<ShelfBattleScreen>
       }
       _syncRefresh();
       setState(() {});
+      _sendInvite();
     };
   }
 
@@ -285,6 +296,7 @@ class _ShelfBattleScreenState extends ConsumerState<ShelfBattleScreen>
     refresh?.cancel();
     refresh = null;
     elapsed.stop();
+    _toInvite = null;
     setState(() {
       session = null;
       mode = '';
@@ -307,11 +319,67 @@ class _ShelfBattleScreenState extends ConsumerState<ShelfBattleScreen>
 
   Future<void> _leaderboards() async {
     if (leaving) return;
-    await _open(
-      LeaderboardScreen(
-        onPilot: (name) => _open(ComparePilotsScreen(name: name)),
+    await _open(LeaderboardScreen(onPilot: _compare));
+  }
+
+  void _compare(String name) => unawaited(
+    _open(
+      ComparePilotsScreen(
+        name: name,
+        onChallenge: () => _invite(name, duel: true),
+      ),
+    ),
+  );
+
+  Future<void> _friends() async {
+    if (leaving) return;
+    await _open(FriendsScreen(onInvite: _invite, onCompare: _compare));
+  }
+
+  /// Who gets the code as soon as there is a room.
+  ({String name, bool duel})? _toInvite;
+
+  /// Asks a friend into the room of this pilot, or into a new one.
+  Future<void> _invite(String name, {bool duel = false}) async {
+    final here = ModalRoute.of(context);
+    Navigator.of(context).popUntil((r) => r == here);
+    _toInvite = (name: name, duel: duel);
+    if (_inRoom) return _sendInvite();
+    await _choose('create');
+    // Without a pilot name there is no room, now or later.
+    if (session == null) _toInvite = null;
+  }
+
+  bool get _inRoom =>
+      session?.stage == BattleStage.queued && session!.roomCode.isNotEmpty;
+
+  void _sendInvite() {
+    final to = _toInvite;
+    if (to == null || !_inRoom) return;
+    _toInvite = null;
+    // Friends who are here already keep their room as it is.
+    if (to.duel && session!.count == 1) session!.chooseDuel(true);
+    unawaited(
+      actOnFriend(
+        context,
+        ref,
+        'invite_friend',
+        {'p_name': to.name, 'p_code': session!.roomCode},
+        (answer) => invitedText(to.name, answer),
+        // No message over a race that started meanwhile.
+        stillHere: () => _inRoom,
       ),
     );
+  }
+
+  Future<void> _invited(String name, String code) async {
+    // The room decides whether there is still a place, so nothing waits here.
+    unawaited(
+      ref
+          .read(friendCallProvider)('dismiss_invite', {'p_name': name})
+          .then((_) {}, onError: (_) {}),
+    );
+    await _choose(code);
   }
 
   Future<void> _open(Widget page) => Navigator.of(context).push(
@@ -449,6 +517,8 @@ class _ShelfBattleScreenState extends ConsumerState<ShelfBattleScreen>
         onJoin: () => _choose('join'),
         onProfile: _profile,
         onLeaderboards: _leaderboards,
+        onFriends: _friends,
+        onInvited: _invited,
         onRetry: () async {
           if (s?.nameConflict != true) return _choose(mode);
           if (await _edit() && mounted) await _join();

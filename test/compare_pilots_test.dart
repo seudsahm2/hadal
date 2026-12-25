@@ -57,6 +57,8 @@ PilotComparison pair(
   Map<String, int> together = const {'races': 12, 'me': 8, 'them': 3},
 ]) => PilotComparison.fromJson({'me': me, 'them': them, 'together': together});
 
+void _nothing() {}
+
 void main() {
   setUpAll(() => HadalStorageService.instance.init());
   var clock = 0;
@@ -92,7 +94,10 @@ void main() {
                 home ??
                 const Scaffold(
                   backgroundColor: Color(0xff062538),
-                  body: ComparePilotsScreen(name: 'WWWWWWWWWWWW'),
+                  body: ComparePilotsScreen(
+                    name: 'WWWWWWWWWWWW',
+                    onChallenge: _nothing,
+                  ),
                 ),
           ),
         ),

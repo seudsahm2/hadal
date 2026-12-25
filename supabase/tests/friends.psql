@@ -1,0 +1,263 @@
+-- Only run with tools/test_database.ps1 in its new private cluster.
+\ir bootstrap.psql
+\ir ../migrations/001_hadal_schema.sql
+\ir ../migrations/20261218113440_guest_boundaries.sql
+\ir ../migrations/20261221195316_reserve_battle_names.sql
+\ir ../migrations/20261224143118_race_results.sql
+\ir ../migrations/20261224155115_cloud_saves.sql
+\ir ../migrations/20261224163040_delete_account.sql
+\ir ../migrations/20261224194559_race_counts.sql
+\ir ../migrations/20261225010005_race_pairs.sql
+\ir ../migrations/20261225082633_ratings.sql
+\ir ../migrations/20261225121526_rank_progress.sql
+\ir ../migrations/20261225133240_pilot_profile.sql
+\ir ../migrations/20261225141004_leaderboards.sql
+\ir ../migrations/20261225152401_compare_pilots.sql
+\ir ../migrations/20261225163657_friends.sql
+
+create function public.pilot(n integer) returns uuid language sql immutable as
+  $$ select ('00000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid $$;
+insert into auth.users select public.pilot(n) from generate_series(1, 150) n;
+-- Pilot 9 has no name yet.
+insert into public.battle_names select public.pilot(n), 'Pilot' || n
+  from generate_series(1, 150) n where n <> 9;
+
+-- Asks the way the app does.
+create function public.ask(n integer, p_call text) returns jsonb language plpgsql as $$
+declare v jsonb;
+begin
+  perform set_config('request.jwt.claim.sub', coalesce(public.pilot(n)::text, ''), true);
+  perform set_config('request.jwt.claim.role', 'authenticated', true);
+  set local role authenticated;
+  execute 'select to_jsonb(' || p_call || ')' into v;
+  reset role;
+  return v;
+end $$;
+create function public.home(n integer) returns jsonb language sql as
+  $$ select public.ask(n, 'public.friend_home()') $$;
+create function public.wants(n integer, p_them integer) returns text language sql as
+  $$ select public.ask(n, format('public.ask_friend(%L)', 'pilot' || p_them)) #>> '{}' $$;
+create function public.answers(n integer, p_them integer, p_yes boolean) returns text
+language sql as $$ select public.ask(n,
+  format('public.answer_friend(%L, %L)', 'Pilot' || p_them, p_yes)) #>> '{}' $$;
+create function public.same(p_what text, p_got anyelement, p_want anyelement) returns void
+language plpgsql as $$
+begin
+  if p_got is distinct from p_want then
+    raise exception '%: got %, expected %', p_what, p_got, p_want;
+  end if;
+end $$;
+-- What a pilot has on the page, in one line.
+create function public.page(n integer) returns text language sql as $$
+  select concat_ws(' ',
+    (select string_agg('friend:' || (f ->> 'name') || ':' || (f ->> 'now'), ' ' order by i)
+      from jsonb_array_elements(h -> 'friends') with ordinality x(f, i)),
+    (select string_agg('asking:' || a, ' ') from jsonb_array_elements_text(h -> 'asking') a),
+    (select string_agg('waiting:' || a, ' ') from jsonb_array_elements_text(h -> 'waiting') a),
+    (select string_agg('blocked:' || a, ' ') from jsonb_array_elements_text(h -> 'blocked') a),
+    (select string_agg('invite:' || (a ->> 'name') || ':' || (a ->> 'code'), ' ')
+      from jsonb_array_elements(h -> 'invites') a))
+  from public.home(n) h $$;
+create function public.race(p_pilots integer[], p_age integer, p_outcome text default 'finished')
+returns void language plpgsql as $$
+declare v_id uuid := gen_random_uuid();
+begin
+  perform public.record_race(v_id, jsonb_strip_nulls(jsonb_build_object('mode', 'quick',
+    'outcome', p_outcome, 'reason', case p_outcome when 'void' then 'restart' end,
+    'rules', 4, 'seed', 42, 'laps', 1, 'seats',
+    (select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('seat', i - 1,
+      'pilot', public.pilot(p), 'ship', 'rov7',
+      'status', p_outcome, 'place', case p_outcome when 'finished' then i end,
+      'time', case p_outcome when 'finished' then 40 + i end)))
+      from unnest(p_pilots) with ordinality x(p, i)))),
+    case p_outcome when 'finished' then 'inputs' end);
+  update public.races set recorded_at = now() - make_interval(mins => p_age) where id = v_id;
+end $$;
+-- Time passes for the pilots, since now() stands still in a block.
+create function public.later(p_time interval) returns void language sql as $$
+  update public.pilot_presence set seen_at = seen_at - p_time;
+  update public.race_invites set sent_at = sent_at - p_time;
+  update public.friend_asks set asked_at = asked_at - p_time;
+$$;
+
+do $$
+begin
+  perform public.same('nobody', public.home(1), '{"named":true,"friends":[],"asking":[],
+    "waiting":[],"blocked":[],"invites":[],"recent":[]}'::jsonb);
+  perform public.same('no name', public.home(9) ->> 'named', 'false');
+
+  -- Asked, seen on both sides, and accepted. Names in any case.
+  perform public.same('ask', public.wants(1, 2), 'sent');
+  perform public.same('twice', public.wants(1, 2), 'sent');
+  perform public.same('asker', public.page(1), 'waiting:Pilot2');
+  perform public.same('asked', public.page(2), 'asking:Pilot1');
+  perform public.same('own answer', public.answers(1, 2, true), 'gone');
+  perform public.same('yes', public.answers(2, 1, true), 'friends');
+  perform public.same('yes twice', public.answers(2, 1, true), 'gone');
+  perform public.same('ask a friend', public.wants(1, 2), 'friends');
+  perform public.same('both', public.page(1) || ' ' || public.page(2),
+    'friend:Pilot2:here friend:Pilot1:here');
+  -- Who asks back agrees.
+  perform public.wants(3, 1);
+  perform public.same('asks back', public.wants(1, 3), 'friends');
+
+  -- Why not.
+  perform public.same('unknown', public.wants(1, 999), 'unknown');
+  perform public.same('self', public.wants(1, 1), 'self');
+  perform public.same('unnamed', public.wants(9, 1), 'unnamed');
+
+  -- A no looks like waiting, and asking again does not bring it back.
+  perform public.wants(4, 1);
+  perform public.same('no', public.answers(1, 4, false), 'declined');
+  perform public.same('asks again', public.wants(4, 1), 'sent');
+  perform public.same('still waiting', public.page(4), 'waiting:Pilot1');
+  perform public.ask(4, $q$public.drop_friend('Pilot1')::text$q$);
+  perform public.same('gave up', public.page(4), '');
+  perform public.same('and again', public.wants(4, 1), 'sent');
+  if public.page(1) like '%Pilot4%' then raise exception 'the no came back'; end if;
+  -- But who said no may change their mind.
+  perform public.same('changed mind', public.wants(1, 4), 'friends');
+  -- When the other one gave up, that is only a new request.
+  perform public.wants(5, 1), public.answers(1, 5, false),
+    public.ask(5, $q$public.drop_friend('Pilot1')::text$q$);
+  perform public.same('new request', public.wants(1, 5), 'sent');
+  perform public.same('for them', public.page(5), 'asking:Pilot1');
+  -- Taken back before the answer.
+  perform public.ask(1, $q$public.drop_friend('Pilot5')::text$q$);
+  perform public.same('taken back', public.page(5), '');
+  -- Somebody else's request cannot be taken away, only answered.
+  perform public.wants(5, 1), public.ask(1, $q$public.drop_friend('Pilot5')::text$q$);
+  if public.page(1) not like '%asking:Pilot5%' then raise exception 'request lost'; end if;
+end $$;
+
+do $$
+begin
+  -- Who is there: friends only, those here first.
+  perform public.later('41 seconds');
+  perform public.home(3);
+  perform public.same('there', public.page(1),
+    'friend:Pilot3:here friend:Pilot2:away friend:Pilot4:away asking:Pilot5');
+  perform public.ask(2, 'public.friend_home(true)');
+  perform public.later('4 minutes');
+  if public.page(1) not like 'friend:Pilot2:racing%Pilot3:away%' then
+    raise exception 'racing %', public.page(1);
+  end if;
+  perform public.later('61 seconds');
+  if public.page(1) not like '%Pilot2:away%' then raise exception 'races for ever'; end if;
+
+  -- Invites, to friends only, and for as long as the room keeps a place.
+  perform public.same('invite', public.ask(2, $q$public.invite_friend('Pilot1', 'ABCDEF')$q$), '"sent"');
+  perform public.same('no friend', public.ask(5, $q$public.invite_friend('Pilot1', 'ABCDEF')$q$), '"gone"');
+  if public.page(1) not like '%invite:Pilot2:ABCDEF' then raise exception 'invite %', public.page(1); end if;
+  perform public.same('new room at once', public.ask(2, $q$public.invite_friend('Pilot1', 'GHJKLM')$q$), '"slow"');
+  perform public.ask(1, $q$public.dismiss_invite('Pilot2')::text$q$);
+  if public.page(1) like '%invite%' then raise exception 'not dismissed'; end if;
+  perform public.same('same room', public.ask(2, $q$public.invite_friend('Pilot1', 'ABCDEF')$q$), '"sent"');
+  if public.page(1) like '%invite%' then raise exception 'pushed again'; end if;
+  perform public.later('31 seconds');
+  perform public.same('new room', public.ask(2, $q$public.invite_friend('Pilot1', 'GHJKLM')$q$), '"sent"');
+  if public.page(1) not like '%invite:Pilot2:GHJKLM' then raise exception 'new room'; end if;
+  perform public.later('5 minutes');
+  if public.page(1) like '%invite%' then raise exception 'old invite'; end if;
+  begin
+    perform public.ask(2, $q$public.invite_friend('Pilot1', 'http://x')$q$);
+    raise exception 'any text';
+  exception when check_violation then null; end;
+
+  -- Hidden from everybody, but not from friends.
+  update public.battle_names set listed = false where pilot_id = public.pilot(2);
+  if public.ask(1, $q$public.compare_pilots('Pilot2', 4)$q$) is null
+    or public.ask(5, $q$public.compare_pilots('Pilot2', 4)$q$) is not null then
+    raise exception 'hidden friend';
+  end if;
+
+  -- A block ends everything and does not show.
+  perform public.ask(2, $q$public.invite_friend('Pilot1', 'NPQRST')$q$);
+  perform public.ask(1, $q$public.block_pilot('Pilot2', true)::text$q$),
+    public.ask(1, $q$public.block_pilot('Pilot5', true)::text$q$);
+  if public.page(1) not like '%blocked:Pilot2 blocked:Pilot5' or public.page(1) like '%invite%'
+    or public.page(1) like '%friend:Pilot2%' or public.page(1) like '%asking%' then
+    raise exception 'block %', public.page(1);
+  end if;
+  perform public.same('blocked friend', public.page(2), '');
+  perform public.same('blocked request', public.page(5), 'waiting:Pilot1');
+  perform public.same('blocked asks', public.wants(2, 1), 'sent');
+  perform public.same('reads waiting', public.page(2), 'waiting:Pilot1');
+  if public.page(1) like '%asking%' then raise exception 'blocked request shows'; end if;
+  perform public.same('blocked by me', public.wants(1, 2), 'blocked');
+  perform public.ask(1, $q$public.block_pilot('Pilot2', false)::text$q$);
+  if public.page(1) like '%Pilot2%' then raise exception 'unblock %', public.page(1); end if;
+  perform public.same('friends again', public.wants(1, 2), 'friends');
+  perform public.ask(1, $q$public.block_pilot('Pilot1', true)::text$q$);
+  if public.page(1) like '%blocked:Pilot1%' then raise exception 'blocked oneself'; end if;
+end $$;
+
+do $$
+begin
+  -- Recent rivals: newest first, no friends, nobody blocked, asked or hidden.
+  update public.battle_names set listed = false where pilot_id = public.pilot(14);
+  perform public.race(array[1, 2, 11], 30), public.race(array[12, 1, 14], 20),
+    public.race(array[1, 13], 10), public.race(array[1, 5], 5), public.race(array[1, 15], 4, 'void'),
+    public.race(array[16, 17], 3);
+  perform public.same('recent', public.home(1) -> 'recent', '["Pilot13", "Pilot12", "Pilot11"]');
+  perform public.wants(1, 12);
+  perform public.same('asked now', public.home(1) -> 'recent', '["Pilot13", "Pilot11"]');
+
+  -- Thirty tries a day, also with taking back and wrong names.
+  for i in 1..29 loop
+    perform public.wants(20, 21), public.ask(20, $q$public.drop_friend('Pilot21')::text$q$);
+  end loop;
+  perform public.same('thirtieth', public.wants(20, 999), 'unknown');
+  perform public.same('too many', public.wants(20, 21), 'slow');
+  perform public.later('1 day 1 second');
+  perform public.same('tomorrow', public.wants(20, 21), 'sent');
+
+  -- A hundred friends, on either side.
+  insert into public.friendships select public.pilot(30), public.pilot(n), public.pilot(30), 'friends'
+    from generate_series(31, 130) n;
+  perform public.same('full', public.wants(30, 140), 'full');
+  perform public.wants(140, 30);
+  perform public.same('mine is full', public.answers(30, 140, true), 'full');
+  delete from public.friendships where high = public.pilot(130);
+  perform public.same('room again', public.answers(30, 140, true), 'friends');
+  insert into public.friendships values
+    (public.pilot(30), public.pilot(141), public.pilot(30), 'asked');
+  perform public.same('theirs is full', public.answers(141, 30, true), 'full');
+  perform public.same('theirs is full too', public.wants(141, 30), 'full');
+
+  -- A deleted account leaves no trace.
+  delete from auth.users where id = public.pilot(2);
+  if public.page(1) like '%Pilot2%' or exists (select 1 from public.pilot_presence
+    where pilot_id = public.pilot(2)) then raise exception 'deleted'; end if;
+end $$;
+
+do $$
+declare
+  f text;
+  v jsonb := public.home(1);
+begin
+  if v::text like '%0000-0000%' then raise exception 'pilot ids got out'; end if;
+  foreach f in array array['friend_home()', 'ask_friend(''x'')', 'answer_friend(''x'', true)',
+    'drop_friend(''x'')::text', 'block_pilot(''x'', true)::text', 'invite_friend(''x'', ''ABCDEF'')',
+    'dismiss_invite(''x'')::text'] loop
+    begin
+      perform public.ask(null, 'public.' || f);
+      raise exception 'signed out: %', f;
+    exception when insufficient_privilege then null; end;
+  end loop;
+  begin
+    perform public.ask(1, 'public.pilot_named(''Pilot3'')');
+    raise exception 'ids by name';
+  exception when insufficient_privilege then null; end;
+  foreach f in array array['friendships', 'pilot_blocks', 'friend_asks', 'pilot_presence', 'race_invites'] loop
+    if has_table_privilege('authenticated', 'public.' || f, 'select, insert, update, delete')
+      or has_table_privilege('anon', 'public.' || f, 'select, insert, update, delete') then
+      raise exception 'open table %', f;
+    end if;
+  end loop;
+  if exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace
+    and p.proname ~ 'friend|invite|block|pilot_named' and has_function_privilege('anon', p.oid, 'execute')) then
+    raise exception 'too much access';
+  end if;
+end $$;
+\echo 'Friend checks passed'

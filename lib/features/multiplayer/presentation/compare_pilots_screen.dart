@@ -1,16 +1,55 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hadal/features/descent/ui/hadal_ui.dart';
+import 'package:hadal/features/multiplayer/data/friends.dart';
 import 'package:hadal/features/multiplayer/data/pilot_comparison.dart';
 import 'package:hadal/features/multiplayer/data/pilot_profile.dart';
 import 'package:hadal/features/multiplayer/domain/race_awards.dart';
+import 'package:hadal/features/multiplayer/presentation/friends_screen.dart';
 import 'package:hadal/features/multiplayer/presentation/online_page.dart';
 import 'package:hadal/features/multiplayer/presentation/rank_emblem.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// This pilot and another one side by side.
 class ComparePilotsScreen extends ConsumerWidget {
-  const ComparePilotsScreen({super.key, required this.name});
+  const ComparePilotsScreen({
+    super.key,
+    required this.name,
+    required this.onChallenge,
+  });
   final String name;
+
+  /// One against one with this friend.
+  final VoidCallback onChallenge;
+
+  /// What this pilot can do now about the other one.
+  Widget _next(BuildContext context, WidgetRef ref) {
+    final home = friendsOnScreen(context, ref);
+    if (home == null || !home.named || home.blocked.contains(name)) {
+      return const SizedBox();
+    }
+    if (home.waiting.contains(name)) {
+      return Text('Friend request sent', style: HUi.body(12, color: HUi.mist));
+    }
+    final friend = home.isFriend(name);
+    return SizedBox(
+      width: 170,
+      child: ChunkyButton(
+        label: friend
+            ? 'CHALLENGE'
+            : home.asking.contains(name)
+            ? 'ACCEPT'
+            : 'ADD FRIEND',
+        icon: friend
+            ? Icons.sports_score_rounded
+            : Icons.person_add_alt_1_rounded,
+        tone: friend ? ChunkyTone.gold : ChunkyTone.teal,
+        height: 42,
+        fontSize: 13,
+        // Asking back is saying yes.
+        onTap: friend ? onChallenge : () => askFriend(context, ref, name),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -39,6 +78,7 @@ class ComparePilotsScreen extends ConsumerWidget {
                 ],
               ),
             ),
+            if (loaded.valueOrNull != null) _next(context, ref),
           ],
         ),
         const SizedBox(height: 10),

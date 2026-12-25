@@ -122,7 +122,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                     for (final (i, b) in Board.values.indexed) ...[
                       if (i > 0) const SizedBox(height: 8),
                       Expanded(
-                        child: _Choice(
+                        child: OnlineChoice(
                           b.label,
                           size: 14,
                           selected: b == ask.board,
@@ -148,7 +148,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                                     in BoardPeriod.values.indexed) ...[
                                   if (i > 0) const SizedBox(width: 8),
                                   Expanded(
-                                    child: _Choice(
+                                    child: OnlineChoice(
                                       p.label,
                                       size: 12,
                                       selected: p == ask.period,
@@ -201,42 +201,6 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
   }
 }
 
-class _Choice extends StatelessWidget {
-  const _Choice(
-    this.label, {
-    required this.size,
-    required this.selected,
-    required this.onTap,
-  });
-  final String label;
-  final double size;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    selected: selected,
-    child: HSurface(
-      cut: 8,
-      accent: selected ? HUi.teal : HUi.rim,
-      selected: selected,
-      dim: !selected,
-      onTap: selected ? null : onTap,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: Center(
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            label,
-            style: HUi.body(size, color: selected ? HUi.white : HUi.mist),
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
 class _Page extends StatelessWidget {
   const _Page(
     this.board,
@@ -278,26 +242,7 @@ class _Page extends StatelessWidget {
           child: Row(
             children: [
               Expanded(child: _mine()),
-              if (s.pages > 1) ...[
-                _turn(
-                  Icons.chevron_left_rounded,
-                  'Page before',
-                  s.page > 1 ? s.page - 1 : null,
-                ),
-                SizedBox(
-                  width: 96,
-                  child: Text(
-                    '${s.page} of ${s.pages}',
-                    textAlign: TextAlign.center,
-                    style: HUi.body(13),
-                  ),
-                ),
-                _turn(
-                  Icons.chevron_right_rounded,
-                  'Next page',
-                  s.page < s.pages ? s.page + 1 : null,
-                ),
-              ],
+              OnlinePager(s.page, s.pages, onPage: onPage),
             ],
           ),
         ),
@@ -352,19 +297,6 @@ class _Page extends StatelessWidget {
       ),
     );
   }
-
-  Widget _turn(IconData icon, String label, int? page) => Semantics(
-    button: true,
-    enabled: page != null,
-    label: label,
-    child: Opacity(
-      opacity: page == null ? 0.3 : 1,
-      child: IgnorePointer(
-        ignoring: page == null,
-        child: HIconButton(icon: icon, size: 34, onTap: () => onPage(page!)),
-      ),
-    ),
-  );
 
   Widget _column(Iterable<StandingRow> rows) => Column(
     children: [

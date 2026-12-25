@@ -17,6 +17,10 @@ Each release advances the integer build across all stages, including promotions.
 
 Before distribution, record changes and compatibility, run tests and check, build without overriding Flutter version flags, verify the package name, signature and version, then test an upgrade with existing progress. Archive the artifact and SHA-256 under its full version. Use a fresh build number even when reverting a released change. Keep server protocol compatibility separate from marketing versions.
 
+## 1.1.0-beta.41+42
+
+Private Android profile. Friends: add by pilot name, see who is here, invite into a private room, challenge to one against one, block. The home screen tells of requests and invites. Protocol `shelf-8.4`, unchanged, so versions 36 to 41 can still race online, but only this one shows invites.
+
 ## 1.1.0-beta.40+41
 
 Private Android profile. A tap on a pilot in the leaderboards shows both side by side, with the races flown together. Profiles show the place in the world by ranked points. Protocol `shelf-8.4`, unchanged, so versions 36 to 40 can still race online.
