@@ -843,3 +843,20 @@ Version 35 installed over version 10 on a Galaxy A07 with the same signature, it
 - Two laps, 1v1. The finish was 88.796 and 95.105 s, 1963 of 1963 frames equal at the friend, the race saved as private with two laps.
 
 Next: version 35 on the A56, then a room between both phones. The A07 needs its own mobile data for that, because the hotspot of a racing phone delays the other.
+
+## December 25 | Two real phones, six races
+
+Version 35 on the A56 (over 34, progress intact) and the A07. The developer entered the room of the A56 with the code and played six private races of one lap, all finished and saved. The A07 won five. Neither phone differed from the host in any of the twelve reports. Real network. The A56 was on mobile data. It is not recorded whether the A07 used its own or the hotspot of the A56.
+
+| Race | A56 input to screen p95 | A07 input to screen p95 | A56 / A07 download p95 | A56 / A07 visible freezes, longest |
+|---|---:|---:|---:|---|
+| 1 | 191 ms | 318 ms | 19 / 164 ms | 0 / 0, 35 ms |
+| 2 | 190 ms | 236 ms | 20 / 122 ms | 0 / 0, 33 ms |
+| 3 | 193 ms | 239 ms | 19 / 129 ms | 0 / 0, 34 ms |
+| 4 | 191 ms | 250 ms | 23 / 136 ms | 0 / 2, 132 ms |
+| 5 | 982 ms | 1000 ms | 806 / 522 ms | 2, 499 ms / 11, 496 ms |
+| 6 | 3117 ms | 3098 ms | 3000 / 2558 ms | 25, 8.8 s / 28, 8.9 s |
+
+In races 5 and 6 the way from the host to both phones became slow together. The host itself was even, at most 15 ms late, and the way to the host stayed under 175 ms. So the cause lies in the network between them, or in how the host's data waits there. Open until the network of the A07 is known and the case is measured again.
+
+The test script of this session took a picture of the A56 every few seconds and, by a wrong guess of its own, tapped the A56 once early in race 5. It cannot explain a slow download on both phones. It did not start the first race, the developer did.
