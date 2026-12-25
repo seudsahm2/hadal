@@ -795,3 +795,5 @@ The Multiplayer page has a new layout that never scrolls: Quick Battle, Practice
 Practice is one lap on the Sunlit Shelf against AI with the same fair ships as online. It can run while the search goes on. When the online race is ready, practice closes by itself, with anything on top of it. No advertisement can open during a search.
 
 Tested on three screen sizes, for the hand-over from practice, and for wait and ping against a real host on this computer. There is no Ranked button yet, because there is no rating. The next step is version 33 with a new deployment of the host.
+
+The full suite stopped the first release attempt before anything was deployed. A connection that died in the same moment as the first answer to a new search was ignored, and the phone showed a search without a connection. Fixed, with a test that fails without it. The in-memory connection of the rematch tests now delivers an answer after the message it answers, like a real one.

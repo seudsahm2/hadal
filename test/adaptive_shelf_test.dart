@@ -22,7 +22,7 @@ void main() {
       ..stage = BattleStage.failed;
     tester.element(find.byType(ShelfBattleScreen)).markNeedsBuild();
     await tester.pumpAndSettle();
-    expect(find.text('Name taken'), findsOneWidget);
+    expect(find.text('NAME TAKEN'), findsOneWidget);
     await tester.tap(find.text('RENAME & RETRY'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField), 'Rook');

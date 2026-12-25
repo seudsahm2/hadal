@@ -515,8 +515,8 @@ class BattleSession {
       return;
     }
     if (_final) return _hangUp();
-    if (_kept case final kept?) {
-      if (!kept.isCompleted) kept.complete(false);
+    if (_kept case final kept? when !kept.isCompleted) {
+      kept.complete(false);
       return;
     }
     if (_resumeKey == null ||

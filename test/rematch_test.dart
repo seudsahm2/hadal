@@ -24,6 +24,21 @@ class Wire implements WebSocket {
 
   late final Wire _far;
   final _inbox = StreamController<dynamic>(sync: true);
+
+  /// An answer sent while a message is still being read arrives after it, as
+  /// on a real connection.
+  final _waiting = <dynamic>[];
+  bool _delivering = false;
+  void _deliver(dynamic data) {
+    _waiting.add(data);
+    if (_delivering) return;
+    _delivering = true;
+    while (_waiting.isNotEmpty && !_inbox.isClosed) {
+      _inbox.add(_waiting.removeAt(0));
+    }
+    _delivering = false;
+  }
+
   @override
   int readyState = WebSocket.open;
   @override
@@ -33,7 +48,7 @@ class Wire implements WebSocket {
   @override
   void add(dynamic data) {
     if (readyState != WebSocket.open) throw StateError('closed');
-    if (_far.readyState == WebSocket.open) _far._inbox.add(data);
+    if (_far.readyState == WebSocket.open) _far._deliver(data);
   }
 
   @override
@@ -259,6 +274,22 @@ void main() {
     expect(await b.again(), isTrue);
     expect(b.session.names, ['PILOT0', 'PILOT1']);
     _until(t, () => t.pilots.every((p) => p.session.stage == .finished));
+  });
+
+  test('a connection that dies with the first answer ends the search', () async {
+    final (near, far) = Wire.pair();
+    final last = BattleSession(transport: _Direct(near));
+    final next = BattleSession();
+    addTearDown(next.dispose);
+    await last.join('');
+    last.stage = BattleStage.finished;
+    far.listen((data) {
+      if ((jsonDecode(data as String) as Map)['type'] != 'ready') return;
+      near.readyState = WebSocket.closed;
+      near._deliver(jsonEncode({'type': 'queued', 'count': 1}));
+    });
+    await next.continueFrom(last);
+    expect(next.stage, BattleStage.failed);
   });
 
   test('a rematch that began first wins over a late request', () async {
