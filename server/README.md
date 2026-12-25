@@ -69,13 +69,21 @@ Use the native Dart `BattleTransport` on a trusted development machine. Both req
 
 The host sends `queued`. Six seats start immediately. Four or five may wait 4.5 seconds for a full grid. Two or three can start after the oldest active entry has waited 25 seconds. A single seat waits for a second person. Closing a queued socket cancels that entry. Race setup sends `start` with a seed, seat index, roster size, simulation frequency and version. Every pilot uses Nami and the ROV-7 for the prototype.
 
-After assignment, prepare the scene and send `{"type":"loaded"}`. Every pilot has up to 60 seconds to load. The host waits for all seats before advancing the countdown. Send controls after assignment. Sequence numbers increase within the assigned seat. Higher samples replace analog inputs while pending taps and the latest optional move are saved for the next tick. The optional integer `move` follows FlightMove order from 0 through 4.
+After assignment, prepare the scene and send `{"type":"loaded"}`. Every pilot has up to 60 seconds to load. A phone that needs longer loses its seat, and the others race on. The host waits for all remaining seats before advancing the countdown. In a public race a pilot left alone before the start gets `queued` again on the same connection, with the time already waited. Send controls after assignment. Sequence numbers increase within the assigned seat. Higher samples replace analog inputs while pending taps and the latest optional move are saved for the next tick. The optional integer `move` follows FlightMove order from 0 through 4.
 
 ```json
 {"type":"input","seq":1,"steer":0.25,"climb":-0.1,"buttons":2}
 ```
 
 Both axes must be finite within −1 to +1. Button bits 1, 2, 4 and 8 mean boost, roll, use and special. Bit 16 holds the knife-edge control. The room drops unknown fields, replayed samples and invalid ranges. It neutralizes held controls after 15 ticks without input. The server takes 60 fixed steps per second, broadcasting one identical frame every three ticks and a final frame when everyone finishes. See `BattleRoom.takeFrame` for the current compact list fields.
+
+## Limits against misuse
+
+- The host computes speed, health, boost, cooldowns, hits and results. A phone sends only controls, and at most one of them counts per step. Only that one is recorded for the replay.
+- A connection may send 200 messages per second, with a reserve of 3,000 for the backlog after an outage. Beyond that it counts as leaving the race.
+- A pilot who breaks three public grids within ten minutes gets `{"type":"wait","seconds":n}` and may search again three minutes after the last one. Friends' rooms are not affected. The count lives in memory and ends with the host.
+- At most 32 sign-ins are checked at once. Others get 503 and try again.
+- `select * from race_pairs()` with the service role lists pilots who meet often in public races while the same one wins. It is a hint to look at the saved races, not proof, and nothing is punished automatically.
 
 ## Saved results
 
@@ -107,7 +115,7 @@ Check the attribution with `dart --packages=.dart_tool/package_config.json tools
 
 ## Remaining work
 
-- Add TLS, shared seat reservations across hosts, match IDs, session revocation checks, skill and latency matching, rate limits and bandwidth limits before remote use. Tickets and active seats are currently in memory on one host.
+- Add TLS, shared seat reservations across hosts, session revocation checks, skill and latency matching and limits per address before a public release. Tickets and active seats are currently in memory on one host.
 - The Shelf renderer now replays the confirmed control steps from the seed and reconciles hull state and order every frame. A pilot who was away gets the confirmed controls of the missed time, or of the whole race. See [the reconnect steps](../docs/MATCHMAKING.md).
 - Individual departures require every ready message to advertise `dnf: 1` and the start message to confirm it. Older rooms and pre-play departures retain cancellation. In live rooms `forfeit` applies only to its sender. Close 4001 signals leave, 4002 an unrecoverable client failure. A lost connection keeps its seat for 15 seconds without controls. The host sends each retirement in the affected frame as `retired: [[stepOffset, seat, isForfeit]]` with zero-based offsets. Replay applies it before that step. Hull finish time stays null for unplaced seats. Earned times survive subsequent departures. Ranked penalties remain undecided.
 - Keep the deterministic tests and the two-device internet release check distinct. There is no rating in this host.

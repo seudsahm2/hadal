@@ -57,9 +57,9 @@ Future<void> trial(int n, {bool disconnect = false}) async {
     await Future<void>.delayed(const Duration(milliseconds: 20));
     if (disconnect) {
       clients.first.dispose();
-      await until(() => clients.last.stage == BattleStage.failed);
+      await until(() => clients.last.stage == BattleStage.queued);
       check(clients.last.order.isEmpty, 'False result');
-      stdout.writeln('Disconnected pilot voided the room without a result.');
+      stdout.writeln('The pilot left alone on the grid searches on.');
       return;
     }
     final events = List.generate(n, (_) => <String>[]);

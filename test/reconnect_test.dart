@@ -221,8 +221,9 @@ void main() {
       await me.line.drop();
       await until(() => trial.logged('detached'));
       trial.steps(LocalRaceHost.holdSeconds * 60);
-      await until(() => other.session.stage == BattleStage.failed);
-      expect(other.session.error, contains('disconnected'));
+      // Nobody is left to race, so the other one searches on.
+      await until(() => other.session.stage == BattleStage.queued);
+      expect(other.session.count, 1);
     },
   );
 
@@ -412,10 +413,11 @@ void main() {
     final next = Phone(trial.host.port, me.pilot);
     addTearDown(next.session.dispose);
     await next.join();
-    await until(() => next.session.stage == BattleStage.queued);
-    await until(() => other.session.stage == BattleStage.failed);
-    expect(next.session.error, isEmpty);
-    expect(next.session.count, 1);
+    // Both look for a race again, and may well meet.
+    await until(() => next.session.count == 2);
+    await until(() => other.session.count == 2);
+    expect(next.session.stage, BattleStage.queued);
+    expect(other.session.stage, BattleStage.queued);
   });
 
   test('the newest phone of a pilot takes over, the old one is told', () async {

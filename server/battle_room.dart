@@ -178,6 +178,7 @@ class BattleRoom {
       members.contains(id) && !_departed.containsKey(id);
   bool forfeited(int seat) => _departed[members[seat]] ?? false;
   bool get empty => _departed.length == members.length;
+  int get staying => members.length - _departed.length;
 
   void depart(String id, {required bool forfeit}) {
     if (!participating(id) || finished) return;
@@ -222,7 +223,6 @@ class BattleRoom {
     }
     final sample = _Controls.parse(packet);
     if (sample == null || sample.seq <= _seen[seat]) return false;
-    _recording?._add(sim.ticks, seat, sample, null);
     final earlier = (_pending[seat]?.buttons ?? 0) & 15;
     _pending[seat] = _Controls(
       sample.seq,
@@ -240,6 +240,9 @@ class BattleRoom {
     for (final r in sim.racers) {
       final i = r.index, c = _pending.remove(i);
       if (c != null) {
+        // One control per step at most, however many arrive. A flood must not
+        // make the record too big to save.
+        _recording?._add(sim.ticks, i, c, null);
         _applied[i] = c.seq;
         _appliedAt[i] = sim.ticks + 1;
         _last[i] = sim.ticks;

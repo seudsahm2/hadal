@@ -1,0 +1,69 @@
+-- Only run with tools/test_database.ps1 in its new private cluster.
+\ir bootstrap.psql
+\ir ../migrations/001_hadal_schema.sql
+\ir ../migrations/20261218113440_guest_boundaries.sql
+\ir ../migrations/20261221195316_reserve_battle_names.sql
+\ir ../migrations/20261224143118_race_results.sql
+\ir ../migrations/20261224194559_race_counts.sql
+\ir ../migrations/20261225010005_race_pairs.sql
+
+insert into auth.users select ('00000000-0000-0000-0000-00000000000' || n)::uuid
+  from generate_series(1, 7) n;
+create function pg_temp.pilot(n integer) returns uuid language sql as
+  $$ select ('00000000-0000-0000-0000-00000000000' || n)::uuid $$;
+-- Saves one race. The pilots arrive in the given order; the last [quits] gave up.
+create function pg_temp.race(p_mode text, pilots integer[], quits integer default 0)
+returns void language sql as $$
+  select public.record_race(gen_random_uuid(), jsonb_build_object('mode', p_mode,
+    'outcome', 'finished', 'rules', 1, 'seed', 42, 'laps', 1, 'seats',
+    jsonb_agg(jsonb_strip_nulls(jsonb_build_object('seat', i - 1,
+      'pilot', pg_temp.pilot(pilots[i]), 'ship', 'rov7',
+      'status', case when i > cardinality(pilots) - quits then 'forfeit' else 'finished' end,
+      'place', case when i <= cardinality(pilots) - quits then i end,
+      'time', case when i <= cardinality(pilots) - quits then 50 + i end)))), 'inputs')
+  from generate_subscripts(pilots, 1) i $$;
+
+-- 1 always beats 2, who mostly gives up.
+select pg_temp.race('quick', array[1, 2], 1) from generate_series(1, 5);
+select pg_temp.race('quick', array[1, 2]) from generate_series(1, 2);
+-- 3 and 4 meet as often and share the wins.
+select pg_temp.race('quick', array[3, 4]) from generate_series(1, 4);
+select pg_temp.race('quick', array[4, 3]) from generate_series(1, 4);
+-- 5 beats 6 in a friends' room only.
+select pg_temp.race('private', array[5, 6]) from generate_series(1, 9);
+-- 7 beats 4 once.
+select pg_temp.race('quick', array[7, 4]);
+
+set role service_role;
+do $$
+declare r record;
+begin
+  if (select count(*) from public.race_pairs()) <> 1 then
+    raise exception 'pairs: %', (select jsonb_agg(p) from public.race_pairs() p);
+  end if;
+  select * into r from public.race_pairs();
+  if (r.winner, r.loser, r.races, r.wins, r.quits, r.duels, r.share)
+    is distinct from (pg_temp.pilot(1), pg_temp.pilot(2), 7::bigint, 7::bigint,
+      5::bigint, 7::bigint, 1.00) then
+    raise exception 'pair: %', r;
+  end if;
+  if exists (select 1 from public.race_pairs(14, 8)) then
+    raise exception 'too few meetings';
+  end if;
+end $$;
+reset role;
+
+-- A deleted account names nobody and does not break the report.
+delete from auth.users where id = pg_temp.pilot(2);
+do $$ begin
+  if exists (select 1 from public.race_pairs()) then raise exception 'deleted pilot'; end if;
+end $$;
+
+set role authenticated;
+do $$ begin
+  perform public.race_pairs();
+  raise exception 'a player may read the report';
+exception when insufficient_privilege then null;
+end $$;
+reset role;
+select 'race pairs passed' as result;

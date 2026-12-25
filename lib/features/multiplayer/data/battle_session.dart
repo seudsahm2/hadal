@@ -72,6 +72,9 @@ class BattleSession {
 
   /// Back in a race that ran on while the app was closed.
   bool returning = false;
+
+  /// The others left before the start, and the host looks for new rivals.
+  bool regrouped = false;
   bool _draining = false;
   int recoveries = 0;
   BattleStage stage = BattleStage.connecting;
@@ -570,8 +573,21 @@ class BattleSession {
         return _nameTaken();
       case 'denied':
         fail('Room unavailable. Check the code or ask for a new room.');
+      case 'wait':
+        final minutes = ((m['seconds'] as int) / 60).ceil();
+        fail(
+          'You left several races before the start. '
+          'Search again in $minutes ${minutes == 1 ? 'minute' : 'minutes'}.',
+        );
       case 'queued':
         _watchdog?.cancel();
+        if (stage == BattleStage.loading) {
+          // Everyone else left before the start, so that race is forgotten.
+          regrouped = true;
+          _loaded = false;
+          _resumeKey = null;
+          raceId = '';
+        }
         count = m['count'] as int;
         names = (m['names'] as List?)?.cast<String>() ?? const [];
         _abandoned = null;

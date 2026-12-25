@@ -660,3 +660,71 @@ Live database, approved by the developer. The migration is applied as 2026122416
 Version 24 (1.1.0-beta.23+24) is installed on the A56 as an upgrade over 23. It has not been opened yet.
 
 Next on the A56 with a real Google account: link the guest, check the save, sign out, sign in again.
+
+## December 24 | P06.4 results with rewards, titles and a rematch
+
+Live, with the migration `race_counts` (20261224194559) and versions 25 and 26.
+
+- **Results.** Every seat shows openings taken, hits, damage taken, breaches and guardian escapes. Titles go to the pilot who led a count. Lumens appear once the host has saved the race, and personal records are marked.
+- **Rematch.** The connection stays for 30 seconds. The race starts when everyone still there agrees, or at the end with at least two votes. Rematches are saved as private races, so friends cannot climb public records with them.
+- **Victory card.** A picture made on the phone, handed to Android's share sheet.
+- **Checked live.** Two scripted pilots raced and raced again. The A56 raced a scripted guest, voted for a rematch, raced again, and both races were saved with rewards. Sharing itself was not pressed.
+
+Hits are counted instead of accuracy, because pilots do not aim. The rank change belongs to P07.1 and P07.2, XP and unlocks to P07.4.
+
+Three cloud builds failed or never went live before this. `.dockerignore` hid a file the host needs. `test/host_image_test.dart` now follows the host's imports and fails before a release would.
+
+## December 24 | P03.3 the same race on every phone, proven live
+
+Phones and host replay the same confirmed controls. That is only exact if both compute the same numbers, and they did not.
+
+- **Measured.** Between this PC and the Linux host, 1098 of 1109 frames agreed. The first difference came at tick 1047 and was 0.000000000000014 units. The sine, cosine and arctangent of the operating system differ in the last digit.
+- **Cause removed.** `exact_math.dart` computes these three in Dart, bit for bit the same everywhere. A test fails if race code uses the system's version again. It costs about 10 ns per call.
+- **Rules number.** `race_rules.dart` holds a number that changes with every change to race results. It is part of the protocol, so a phone with other rules is asked to update instead of racing differently. Fingerprints of whole races fail when somebody forgets it.
+- **Watched.** At the end each phone tells the host at how many frames its race differed.
+
+Live after the release: 989 of 989 and 975 of 975 frames equal, and no difference in any A56 race. The plan asked for snapshots of every hull, pickup and projectile. They are not needed when the replay is exact, and would cost far more data.
+
+## December 24 | P01.6 one guardian for everyone
+
+Local. `predator.dart` holds what every predator shares: waking, warning, aiming, being hit, stun, bite and escape. The reef dragon is the first, and a second one exists only in a test to prove the class is enough.
+
+One recorded race with bites, dodges, stuns and escapes was played on a simulated phone with a steady line, with packets half a second and 1.2 seconds late, and with the connection lost at every encounter. Guardian and pilots were equal to the host at every step.
+
+## December 24 | The hotspot finding
+
+The scripted guest on the PC kept losing its connection whenever the A56 was touched during a race. Neither the host nor the game was the cause. The PC was online through the A56's own hotspot. For about nine seconds after a touch the phone delays every hotspot exchange by half a second and more, and long streams stall for five seconds, sometimes repeatedly for up to fifteen. An unrelated connection on the PC stalled in the same second, while loopback and the host stayed even. Two consequences: live races against a guest on this PC can show outages that players would not have, and a friend who plays through the hotspot of a phone that is racing will have them too.
+
+## December 25 | P05.3 a lost connection or a closed app returns to its race
+
+Released with versions 28 and 29. Protocol `shelf-5.2`.
+
+- **Fifteen seconds.** The host keeps the seat while the ship drifts without controls. The phone tries every second, several attempts at once. On return it gets everything it missed and replays it exactly. A whole race of six pilots is 37 KB.
+- **Closed app.** The phone remembers a running race for six minutes. After Android closes the app, the next start goes straight back, before the Daily Gift can appear.
+- **Result.** A pilot who is away when the race ends still gets the result, because seats stay for 15 seconds after the finish.
+- **Two phones.** The newest phone of a pilot takes over, and the old one is told.
+
+Faults found on the way, each with a test that fails without its fix:
+
+- A leave message could get lost, because the phone stopped reading before it closed the connection. The host then treated leaving as an outage.
+- A returning app got live frames before it had loaded, and reported "Race out of sync". Found on the A56, not in a test.
+- Popups and the start-up time used up the 15 seconds, so the return became automatic.
+
+Live on the A56 through the cloud host: Home for eight seconds, back within 1.5 seconds, won and saved. App force-stopped and reopened four seconds later: back in the race without a tap, finished in 48.685 s, saved, and 861 of 861 frames equal on the guest. The opponent was a scripted guest. Two real phones and a change from Wi-Fi to mobile data are still to be tried.
+
+One commit (0728d1d) was pushed with a failing test by mistake. It was fixed in the next one and never deployed.
+
+## December 25 | P05.4 limits against misuse
+
+Taken before P11.2, because the phone and the app build were busy with P05.3. Local results first, live check below.
+
+What a modified app can do is small by design: the host computes the race, and the phone only sends controls. The audit looked for what is left.
+
+- **Replay flood.** Every control was recorded, even if it was never used. Sending 200 per step made a record 32 times bigger, enough to pass the database's limit and lose the winner's result. Only the control used in a step is recorded now.
+- **Message flood.** 200 messages per second with a reserve of 3,000. A real phone sends at most 130, or a 15-second backlog of 1,950 at once. Both sides of that limit are tested.
+- **Nonsense.** 400 random and broken messages from one pilot changed nothing for the others.
+- **Leaving before the start.** One pilot could cancel the race of five others by leaving or by never loading. The others race on now, and a pilot left alone searches on by itself with the time already waited.
+- **Repeat offenders.** Three broken public grids in ten minutes mean a three-minute wait.
+- **Win trading.** `race_pairs` lists suspicious pairs for the developer. Applied live as migration 20261225010005. Players cannot call it. It lists nobody today.
+
+A cancelled grid is saved as void and pays nobody. Open: rank effects belong to P07.1, reports and appeals to P10 with a decision by the developer.

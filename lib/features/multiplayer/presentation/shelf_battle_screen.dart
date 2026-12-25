@@ -246,7 +246,8 @@ class _ShelfBattleScreenState extends State<ShelfBattleScreen>
       }
       if (s.stage == BattleStage.loading) {
         RunningRace.started();
-      } else if (s.stage == BattleStage.finished ||
+      } else if (s.stage == BattleStage.queued ||
+          s.stage == BattleStage.finished ||
           s.stage == BattleStage.failed) {
         RunningRace.over();
       }
@@ -340,6 +341,8 @@ class _ShelfBattleScreenState extends State<ShelfBattleScreen>
             ? (s!.host
                   ? 'Share your code. Start when your group is ready.'
                   : 'Waiting for the host to start.')
+            : count == 1 && s!.regrouped
+            ? 'The others left before the start. Looking for new rivals.'
             : count == 1
             ? 'A second pilot is needed. Invite friends using a room from the menu.'
             : 'Auto-start in ${left}s  •  ${s!.votes}/$count voted to start now',
@@ -825,7 +828,7 @@ class BattleLaunch extends StatelessWidget {
         : connected
         ? 'Diving in'
         : 'Connecting';
-    final note = session.returning
+    final note = session.returning || session.returnOnly
         ? 'Returning to your race'
         : ready
         ? 'Waiting for the other pilots'

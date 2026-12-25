@@ -26,6 +26,20 @@ class _Seat {
   bool loading = false;
 }
 
+/// Messages a connection may still send. A phone needs at most one per picture,
+/// and may send a long backlog at once after its network was gone.
+class _Allowance {
+  _Allowance(this._at);
+  static const _perSecond = 200, _most = 3000;
+  double _left = _most.toDouble();
+  int _at;
+  bool spend(int ticks) {
+    _left = math.min(_most.toDouble(), _left + (ticks - _at) * _perSecond / 60);
+    _at = ticks;
+    return --_left >= 0;
+  }
+}
+
 /// Pilots of a finished race who are still connected and may race again.
 class _Rematch {
   _Rematch(this.until);
@@ -65,6 +79,16 @@ class LocalRaceHost {
   /// Where results go. Without one, races are played but not saved.
   final RaceOutbox? outbox;
   final _matches = <BattleRoom, ({String id, String mode})>{};
+
+  /// Quick races and when their pilots were put together.
+  final _quick = <BattleRoom, int>{};
+
+  /// When a race could not start as planned because of this pilot.
+  final _broken = <String, List<int>>{};
+
+  /// This many within ten minutes, and the pilot waits before the next search.
+  static const brokenGrids = 3, gridWaitSeconds = 180;
+  int _verifying = 0;
 
   /// A fixed seed and time limit make tests repeatable. Real courses are
   /// always random.
@@ -219,11 +243,17 @@ class LocalRaceHost {
         }
         if (!validPilotName(name)) return _reply(req, 409);
       }
+      // Each one asks the project who the pilot is. Many at once must not take
+      // the running races down with them.
+      if (_verifying >= 32) return _reply(req, 503);
+      _verifying++;
       String? ticket;
       try {
         ticket = await gate.issue(bearer, name: name);
       } on NameTaken {
         return _reply(req, 409);
+      } finally {
+        _verifying--;
       }
       return _reply(req, ticket == null ? 401 : 200, ticket);
     }
@@ -360,8 +390,17 @@ class LocalRaceHost {
     if (back == null) {
       ws.add(jsonEncode({'type': 'hello', 'v': 1, 'lobby': 1}));
     }
+    final allowance = _Allowance(_ticks);
+    var refused = false;
     ws.listen(
       (data) {
+        if (refused) return;
+        if (!allowance.spend(_ticks)) {
+          refused = true;
+          _leave(id, ws, explicit: true);
+          ws.close(WebSocketStatus.policyViolation, 'Too many messages');
+          return;
+        }
         if (_stopping || data is! String || data.length > 512) return;
         Object? message;
         try {
@@ -394,6 +433,13 @@ class LocalRaceHost {
           if (message['back'] == 1) {
             // The app was closed during a race and only wants that one.
             ws.add(jsonEncode({'type': 'over'}));
+            _leave(id, ws);
+            ws.close(WebSocketStatus.normalClosure);
+            return;
+          }
+          final wait = message['invite'] == null ? _gridWait(id) : 0;
+          if (wait > 0) {
+            ws.add(jsonEncode({'type': 'wait', 'seconds': wait}));
             _leave(id, ws);
             ws.close(WebSocketStatus.normalClosure);
             return;
@@ -629,17 +675,38 @@ class LocalRaceHost {
     _clients[id] = ws;
   }
 
+  /// Seconds until this pilot may look for a public race again.
+  int _gridWait(String id) {
+    final ticks = _broken[id];
+    if (ticks == null || ticks.length < brokenGrids) return 0;
+    return math.max(0, (ticks.last - _ticks) ~/ 60 + gridWaitSeconds);
+  }
+
+  void _brokeGrid(String id) {
+    const window = 10 * 60 * 60;
+    _broken.removeWhere((_, ticks) => _ticks - ticks.last > window);
+    final ticks = _broken[id] ??= [];
+    ticks
+      ..removeWhere((t) => _ticks - t > window)
+      ..add(_ticks);
+  }
+
   void _depart(BattleRoom room, String id, {required bool forfeit}) {
-    if (!room.individualDnf || room.sim.ticks < 3) {
+    if (!room.individualDnf) {
       _end(room, 'disconnected');
       return;
     }
+    // No frame has left yet, so nobody has seen anything of the race.
+    final early = room.sim.ticks < 3;
+    if (early && _quick.containsKey(room)) _brokeGrid(id);
     room.depart(id, forfeit: forfeit);
     _loaded.remove(id);
     _forgetSeat(id);
     _trace(room, 'departed seat=${room.members.indexOf(id)} forfeit=$forfeit');
     // A pilot who already finished keeps the result after everyone has left.
-    if (room.empty && !room.sim.racers.any((r) => r.finished)) {
+    if (early
+        ? room.staying < 2
+        : room.empty && !room.sim.racers.any((r) => r.finished)) {
       _end(room, 'disconnected');
     }
   }
@@ -683,6 +750,8 @@ class LocalRaceHost {
       );
     }
     _trace(room, 'end=${reason ?? "finish"} order=${room.sim.order.join(",")}');
+    final met = _quick.remove(room);
+    final early = room.sim.ticks < 3;
     _loading.remove(room);
     final timing = _timing.remove(room);
     if (timing != null && reason == null && timingTrace != null) {
@@ -696,12 +765,21 @@ class LocalRaceHost {
         }
       }
     }
+    var requeued = false;
     for (final id in room.members) {
       if (!room.participating(id)) continue;
       _loaded.remove(id);
       _ready.remove(id);
       if (reason != null) {
         _forgetSeat(id);
+        if (met != null && early && !_stopping && _clients.containsKey(id)) {
+          // Left alone before the start through no fault of their own. The
+          // time already waited still counts.
+          _ready.add(id);
+          _queue.join(id, met * 1000 ~/ 60);
+          requeued = true;
+          continue;
+        }
         _cancelFor(id, reason);
         continue;
       }
@@ -714,6 +792,7 @@ class LocalRaceHost {
       }
       _offerRematch(room, id);
     }
+    if (requeued) _notifyQueue();
   }
 
   /// Also reached by a pilot who reconnects just after the finish.
@@ -797,6 +876,7 @@ class LocalRaceHost {
       _matches[room] = (id: newUuid(), mode: mode);
     }
     _loading[room] = _ticks;
+    if (mode == 'quick') _quick[room] = _ticks;
     _trace(
       room,
       'start seats=${seats.length} capable=${room.members.where(_capable.contains).length}',
@@ -857,9 +937,22 @@ class LocalRaceHost {
     for (final room in _rooms.toList()) {
       final pending = _loading[room];
       if (pending != null) {
-        if (!room.members.every(_loaded.contains)) {
-          if (_ticks - pending >= 60 * 60) _end(room, 'loading timeout');
-          continue;
+        final slow = room.members
+            .where((id) => room.participating(id) && !_loaded.contains(id))
+            .toList();
+        if (slow.isNotEmpty) {
+          if (_ticks - pending < 60 * 60) continue;
+          for (final id in slow) {
+            _cancelFor(id, 'loading timeout');
+            final socket = _clients[id];
+            if (socket == null) {
+              _depart(room, id, forfeit: false);
+            } else {
+              _leave(id, socket, explicit: true);
+              socket.close(WebSocketStatus.normalClosure);
+            }
+          }
+          if (!_rooms.contains(room)) continue;
         }
         _loading.remove(room);
       }
