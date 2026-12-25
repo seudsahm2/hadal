@@ -857,6 +857,6 @@ Version 35 on the A56 (over 34, progress intact) and the A07. The developer ente
 | 5 | 982 ms | 1000 ms | 806 / 522 ms | 2, 499 ms / 11, 496 ms |
 | 6 | 3117 ms | 3098 ms | 3000 / 2558 ms | 25, 8.8 s / 28, 8.9 s |
 
-In races 5 and 6 the way from the host to both phones became slow together. The host itself was even, at most 15 ms late, and the way to the host stayed under 175 ms. So the cause lies in the network between them, or in how the host's data waits there. Open until the network of the A07 is known and the case is measured again.
+In races 5 and 6 the way from the host to both phones became slow together. The host itself was even, at most 15 ms late, and the way to the host stayed under 175 ms. So the cause lies in the network between them, or in how the host's data waits there. The developer confirmed afterwards that the A07 was on the hotspot of the A56, so both phones shared one mobile connection, that this connection is very weak, and that nothing was being downloaded. The last race froze so badly that it felt unplayable. Postponed by the developer on 25 December, recorded under P05.1: race again with each phone on its own network, and find out whether old data piles up on a weak connection and could be left out.
 
 The test script of this session took a picture of the A56 every few seconds and, by a wrong guess of its own, tapped the A56 once early in race 5. It cannot explain a slow download on both phones. It did not start the first race, the developer did.
