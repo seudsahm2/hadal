@@ -297,6 +297,39 @@ void main() {
     agreed(trial);
   });
 
+  test('a restarted app that is too late joins no other race', () async {
+    final trial = await Trial.race(3);
+    final me = trial.phones.removeAt(0);
+    await me.killed();
+    await until(() => trial.logged('detached'));
+    Future<BattleSession> back() async {
+      final session = BattleSession(transport: me.line, returnOnly: true);
+      addTearDown(session.dispose);
+      await session.join(me.pilot);
+      await until(() => session.stage != BattleStage.connecting);
+      return session;
+    }
+
+    final inTime = await back();
+    expect(inTime.stage, BattleStage.loading);
+    expect(inTime.returning, isTrue);
+    inTime.setActivity(focused: false, hidden: true);
+    await me.line.drop();
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    trial.steps(LocalRaceHost.holdSeconds * 60);
+    expect(trial.logged('departed'), isTrue);
+    me.line.down = false;
+    final late = await back();
+    expect(late.stage, BattleStage.failed);
+    expect(late.error, contains('while you were away'));
+    // The next search is an ordinary one.
+    final next = BattleSession(transport: me.line);
+    addTearDown(next.dispose);
+    await next.join(me.pilot);
+    await until(() => next.stage == BattleStage.queued);
+    expect(next.count, 1);
+  });
+
   test(
     'two phones of one pilot do not take the seat from each other',
     () async {

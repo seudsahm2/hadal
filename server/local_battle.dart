@@ -390,7 +390,15 @@ class LocalRaceHost {
           deadline.cancel();
           // Looking for another race on the same connection.
           _leaveRematch(id);
-          if (!_backToRace(id)) _join(id, message, name);
+          if (_backToRace(id)) return;
+          if (message['back'] == 1) {
+            // The app was closed during a race and only wants that one.
+            ws.add(jsonEncode({'type': 'over'}));
+            _leave(id, ws);
+            ws.close(WebSocketStatus.normalClosure);
+            return;
+          }
+          _join(id, message, name);
         } else if (message['type'] == 'startNow' &&
             _ready.contains(id) &&
             _ticks - (_lastVote[id] ?? -60) >= 12) {

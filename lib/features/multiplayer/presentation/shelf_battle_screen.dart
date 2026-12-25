@@ -12,11 +12,20 @@ import 'package:hadal/features/multiplayer/data/battle_session.dart';
 import 'package:hadal/features/multiplayer/data/battle_transport.dart';
 import 'package:hadal/features/multiplayer/data/hadal_supabase_client.dart';
 import 'package:hadal/features/multiplayer/data/race_link.dart';
+import 'package:hadal/features/multiplayer/data/running_race.dart';
 import 'package:hadal/features/multiplayer/data/shelf_account.dart';
 import 'package:hadal/features/multiplayer/presentation/race_results.dart';
 
 class ShelfBattleScreen extends StatefulWidget {
-  const ShelfBattleScreen({super.key, this.connect, this.port = 8787});
+  const ShelfBattleScreen({
+    super.key,
+    this.connect,
+    this.port = 8787,
+    this.back = false,
+  });
+
+  /// Straight back to the race that ran when the app was closed.
+  final bool back;
   final Future<String?> Function()? connect;
   final int port;
   @override
@@ -129,6 +138,7 @@ class _ShelfBattleScreenState extends State<ShelfBattleScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (widget.back) scheduleMicrotask(() => _join(back: true));
   }
 
   @override
@@ -140,7 +150,6 @@ class _ShelfBattleScreenState extends State<ShelfBattleScreen>
       focused: focused,
       hidden: !focused && state != AppLifecycleState.inactive,
     );
-    if (state == AppLifecycleState.detached) s.dispose();
     _syncRefresh();
     if (focused && mounted) setState(() {});
   }
@@ -169,6 +178,7 @@ class _ShelfBattleScreenState extends State<ShelfBattleScreen>
     refresh?.cancel();
     _link.hold(false);
     session?.dispose();
+    RunningRace.over();
     super.dispose();
   }
 
@@ -185,14 +195,19 @@ class _ShelfBattleScreenState extends State<ShelfBattleScreen>
         ?.accessToken;
   }
 
-  Future<void> _join() async {
+  Future<void> _join({bool back = false}) async {
     final old = session;
     if (old != null &&
         old.stage != BattleStage.failed &&
         old.stage != BattleStage.finished) {
       return;
     }
-    final s = BattleSession(port: widget.port, pilotName: pilot, invite: mode);
+    final s = BattleSession(
+      port: widget.port,
+      pilotName: pilot,
+      invite: mode,
+      returnOnly: back,
+    );
     _follow(s);
     try {
       final kept = old != null && await s.continueFrom(old);
@@ -228,6 +243,12 @@ class _ShelfBattleScreenState extends State<ShelfBattleScreen>
           ..start();
       } else if (s.stage != BattleStage.queued) {
         elapsed.stop();
+      }
+      if (s.stage == BattleStage.loading) {
+        RunningRace.started();
+      } else if (s.stage == BattleStage.finished ||
+          s.stage == BattleStage.failed) {
+        RunningRace.over();
       }
       _syncRefresh();
       setState(() {});

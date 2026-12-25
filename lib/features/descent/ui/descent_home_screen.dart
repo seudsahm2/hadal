@@ -2,6 +2,7 @@ import '../render/frame_policy.dart';
 import '../render/graphics_settings.dart';
 import 'package:hadal/core/ui/tap_gate.dart';
 import 'package:hadal/features/multiplayer/presentation/shelf_battle_screen.dart';
+import 'package:hadal/features/multiplayer/data/running_race.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -78,7 +79,10 @@ class _DescentHomeScreenState extends ConsumerState<DescentHomeScreen>
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final p = ref.read(descentProgressProvider);
-      if (!p.introSeen) {
+      if (RunningRace.pending) {
+        // The gift can wait, the seat cannot.
+        _push(const ShelfBattleScreen(back: true));
+      } else if (!p.introSeen) {
         _push(const IntroScreen());
       } else if (p.giftAvailable(todayKey())) {
         _panel(const GiftPanel());

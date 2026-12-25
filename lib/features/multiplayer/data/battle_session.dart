@@ -25,10 +25,14 @@ class BattleSession {
   BattleSession({
     this.port = 8787,
     this.pilotName = '',
+    this.returnOnly = false,
     this.invite = '',
     BattleTransport? transport,
   }) : _transport = transport ?? BattleTransport(port);
   final String pilotName, invite;
+
+  /// Only back to the race that was running, never into a new one.
+  final bool returnOnly;
   final metrics = RaceMetrics();
   final agreement = RaceAgreement();
   final preview = SteeringPreview();
@@ -548,6 +552,7 @@ class BattleSession {
     if (pilotName.isNotEmpty) 'name': pilotName,
     if (invite.isNotEmpty) 'invite': invite,
     'left': ?_abandoned,
+    if (returnOnly) 'back': 1,
   });
 
   /// Consume one ordered host packet from the transport or a local replay.
@@ -579,6 +584,8 @@ class BattleSession {
           ..reset()
           ..start();
         _stage(BattleStage.queued);
+      case 'over':
+        fail('Your race ended while you were away.');
       case 'replaced':
         fail('Your pilot joined from another phone.');
       case 'start':

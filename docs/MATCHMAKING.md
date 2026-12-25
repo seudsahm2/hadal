@@ -37,7 +37,7 @@ A lost connection:
 4. The host answers with one `resumed` message. It holds the confirmed controls since that tick, with equal steps counted instead of repeated, and who left meanwhile. The newest frame follows. The phone replays this in a moment, without sounds for anything older than a second.
 5. After a finish every seat stays for the same 15 seconds, because the host cannot know whether the result arrived.
 
-A pilot whose app was closed uses Find Race. The host knows the pilot, sends the assignment with `back: 1`, and the whole race follows once the course is loaded. A pilot who chose Leave without a connection sends the old key as `left` with the next search, so the choice stands. A second connection of the same pilot replaces the first, which gets `replaced`. There is no pause, substitute bot, invulnerability or extra reward.
+A phone remembers that a race runs. If Android closes the app, the next start goes straight back and asks only for that race (`back: 1` on ready). The host answers `over` if there is nothing to go back to. Find Race works the same way, but looks for a new race then. The host knows the pilot, sends the assignment with `back: 1`, and the whole race follows once the course is loaded. A pilot who chose Leave without a connection sends the old key as `left` with the next search, so the choice stands. A second connection of the same pilot replaces the first, which gets `replaced`. There is no pause, substitute bot, invulnerability or extra reward.
 
 Run `dart --packages=.dart_tool/package_config.json tools/shelf_client_smoke.dart` for manual-clock loopback tests with test identities. These do not validate an internet host, production identity service or physical network change.
 
