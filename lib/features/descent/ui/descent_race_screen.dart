@@ -1031,10 +1031,8 @@ class _ToastLayerState extends State<_ToastLayer> {
   void _onToast() {
     final t = widget.hud.toast.value;
     if (t == null) return;
-    if (_current != null &&
-        _current!.big &&
-        !t.big &&
-        _timer?.isActive == true) {
+    final shown = _current;
+    if (shown != null && t.yieldsTo(shown) && _timer?.isActive == true) {
       return;
     }
     setState(() => _current = t);

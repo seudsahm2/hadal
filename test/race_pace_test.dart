@@ -221,6 +221,32 @@ void main() {
         expect(box.left, greaterThan(0));
       }
     }
+    // With something about to hit, the comparison waits and danger stays.
+    final me = game.sim.viewPilot!;
+    final shot = game.sim.shots.first
+      ..active = true
+      ..homing = true
+      ..owner = 0
+      ..target = me.index
+      ..age = 0
+      ..life = 3
+      ..y = me.y - 200
+      ..vy = me.vy + 600;
+    game.hud
+      ..placed = (by: 1, at: game.sim.time)
+      ..raceTime.value = 12.1;
+    await tester.pump();
+    expect(find.text('YOUR BEST   −0.31 s'), findsNothing);
+    expect(find.byIcon(Icons.keyboard_arrow_up_rounded), findsOneWidget);
+    shot.active = false;
+    await tester.pump();
+    const red = Color(0xffff5a4e);
+    game.hud.showToast('HULL CRITICAL', red, rank: ToastRank.danger);
+    await tester.pump();
+    game.hud.showToast('NEAR MISS', red, rank: ToastRank.info);
+    await tester.pump();
+    expect(find.text('HULL CRITICAL'), findsOneWidget);
+    expect(find.text('NEAR MISS'), findsNothing);
     // The last lap says so.
     game.sim.viewPilot!.y =
         game.sim.track.startY + game.sim.track.lapLength + 10;

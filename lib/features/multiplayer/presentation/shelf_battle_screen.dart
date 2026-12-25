@@ -14,6 +14,7 @@ import 'package:hadal/features/multiplayer/data/hadal_supabase_client.dart';
 import 'package:hadal/features/multiplayer/data/race_link.dart';
 import 'package:hadal/features/multiplayer/data/running_race.dart';
 import 'package:hadal/features/multiplayer/data/shelf_account.dart';
+import 'package:hadal/features/multiplayer/presentation/race_podium.dart';
 import 'package:hadal/features/multiplayer/presentation/race_results.dart';
 
 class ShelfBattleScreen extends StatefulWidget {
@@ -362,11 +363,15 @@ class _ShelfBattleScreenState extends State<ShelfBattleScreen>
 
     if (stage == BattleStage.finished) {
       return _Water(
-        child: RaceResults(
-          session: s!,
-          onAgain: () => _choose(private ? 'create' : ''),
-          onJoinRoom: () => _choose('join'),
-          onMenu: menu,
+        child: RaceEnding(
+          key: ObjectKey(s!.times),
+          session: s,
+          results: RaceResults(
+            session: s,
+            onAgain: () => _choose(private ? 'create' : ''),
+            onJoinRoom: () => _choose('join'),
+            onMenu: menu,
+          ),
         ),
       );
     }

@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
 /// Decides when the next picture may be drawn. Menus move slowly, so they get

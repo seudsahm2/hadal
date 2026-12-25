@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:hadal/features/descent/sim/descent_tuning.dart';
 import 'package:hadal/features/descent/sim/pilot_spec.dart';
 import 'package:hadal/features/descent/sim/race_entities.dart';
 import 'package:hadal/features/descent/sim/race_sim.dart';
@@ -220,16 +221,42 @@ class BattleSession {
   String resultTime(int i) {
     final t = times[i];
     if (t == null) return forfeits.contains(i) ? 'FORFEIT' : 'DNF';
-    // Show extra precision only for distinct crossings that look identical.
-    for (var digits = 3; digits <= 6; digits++) {
+    return '${t.toStringAsFixed(_digits(t))} s';
+  }
+
+  /// Extra precision only for distinct crossings that look identical.
+  int _digits(double t) {
+    for (var digits = 3; digits < 6; digits++) {
       final label = t.toStringAsFixed(digits);
       if (!times.any(
         (v) => v != null && v != t && v.toStringAsFixed(digits) == label,
       )) {
-        return '$label s';
+        return digits;
       }
     }
-    return '${t.toStringAsFixed(6)} s';
+    return 6;
+  }
+
+  double get _winning => times.whereType<double>().reduce(math.min);
+
+  /// Seconds behind the winner, for everyone who finished and did not win.
+  String? resultGap(int i) {
+    final t = times[i];
+    if (t == null || placeOf(i) == 1) return null;
+    return '+${(t - _winning).toStringAsFixed(_digits(t))} s';
+  }
+
+  /// A second place less than one ship behind.
+  static const photoSeconds =
+      2 * DescentTuning.podHalfSpan / DescentTuning.cruiseSpeed;
+
+  /// How narrowly the race was won, if it was that close. A tie is none.
+  String? get photoFinish {
+    final sorted = times.whereType<double>().toList()..sort();
+    if (sorted.length < 2) return null;
+    final margin = sorted[1] - sorted[0];
+    if (margin <= 0 || margin >= photoSeconds) return null;
+    return margin.toStringAsFixed(_digits(sorted[1]));
   }
 
   bool individualDnf = false;

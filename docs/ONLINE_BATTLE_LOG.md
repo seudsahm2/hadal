@@ -728,3 +728,38 @@ What a modified app can do is small by design: the host computes the race, and t
 - **Win trading.** `race_pairs` lists suspicious pairs for the developer. Applied live as migration 20261225010005. Players cannot call it. It lists nobody today.
 
 A cancelled grid is saved as void and pays nobody. Open: rank effects belong to P07.1, reports and appeals to P10 with a decision by the developer.
+
+## December 25 | P11.2 and P06.1 a cooler phone and a fuller race display
+
+Versions 30 and 31. Protocol `shelf-6.2`, unchanged by both parts.
+
+**Heat.** The game now hears Android's own heat status and draws less from "light" upward, before Android slows the processor. It draws more again only after 30 cooler seconds. The level reached is kept for the next race. When a race runs at 30 pictures per second, Flutter also draws the screen 30 times instead of 60, and menus rest after two seconds without a touch.
+
+CPU use of the whole app on the A56, 100% is one core. The phone was in Battery Saver in both versions.
+
+| Screen | Version 30 | Version 31 |
+|---|---|---|
+| Race | 117–130% | 102% |
+| Home | 100–106% | 75% |
+| Results | 57–59% | 20% |
+
+The version 31 values are one race and one or two short samples, so they show the direction and not an exact saving. A long soak is still P11.1, which the developer paused. The iPhone has no heat signal yet, because it cannot be tested here.
+
+**Display.** Seconds to the pilot ahead and behind, the connection with its delay, the comparison with the own best run at each quarter, and the final lap. Checked on three screen sizes in a test, and live on the A56 against a scripted guest: 1001 of 1001 frames equal, race saved.
+
+## December 25 | P06.2 and P06.3 warnings, watching rivals and the podium
+
+Version 32. Protocol `shelf-6.2`, unchanged. Tested locally, live check to follow.
+
+**Warnings.** What threatens the pilot now comes first. A race message can no longer replace a more important one, for example "NEAR MISS" over "HULL CRITICAL". While a guardian or a guided shot is about to hit, praise and time comparisons wait. With two guardians ahead, a stunned one used to hide the one still attacking. The place number turns green with an arrow up for a place won and amber for one lost. The line under a rival's name shows the hull that rival has left.
+
+**Watching.** A finished pilot used to stare at a parked ship until everyone was in. The camera now follows the best pilot still racing, changes with one button, and waits a moment at every finish. The dead controls disappear.
+
+**Podium.** The first three stand on the sea floor for five seconds or until a tap, while the reward is already being fetched. Results show the exact gap to the winner. A win by less than one ship length, 0.042 s at cruising speed, is called a photo finish.
+
+Faults found on the way, each with a test:
+
+- A pilot who crossed the line blinded or shocked kept the effect on screen until the results, because the timers of a finished ship stand still.
+- The race clock also stands still after the finish, so parts of the display did not change any more.
+
+The whole suite passes except the picture tools, which were not run.

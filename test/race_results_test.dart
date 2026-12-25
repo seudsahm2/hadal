@@ -11,6 +11,7 @@ import 'package:hadal/features/descent/ui/hadal_ui.dart';
 import 'package:hadal/features/multiplayer/data/battle_session.dart';
 import 'package:hadal/features/multiplayer/data/race_rewards.dart';
 import 'package:hadal/features/multiplayer/domain/race_awards.dart';
+import 'package:hadal/features/multiplayer/presentation/race_podium.dart';
 import 'package:hadal/features/multiplayer/presentation/shelf_battle_screen.dart';
 import 'package:hadal/features/multiplayer/presentation/victory_card.dart';
 import 'package:material_ui/material_ui.dart';
@@ -79,6 +80,7 @@ void main() {
     BattleSession session, {
     LoadRaceSummary? load,
     Size size = const Size(780, 360),
+    bool podium = false,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -103,6 +105,10 @@ void main() {
     state.session = session;
     tester.element(find.byType(ShelfBattleScreen)).markNeedsBuild();
     await tester.pump();
+    if (!podium && find.byType(RacePodium).evaluate().isNotEmpty) {
+      await tester.tap(find.byType(RacePodium));
+      await tester.pump();
+    }
     return sync;
   }
 
@@ -149,7 +155,7 @@ void main() {
       },
     );
     expect(find.text('Saving your race…'), findsOneWidget);
-    expect(find.textContaining('+'), findsNothing);
+    expect(find.text('Lumens'), findsNothing);
     await tester.pump(const Duration(milliseconds: 1100));
     expect(sync.calls, 0);
     expect(find.text('+60'), findsNothing);
@@ -225,6 +231,75 @@ void main() {
       await shot(tester, 'six-${size.width.toInt()}');
       await tester.pumpWidget(const SizedBox());
     }
+  });
+
+  testWidgets('The podium comes first and never holds anyone up', (
+    tester,
+  ) async {
+    var calls = 0;
+    for (final size in const [
+      Size(640, 320),
+      Size(780, 360),
+      Size(1024, 768),
+    ]) {
+      await open(
+        tester,
+        _Finished(pilots: 6),
+        size: size,
+        podium: true,
+        load: (_) async {
+          calls++;
+          return summary;
+        },
+      );
+      await tester.pump(const Duration(milliseconds: 1400));
+      expect(find.byType(RacePodium), findsOneWidget);
+      // Both winners stand on a first step, third place on its own.
+      expect(
+        tester
+            .widgetList<PlaceMedal>(find.byType(PlaceMedal))
+            .map((m) => m.place),
+        [1, 1, 3],
+      );
+      expect(find.text('+0.0001 s'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await shot(tester, 'podium-${size.width.toInt()}');
+      expect(calls, 1, reason: 'the reward is fetched meanwhile');
+      await tester.pump(RaceEnding.shown);
+      await tester.pump();
+      expect(find.byType(RacePodium), findsNothing);
+      expect(find.text('+60'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      calls = 0;
+    }
+    // Leaving during the podium leaves no timer behind.
+    await open(tester, _Finished(pilots: 2), podium: true);
+    expect(find.byType(RacePodium), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    // Nobody else finished: straight to the results.
+    final alone = _Finished(pilots: 2)..times = [null, 41.0];
+    await open(tester, alone, podium: true);
+    expect(find.byType(RacePodium), findsNothing);
+    expect(find.text('MENU'), findsOneWidget);
+  });
+
+  test('Gaps and photo finishes are exact', () {
+    final s = _Finished(pilots: 4)..times = [41.5, 41.4702, 44.0, null];
+    expect([for (var i = 0; i < 4; i++) s.resultGap(i)], [
+      '+0.030 s',
+      null,
+      '+2.530 s',
+      null,
+    ]);
+    expect(s.photoFinish, '0.030');
+    s.times = [41.0, 41.05];
+    expect(s.photoFinish, isNull, reason: 'more than one ship length');
+    s.times = [41.0, 41.0, 41.01];
+    expect(s.photoFinish, isNull, reason: 'a tie is a joint victory');
+    s.times = [41.0, 41.00002];
+    expect((s.photoFinish, s.resultGap(1)), ('0.00002', '+0.00002 s'));
+    s.times = [null, 41.0];
+    expect((s.photoFinish, s.resultGap(1)), (null, null));
   });
 
   testWidgets('An older host leaves out what it does not know', (tester) async {

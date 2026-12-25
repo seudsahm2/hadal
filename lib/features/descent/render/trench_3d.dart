@@ -842,7 +842,7 @@ class _Trench3D {
           continue;
         }
         if(d.kind==kRing){
-          shelf.boostLine(canvas,cam,d.y,track.rings[d.index],sim);
+          shelf.boostLine(canvas,cam,d.y,track.rings[d.index],g._focus().y,sim.time);
           continue;
         }
         if(shelf.environment(canvas,cam,d,sim))continue;
@@ -2119,7 +2119,7 @@ class _Trench3D {
     final h = g._viewH(r, alpha);
     if (!cam.project(x, y, h)) return;
     // Rivals sliding past the lens fade out instead of smearing across it.
-    final shipFade = g._shelf != null && r != sim.viewPilot && sim.viewPilot!=null ?
+    final shipFade = g._shelf != null && r != g._focus() && g.hasHuman ?
         ((cam.dz-163)/120).clamp(0.0,1.0) : ((cam.dz - 70) / 60).clamp(0.0, 1.0);
     if (shipFade <= 0) return;
 
@@ -2150,7 +2150,7 @@ class _Trench3D {
     final id = r.loadout.ship.id;
     final wasFar = _farLod[i] ?? false;
     final far = g._shelf!=null
-        ? (g.adaptive && g.policy.level>=3) || !(r == sim.viewPilot && (id == ShipId.rov7 || id == ShipId.shadowRay))
+        ? (g.adaptive && g.policy.level>=3) || !(r == g._focus() && (id == ShipId.rov7 || id == ShipId.shadowRay))
         : (wasFar ? px < _farLodPx + 15 : px < _farLodPx - 10);
     _farLod[i] = far;
     final model =
@@ -2218,15 +2218,20 @@ class _Trench3D {
     g._glow.flush(canvas);
 
     final tag = pv.tag;
-    if (g.battle != null && tag != null && r.cloakTimer<=0 && shipFade>.55 &&
+    if (g._shelf != null && tag != null && r.cloakTimer<=0 && shipFade>.55 &&
         cam.project(x,y,h+42*g._hullScale) && cam.dz>300 && cam.dz<1220) {
       final dx=cam.px-tag.width/2,dy=cam.py-tag.height;
       final box=Rect.fromLTWH(dx-6,dy-2,tag.width+12,tag.height+4);
       canvas.drawRRect(RRect.fromRectAndRadius(box,const Radius.circular(4)),
         _fill..shader=null..color=const Color(0xe0021523));
-      canvas.drawRect(Rect.fromLTWH(dx-3,box.bottom-1,tag.width+6,1.5),_fill..color=pv.color);
+      // The line under the name is the hull this pilot has left.
+      final left=r.breached?0.0:(r.hull/r.maxHull).clamp(0.0,1.0);
+      final line=Rect.fromLTWH(dx-3,box.bottom-1.5,tag.width+6,3);
+      canvas.drawRect(line,_fill..color=const Color(0xff31485a));
+      canvas.drawRect(Rect.fromLTWH(line.left,line.top,line.width*left,line.height),
+        _fill..color=left<.3?const Color(0xffff5a4e):pv.color);
       tag.paint(canvas,Offset(dx,dy));
-    } else if (g.battle==null && tag != null && cam.project(x, y, h + 44 * g._hullScale) && (g._shelf==null || cam.dz>340 && cam.dz<1220)) {
+    } else if (g._shelf==null && tag != null && cam.project(x, y, h + 44 * g._hullScale)) {
       tag.paint(canvas, Offset(cam.px - tag.width / 2, cam.py - tag.height));
     }
   }

@@ -16,12 +16,27 @@ Color pilotTint(RaceSim sim, Racer r) {
   return Color(rivals[r.index < sim.viewerSeat! ? r.index : r.index-1]);
 }
 
+/// How much a race message matters. A message never replaces one that matters
+/// more while that one is still shown.
+enum ToastRank { info, normal, danger }
+
 class HudToast {
-  const HudToast(this.id, this.text, this.color, {this.big = false});
+  const HudToast(
+    this.id,
+    this.text,
+    this.color, {
+    this.big = false,
+    this.rank = ToastRank.normal,
+  });
   final int id;
   final String text;
   final Color color;
   final bool big;
+  final ToastRank rank;
+
+  bool yieldsTo(HudToast shown) => rank == shown.rank
+      ? shown.big && !big
+      : rank.index < shown.rank.index;
 }
 
 class RailDot {
@@ -115,6 +130,10 @@ class DescentHudModel {
   final ValueNotifier<double> hull = ValueNotifier(1);
   final ValueNotifier<bool> breached = ValueNotifier(false);
   final ValueNotifier<bool> specialActive = ValueNotifier(false);
+
+  /// The own race is over. The clock stands still from here, so it cannot
+  /// tell the display to change.
+  final ValueNotifier<bool> finished = ValueNotifier(false);
   final ValueNotifier<String> modeLine = ValueNotifier('');
 
   /// Seconds to the pilots just ahead and just behind. Null when there is none.
@@ -143,7 +162,7 @@ class DescentHudModel {
     var pace = _pace;
     if (pace == null || !identical(pace.sim, sim)) {
       pace = _pace = RacePace(sim);
-      split = null;
+      split = placed = null;
       _quarter = 0;
       _gapsAt = -1;
     } else {
@@ -177,17 +196,29 @@ class DescentHudModel {
     );
   }
 
+  /// Something is about to hit the pilot. Whatever can wait stays silent.
+  bool danger = false;
+
+  /// The last change of place. [by] is positive for places won.
+  ({int by, double at})? placed;
+
   int _toastId = 0;
 
   String _lastToast = '';
   DateTime _lastToastAt = DateTime(2000);
 
-  void showToast(String text, Color color, {bool big = false}) {
+  void showToast(
+    String text,
+    Color color, {
+    bool big = false,
+    ToastRank rank = ToastRank.normal,
+  }) {
+    if (danger && rank == ToastRank.info) return;
     final now = DateTime.now();
     if (text == _lastToast && now.difference(_lastToastAt).inMilliseconds < 1500) return;
     _lastToast = text;
     _lastToastAt = now;
-    toast.value = HudToast(++_toastId, text, color, big: big);
+    toast.value = HudToast(++_toastId, text, color, big: big, rank: rank);
   }
 
   void sync(RaceSim sim) {
@@ -205,8 +236,18 @@ class DescentHudModel {
     ];
     if (!listEquals(dots, rail.value)) rail.value = dots;
     if (h == null) return;
+    // The first look at a race, also after a return to it, is no overtake.
+    final known = identical(_pace?.sim, sim);
     _followPace(sim, h);
+    if (known &&
+        sim.phase == RacePhase.racing &&
+        sim.time > 0 &&
+        !h.finished &&
+        h.place != place.value) {
+      placed = (by: place.value - h.place, at: sim.time);
+    }
     place.value = h.place;
+    finished.value = h.finished;
     boostMeter.value = (h.boostMeter * 20).floorToDouble() / 20;
     boosting.value = h.boosting;
     item.value = h.item;
@@ -242,6 +283,7 @@ class DescentHudModel {
       phase,
       outcome,
       gaps,
+      finished,
     ]) {
       n.dispose();
     }

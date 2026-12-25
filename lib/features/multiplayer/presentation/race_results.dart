@@ -99,8 +99,10 @@ class RaceResults extends StatelessWidget {
                                 color: won ? HUi.gold : HUi.white,
                               ),
                               const SizedBox(height: 4),
-                              const HLabel(
-                                'Sunlit Vortex Shelf  ·  1 lap  ·  Unranked',
+                              HLabel(
+                                s.photoFinish == null
+                                    ? 'Sunlit Vortex Shelf  ·  1 lap  ·  Unranked'
+                                    : 'Photo finish  ·  ${s.photoFinish} s',
                                 size: 10,
                               ),
                             ],
@@ -233,6 +235,14 @@ class _Standings extends StatelessWidget {
                           size: 16,
                           color: HUi.gold,
                           semanticLabel: 'Wants a rematch',
+                        ),
+                      ),
+                    if (s.resultGap(i) case final gap?)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 10),
+                        child: Text(
+                          gap,
+                          style: HUi.body(11, color: HUi.mist),
                         ),
                       ),
                     Text(

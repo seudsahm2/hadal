@@ -118,6 +118,31 @@ class _ShelfHudState extends State<_ShelfHud> {
     );
   }
 
+  Widget nextPilot() => Semantics(
+    button: true,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: game.watchNext,
+      child: Container(
+        height: 48,
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        decoration: BoxDecoration(
+          color: const Color(0xb5041b2a),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: ice.withValues(alpha: 0.45)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            label('NEXT PILOT', 11),
+            const SizedBox(width: 6),
+            const Icon(Icons.skip_next_rounded, size: 20, color: ice),
+          ],
+        ),
+      ),
+    ),
+  );
+
   Widget control(
     String title,
     IconData? icon,
@@ -261,6 +286,7 @@ class _ShelfHudState extends State<_ShelfHud> {
       child: AnimatedBuilder(
         animation: Listenable.merge([
           game.guardianCue,
+          game.watching,
           hud.raceTime,
           hud.place,
           hud.specialActive,
@@ -271,6 +297,7 @@ class _ShelfHudState extends State<_ShelfHud> {
           hud.hull,
           hud.phase,
           hud.gaps,
+          hud.finished,
         ]),
         builder: (_, child) {
           final active = hud.phase.value == RacePhase.racing;
@@ -286,8 +313,12 @@ class _ShelfHudState extends State<_ShelfHud> {
               break;
             }
           }
-          if (game.battle != null && pilot?.finished == true) {
-            warning = 'FINISHED   /   WAITING FOR RIVALS';
+          final over = game.battle != null && hud.finished.value;
+          final watched = over ? game.watching.value : null;
+          if (over) {
+            warning = watched == null
+                ? 'FINISHED'
+                : 'WATCHING   ${game.sim.racers[watched.seat].callsign.toUpperCase()}';
           }
           final lap = track?.lapAt(y) ?? 1;
           final laps = track?.laps ?? game.config.laps ?? 1;
@@ -307,8 +338,18 @@ class _ShelfHudState extends State<_ShelfHud> {
           final splitText = last != null && game.sim.time - last < 2.3
               ? 'LAP ${splits!.length}    ${(last - (splits.length > 1 ? splits[splits.length - 2] : 0)).toStringAsFixed(2)} s'
               : null;
+          final change = hud.placed;
+          final moved =
+              active && change != null && game.sim.time - change.at < 1.2
+              ? change
+              : null;
+          final placeColor = moved == null
+              ? Colors.white
+              : moved.by > 0
+              ? ice
+              : amber;
           final split = hud.split;
-          final paceText = active && split != null && game.sim.time - split.at < 2.3
+          final paceText = active && !hud.danger && split != null && game.sim.time - split.at < 2.3
               ? 'YOUR BEST   ${split.delta <= 0 ? '−' : '+'}${split.delta.abs().toStringAsFixed(2)} s'
               : null;
           final item = hud.item.value;
@@ -338,7 +379,25 @@ class _ShelfHudState extends State<_ShelfHud> {
                 child: IgnorePointer(
                   child: Row(
                     children: [
-                      label('${hud.place.value}', 31),
+                      Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          label('${hud.place.value}', 31, placeColor),
+                          if (moved != null)
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              bottom: -11,
+                              child: Icon(
+                                moved.by > 0
+                                    ? Icons.keyboard_arrow_up_rounded
+                                    : Icons.keyboard_arrow_down_rounded,
+                                size: 18,
+                                color: placeColor,
+                              ),
+                            ),
+                        ],
+                      ),
                       const SizedBox(width: 6),
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -407,7 +466,7 @@ class _ShelfHudState extends State<_ShelfHud> {
                             ),
                           ),
                         ),
-                        if (_held && !_consumed)
+                        if (_held && !_consumed && !over)
                           label(
                             _axis == 0
                                 ? 'SLIDE ROLL UP OR DOWN FOR HEIGHT'
@@ -420,6 +479,7 @@ class _ShelfHudState extends State<_ShelfHud> {
                         else if (paceText != null)
                           label(paceText, 11, split!.delta <= 0 ? ice : amber)
                         else if (active &&
+                            !hud.danger &&
                             pilot != null &&
                             pilot.cleanPasses >= 2)
                           label('CLEAN RUN  x${pilot.cleanPasses}', 10, ice)
@@ -460,7 +520,9 @@ class _ShelfHudState extends State<_ShelfHud> {
                   ],
                 ),
               ),
-              Positioned(
+              if (watched != null && watched.more)
+                Positioned(right: 15, bottom: 14, child: nextPilot()),
+              if (!over) Positioned(
                 left: 15,
                 bottom: 8,
                 child: Column(
@@ -492,7 +554,7 @@ class _ShelfHudState extends State<_ShelfHud> {
                   ],
                 ),
               ),
-              Positioned(
+              if (!over) Positioned(
                 right: 15,
                 bottom: 14,
                 child: Column(

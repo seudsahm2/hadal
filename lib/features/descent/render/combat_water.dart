@@ -725,24 +725,7 @@ extension _CombatWater on _Trench3D {
   // One warning for the most imminent guided volley. Keep the middle clear
   // and only show a threat while the shot is still closing on this pilot.
   void _incoming(Canvas c, Racer me, double w, double h) {
-    if (me.cloakTimer > 0 || me.aegisShatter > 0) return;
-    Shot? nearest;
-    var eta = .82;
-    for (final s in g.sim.shots) {
-      if (!s.active ||
-          !s.homing ||
-          s.target != me.index ||
-          s.owner == me.index) {
-        continue;
-      }
-      final gap = me.y - s.y, closing = s.vy - me.vy;
-      if (gap <= 0 || closing <= 0) continue;
-      final seconds = gap / closing;
-      if (seconds < eta && seconds < s.life - s.age) {
-        eta = seconds;
-        nearest = s;
-      }
-    }
+    final nearest = incomingShot(g.sim, me);
     if (nearest == null) return;
     final direction = ((nearest.x - me.x) / 140).clamp(-1.0, 1.0);
     final tint = me.shielded

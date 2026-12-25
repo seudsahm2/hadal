@@ -796,8 +796,8 @@ class _ShelfOcean {
       ..style = PaintingStyle.fill;
   }
 
-  void boostLine(Canvas cv, Cam3D c, double y, BoostRing ring, RaceSim sim) {
-    if (y < (sim.viewPilot?.y ?? c.y) + 12 ||
+  void boostLine(Canvas cv, Cam3D c, double y, BoostRing ring, double from, double time) {
+    if (y < from + 12 ||
         !c.project(ring.x, y, ring.h) ||
         c.dz > 1580) {
       return;
@@ -806,7 +806,7 @@ class _ShelfOcean {
     cv.save();
     cv.translate(c.px, c.py);
     cv.scale(c.ps);
-    final pulse = math.sin(sim.time * 5) * .5 + .5;
+    final pulse = math.sin(time * 5) * .5 + .5;
     for (final side in [-1.0, 1.0]) {
       final chevron = Path();
       for (var j = 0; j < 2; j++) {
