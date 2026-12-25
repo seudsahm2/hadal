@@ -27,6 +27,7 @@ class BattleLobby extends StatelessWidget {
     required this.onCreate,
     required this.onJoin,
     required this.onProfile,
+    required this.onLeaderboards,
     required this.onRetry,
     required this.onLeave,
   });
@@ -46,6 +47,7 @@ class BattleLobby extends StatelessWidget {
       onCreate,
       onJoin,
       onProfile,
+      onLeaderboards,
       onRetry;
   final VoidCallback onLeave;
 
@@ -143,7 +145,17 @@ class _Header extends StatelessWidget {
           ],
         ),
       ),
-      if (lobby.session == null)
+      if (lobby.session == null) ...[
+        Semantics(
+          button: true,
+          label: 'Leaderboards',
+          child: HIconButton(
+            icon: Icons.leaderboard_rounded,
+            size: 38,
+            onTap: lobby.onLeaderboards,
+          ),
+        ),
+        const SizedBox(width: 16),
         Semantics(
           button: true,
           label: 'Pilot profile',
@@ -175,6 +187,7 @@ class _Header extends StatelessWidget {
             ),
           ),
         ),
+      ],
     ],
   );
 }
@@ -296,6 +309,7 @@ class _Waiting extends StatelessWidget {
   /// What happens next. The host decides it, this only says it.
   String get _next {
     final s = session;
+    if (s.reconnecting) return 'Connection lost. Returning to the search…';
     if (s.startsIn case final left?) {
       return left > 0 ? 'Race starts in $left s' : 'Race starts now';
     }
@@ -307,7 +321,7 @@ class _Waiting extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = session;
-    final mayStart = s.count >= 2 && s.lobbyEnabled;
+    final mayStart = s.count >= 2 && s.lobbyEnabled && !s.reconnecting;
     final facts = [
       'Waiting ${clockText(lobby.waited.inSeconds)}',
       // Only what the host has seen lately, never a guess.
@@ -517,6 +531,8 @@ class _SearchStatusState extends State<SearchStatus> {
   Widget build(BuildContext context) {
     final s = widget.session;
     final text = switch (s.stage) {
+      BattleStage.queued when s.reconnecting =>
+        'Connection lost. Returning to the search…',
       BattleStage.queued when s.count > 1 =>
         '${s.count} pilots  ·  race starts in ${s.startsIn ?? 0} s',
       BattleStage.queued =>
@@ -531,7 +547,8 @@ class _SearchStatusState extends State<SearchStatus> {
           text,
           style: HUi.body(
             11,
-            color: s.stage == BattleStage.queued && s.count > 1
+            color:
+                s.stage == BattleStage.queued && s.count > 1 && !s.reconnecting
                 ? HUi.gold
                 : HUi.white.withValues(alpha: .8),
           ).copyWith(shadows: const [Shadow(blurRadius: 5)]),

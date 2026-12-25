@@ -240,6 +240,31 @@ Future<String> _summary(ProjectAuth project, String token, String race) async {
   }
 }
 
+/// Keeps a test pilot off the leaderboards, from before the first race on.
+Future<void> _hide(ProjectAuth project, String token, String name) async {
+  final id = await project.verify(token);
+  final http = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+  try {
+    final req = await http.postUrl(
+      project.origin.resolve('/rest/v1/battle_names?on_conflict=pilot_id'),
+    );
+    req.headers.set('apikey', project.publishableKey);
+    req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+    req.headers.set('Prefer', 'resolution=merge-duplicates,return=minimal');
+    req.headers.contentType = ContentType.json;
+    req.write(
+      jsonEncode({'pilot_id': id, 'display_name': name, 'listed': false}),
+    );
+    final res = await req.close().timeout(const Duration(seconds: 12));
+    await res.drain<void>();
+    if (res.statusCode >= 300) {
+      throw HttpException('Hiding the test pilot returned ${res.statusCode}');
+    }
+  } finally {
+    http.close(force: true);
+  }
+}
+
 Future<void> _runPeer({
   _DropOnce? drop,
   String invite = '',
@@ -260,6 +285,7 @@ Future<void> _runPeer({
       );
   final token = account ?? await guest(project);
   if (token == null) throw StateError('Test sign-in failed.');
+  await _hide(project, token, client.pilotName);
   try {
     final clock = Stopwatch()..start();
     RaceSim? sim;

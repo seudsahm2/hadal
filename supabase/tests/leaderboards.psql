@@ -1,0 +1,181 @@
+-- Only run with tools/test_database.ps1 in its new private cluster.
+\ir bootstrap.psql
+\ir ../migrations/001_hadal_schema.sql
+\ir ../migrations/20261218113440_guest_boundaries.sql
+\ir ../migrations/20261221195316_reserve_battle_names.sql
+\ir ../migrations/20261224143118_race_results.sql
+\ir ../migrations/20261224155115_cloud_saves.sql
+\ir ../migrations/20261224163040_delete_account.sql
+\ir ../migrations/20261224194559_race_counts.sql
+\ir ../migrations/20261225010005_race_pairs.sql
+\ir ../migrations/20261225082633_ratings.sql
+\ir ../migrations/20261225121526_rank_progress.sql
+\ir ../migrations/20261225133240_pilot_profile.sql
+\ir ../migrations/20261225141004_leaderboards.sql
+
+create function public.pilot(n integer) returns uuid language sql immutable as
+  $$ select ('00000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid $$;
+insert into auth.users select public.pilot(n) from generate_series(1, 40) n;
+insert into public.battle_names select public.pilot(n), 'Pilot' || lpad(n::text, 2, '0')
+  from generate_series(1, 39) n;
+
+-- p_first beat p_second at p_at.
+create function public.race(p_first integer, p_second integer, p_time numeric default 50,
+  p_at timestamptz default now(), p_mode text default 'quick', p_rules integer default 4,
+  p_laps integer default 1, p_hits integer default 0, p_ship text default 'rov7')
+returns void language plpgsql as $$
+declare v_id uuid := gen_random_uuid();
+begin
+  perform public.record_race(v_id, jsonb_build_object('mode', p_mode,
+    'outcome', 'finished', 'rules', p_rules, 'seed', 42, 'laps', p_laps, 'seats',
+    jsonb_build_array(
+      jsonb_build_object('seat', 0, 'pilot', public.pilot(p_first), 'ship', p_ship,
+        'status', 'finished', 'place', 1, 'time', p_time, 'stats', jsonb_build_object(
+          'passes', 0, 'hits', p_hits, 'taken', 0, 'breaches', 0, 'escapes', 0)),
+      jsonb_build_object('seat', 1, 'pilot', public.pilot(p_second), 'ship', 'manta',
+        'status', 'finished', 'place', 2, 'time', 90))), 'inputs');
+  update public.races set recorded_at = p_at where id = v_id;
+end $$;
+-- Reads a board the way the app does.
+create function public.board(n integer, p_board text, p_period text default 'all',
+  p_page integer default 1) returns jsonb language plpgsql as $$
+declare v jsonb;
+begin
+  perform set_config('request.jwt.claim.sub', coalesce(public.pilot(n)::text, ''), true);
+  perform set_config('request.jwt.claim.role', 'authenticated', true);
+  set local role authenticated;
+  v := public.leaderboard(p_board, p_period, 4, p_page);
+  reset role;
+  return v;
+end $$;
+-- "1Pilot01=3 2Pilot02=1"
+create function public.lines(v jsonb) returns text language sql as $$
+  select coalesce(string_agg((r ->> 'place') || (r ->> 'name') || '=' || (r ->> 'value'),
+    ' ' order by i), '')
+  from jsonb_array_elements(v -> 'rows') with ordinality x(r, i) $$;
+create function public.same(p_what text, p_got text, p_want text) returns void
+language plpgsql as $$
+begin
+  if p_got is distinct from p_want then
+    raise exception '%: got %, expected %', p_what, p_got, p_want;
+  end if;
+end $$;
+
+do $$
+declare
+  v jsonb;
+  v_week timestamptz := date_trunc('week', now() at time zone 'utc') at time zone 'utc';
+  v_month timestamptz := date_trunc('month', now() at time zone 'utc') at time zone 'utc';
+begin
+  -- Nobody has raced.
+  perform public.same('empty', public.board(1, 'wins')::text,
+    '{"me": null, "page": 1, "rows": [], "pages": 1, "listed": true}'::jsonb::text);
+
+  -- Two share the first place, so the next one is third.
+  perform public.race(2, 9), public.race(2, 9), public.race(1, 9), public.race(1, 9),
+    public.race(3, 9, p_hits => 7);
+  -- Races with friends and cancelled races do not count.
+  perform public.race(4, 9, 20, p_mode => 'private', p_hits => 50) from generate_series(1, 5);
+  perform public.record_race(gen_random_uuid(), jsonb_build_object('mode', 'quick',
+    'outcome', 'void', 'reason', 'restart', 'rules', 4, 'seed', 7, 'laps', 1, 'seats',
+    (select jsonb_agg(jsonb_build_object('seat', i, 'pilot', public.pilot(i + 1),
+      'ship', 'dart', 'status', 'void')) from generate_series(0, 1) i)), null);
+  v := public.board(3, 'wins');
+  perform public.same('wins', public.lines(v), '1Pilot01=2 1Pilot02=2 3Pilot03=1');
+  perform public.same('own line', (v -> 'me')::text, '{"page": 1, "place": 3, "value": 1}');
+  perform public.same('marked', (select string_agg(r ->> 'name', ' ')
+    from jsonb_array_elements(v -> 'rows') r where (r ->> 'me')::boolean), 'Pilot03');
+  perform public.same('hits', public.lines(public.board(3, 'hits')), '1Pilot03=7');
+  if v::text like '%0000-0000%' then raise exception 'pilot ids got out'; end if;
+
+  -- Best times: one lap, the rules of the app, with the ship of that race.
+  perform public.race(5, 9, 41.236, p_ship => 'viper'), public.race(5, 9, 44),
+    public.race(6, 9, 41.244), public.race(7, 9, 30, p_rules => 3),
+    public.race(8, 9, 31, p_laps => 2);
+  v := public.board(5, 'time');
+  perform public.same('times', public.lines(v), '1Pilot05=41.24 1Pilot06=41.24 '
+    || '3Pilot01=50.00 3Pilot02=50.00 3Pilot03=50.00 6Pilot09=90.00');
+  perform public.same('ship', v -> 'rows' -> 0 ->> 'ship', 'viper');
+
+  -- Periods begin at the same moment for everyone.
+  delete from public.races;
+  perform public.race(1, 9, p_at => v_week), public.race(2, 9, p_at => v_week - interval '1 second'),
+    public.race(3, 9, p_at => v_month), public.race(4, 9, p_at => v_month - interval '1 second');
+  if public.lines(public.board(9, 'wins', 'week')) not like '%Pilot01=1%'
+    or public.lines(public.board(9, 'wins', 'week')) like '%Pilot02%'
+    or public.lines(public.board(9, 'wins', 'month')) not like '%Pilot03=1%'
+    or public.lines(public.board(9, 'wins', 'month')) like '%Pilot04%'
+    or jsonb_array_length(public.board(9, 'wins') -> 'rows') <> 4 then
+    raise exception 'periods';
+  end if;
+
+  -- Pages of ten, with equal pilots always in the same order.
+  delete from public.races;
+  update public.battle_names set display_name = 'Aaron' where pilot_id = public.pilot(23);
+  perform public.race(24 - n, 39) from generate_series(1, 23) n;
+  v := public.board(15, 'wins');
+  perform public.same('own page', (v ->> 'page') || (v ->> 'pages') || (v -> 'me' ->> 'page'), '132');
+  perform public.same('shared place', v -> 'me' ->> 'place', '1');
+  perform public.same('steady pages', (select string_agg(r ->> 'name', '' order by p, i)
+      from generate_series(1, 3) p,
+        jsonb_array_elements(public.board(1, 'wins', 'all', p) -> 'rows') with ordinality x(r, i)),
+    'Aaron' || (select string_agg('Pilot' || lpad(n::text, 2, '0'), '' order by n)
+      from generate_series(1, 22) n));
+  perform public.same('beyond the end', public.board(1, 'wins', 'all', 99) ->> 'page', '3');
+  perform public.same('before the start', public.board(1, 'wins', 'all', -5) ->> 'page', '1');
+  perform public.same('not on it', public.board(30, 'wins') ->> 'me', null);
+  -- Without a name there is nothing to show or hide.
+  perform public.same('no name', public.board(40, 'wins') ->> 'listed', null);
+
+  -- Points need the five placement races.
+  perform public.race(1, 2, p_mode => 'ranked') from generate_series(1, 4);
+  perform public.same('placement', public.lines(public.board(1, 'points')), '');
+  perform public.race(1, 2, p_mode => 'ranked');
+  v := public.board(1, 'points');
+  perform public.same('points', (select string_agg(r ->> 'name', ' ')
+    from jsonb_array_elements(v -> 'rows') r), 'Pilot01 Pilot02');
+  perform public.same('as in the profile', v -> 'me' ->> 'value',
+    (select round(rating)::text from public.pilot_ratings where pilot_id = public.pilot(1)));
+end $$;
+
+-- A pilot hides with the same table access the app has, and only themselves.
+begin;
+select set_config('request.jwt.claim.sub', public.pilot(1)::text, true) as sub,
+  set_config('request.jwt.claim.role', 'authenticated', true) as role \gset
+set local role authenticated;
+update public.battle_names set listed = false;
+commit;
+do $$
+declare v jsonb := public.board(1, 'points');
+begin
+  perform public.same('hidden', (select string_agg(display_name, ' ')
+    from public.battle_names where not listed), 'Pilot01');
+  perform public.same('left the board', (select string_agg(r ->> 'place', '') || (v ->> 'listed')
+    || coalesce(v ->> 'me', '-') from jsonb_array_elements(v -> 'rows') r), '1false-');
+  -- The host saves the name before every race and must not undo it.
+  insert into public.battle_names (pilot_id, display_name) values (public.pilot(1), 'Renamed')
+    on conflict (pilot_id) do update set display_name = excluded.display_name;
+  perform public.same('still hidden', public.board(1, 'points') ->> 'listed', 'false');
+
+  -- A deleted account leaves the boards, the rival keeps the race.
+  delete from auth.users where id = public.pilot(3);
+  if public.lines(public.board(9, 'wins', 'all', 1)) like '%Pilot03%' then
+    raise exception 'deleted pilot';
+  end if;
+
+  begin
+    perform public.board(1, 'money');
+    raise exception 'unknown board allowed';
+  exception when invalid_parameter_value then null; end;
+  begin
+    perform public.board(1, 'wins', 'decade');
+    raise exception 'unknown period allowed';
+  exception when invalid_parameter_value then null; end;
+  begin
+    perform public.board(null, 'wins');
+    raise exception 'signed out allowed';
+  exception when insufficient_privilege then null; end;
+  if has_function_privilege('anon', 'public.leaderboard(text, text, integer, integer)', 'execute')
+  then raise exception 'too much access'; end if;
+end $$;
+\echo 'Leaderboard checks passed'

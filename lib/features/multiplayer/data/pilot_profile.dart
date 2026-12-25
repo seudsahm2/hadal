@@ -31,7 +31,7 @@ class PilotProfile {
         breaches: json['breaches'] as int,
         escapes: json['escapes'] as int,
       ),
-      ship = _ship(json['ship']),
+      ship = shipNamed(json['ship']),
       rating = switch (json['rating']) {
         final Map<String, dynamic> r => ProfileRating.fromJson(r),
         _ => null,
@@ -96,7 +96,7 @@ class PastRace {
   PastRace.fromJson(Map<String, dynamic> json)
     : mode = json['mode'] as String,
       at = DateTime.parse(json['at'] as String),
-      ship = _ship(json['ship']),
+      ship = shipNamed(json['ship']),
       place = json['place'] as int?,
       time = (json['time'] as num?)?.toDouble(),
       points = json['points'] as int?,
@@ -122,7 +122,8 @@ class PastRace {
   };
 }
 
-ShipSpec? _ship(Object? id) =>
+/// Null for a ship this app does not know.
+ShipSpec? shipNamed(Object? id) =>
     ShipSpec.all.where((s) => s.id.name == id).firstOrNull;
 
 final pilotProfileProvider = FutureProvider.autoDispose<PilotProfile>((

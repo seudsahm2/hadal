@@ -1070,3 +1070,28 @@ Left open on purpose: showing a profile to others needs visibility controls firs
 Version 39 is installed over 38 on the A56 (SHA-256 `DE41588A190C6BD866346D3CE443B5A7788C912201E777FC72675574F83A2C73`), progress kept. The profile was opened there and shows the pilot's saved races, the same numbers as the database.
 
 Next: the lost Ranked search from the open question above, then P07.3, the leaderboards.
+
+## December 25 | A lost connection no longer ends a search, leaderboards
+
+**The open question above is answered (P04.3).** Races and private rooms had a key to come back with. A public search had none, so a single drop ended it, in Quick Battle and in Ranked. Now the host gives every search a key.
+
+- For a minute the place is kept with the time already waited. An absent pilot is not counted and not matched. If the race was found just before the drop, the same key opens the race.
+- The lobby shows "Connection lost. Returning to the search…" and no START NOW until it is back. After the minute the pilot is told to search again.
+- An app that stays hidden for five seconds leaves the search, so nobody is matched with a phone in a pocket, and returns to it when opened within the minute.
+- Older apps get no key and behave as before. Older hosts give none to new apps.
+
+Tests: `test/search_return_test.dart` with nine cases, one new case in `test/background_test.dart`, 119 affected tests. Eight deliberate faults were put in. One was missed at first: a forgotten old search could have reset the ship of a pilot in a private room. The new ninth case covers it.
+
+**Leaderboards (P07.3).** The new button beside the pilot name opens them. Ranked points, wins, best time over one lap and hits landed. Except for points, each for this week, this month or all time. Ten pilots on a page, and the own place is always shown and leads to its page.
+
+- `leaderboard` works everything out from the saved races and answers with names and numbers, never with a pilot id. Weeks and months begin at the same moment for everyone, in UTC.
+- Races with friends do not count, because friends could let each other win. Points need the five placement races, times compare only under the rules of the app, and equal values share a place.
+- A pilot can hide with one tap. The choice is kept with the name in the database and survives a new name.
+- Scripted test guests now hide themselves before their first race. The 183 earlier ones were hidden in the live database once, chosen by anonymous account and the name pattern of the tool.
+- Live as 20261225141004 with the fingerprint of the tested function. Read as the pilot of the A56 it answers place 1 with 25 wins and 39.90 s. The other four private-room wins of the profile are rightly missing.
+
+Tests: the database test `leaderboards`, where 13 deliberate faults were each caught after two gaps in the test were closed, all database tests, and `test/leaderboard_test.dart` on three screen sizes.
+
+**Known limit.** With 100,000 races and 20,000 pilots on this PC, a board of all time takes 0.7 to 1.5 seconds and a week 0.1. Before there are that many races, the totals need a table of their own. Today there are fewer than 200.
+
+Next: the host with the search fix, version 40 on the phone, then P07.5.
