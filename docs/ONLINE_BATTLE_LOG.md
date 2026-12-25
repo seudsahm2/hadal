@@ -1031,3 +1031,5 @@ Tests: ranks, results and lobby on three screen sizes, and the database. They fo
 Open in P07.2: champion badges and season history come with the seasons of P12.1.
 
 Next: version 38 for the phone, then P07.4, the pilot profile.
+
+Version 38 is installed over 37 on the A56 (SHA-256 `236B3F40186A34EF9CD3940CD0C0DB3B2B28769BBDDCE886A242B3DC0070966D`), not opened yet.
