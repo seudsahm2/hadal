@@ -50,8 +50,12 @@ void main() {
         final bytes = File('assets/models/ships_lod/$id.$lod.glb').readAsBytesSync();
         final j = glbJson(bytes);
         expect(instancedVerts(j), lessThan(budget[lod]!));
-        expect(j['textures'], isNull, reason: 'paint is baked to vertex colour');
         final m = await ShipModel.parse(bytes);
+        if (m is PaintedHull) {
+          expect(j['textures'], hasLength(1), reason: 'one sheet, so one draw call');
+        } else {
+          expect(j['textures'], isNull, reason: 'paint is baked to vertex colour');
+        }
         expect(m.length, closeTo((j['extras'] as Map)['length'] as num, 1e-9));
         expect(m.exhausts.length % 3, 0);
         expect(m.exhausts, isNot(same(ShipModel.jetExhausts)), reason: 'thruster sockets found');
@@ -68,6 +72,13 @@ void main() {
     for (final s in ShipId.values) {
       expect(File(shipModelAsset(s)).existsSync(), isTrue, reason: '$s race');
       expect(File(shipModelAsset(s, showcase: true)).existsSync(), isTrue, reason: '$s show');
+    }
+  });
+
+  test('ship 1 is the painted hull of the logo', () async {
+    for (final lod in budget.keys) {
+      final m = await ShipModel.parse(File('assets/models/ships_lod/rov7_tidelance.$lod.glb').readAsBytesSync());
+      expect(m, isA<PaintedHull>());
     }
   });
 

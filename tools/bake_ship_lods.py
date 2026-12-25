@@ -1,4 +1,7 @@
-"""Bake the 8 v3 ship GLBs into renderer-ready LODs (Phase V3-2, part 1).
+"""Bake the designer ship GLBs into renderer-ready LODs (Phase V3-2, part 1).
+
+Ships 1 and 2 have builders of their own (tools/shipyard and
+tools/build_shadow_ray.py) and are left out here.
 
 The game draws ships with a CPU-lit software renderer (render/ship_model.dart),
 so the designer hulls (12-36k verts, 4-9 tiled 2K textures, ability VFX meshes)
@@ -42,16 +45,9 @@ REGISTRY = os.path.join(ROOT, 'assets', 'models', 'glb_registry.g.json')
 # racing cheap on low-end phones.
 BUDGETS = {'far': 2200, 'race': 6500, 'show': 16000}
 
-# Hulls built from many thin parts (the ROV's open frame) collapse into a
-# blob at 6.5k; they get a larger race budget (one such ship ~ +3k verts).
-RACE_BUDGET_OVERRIDE = {'tier1_rov7_reef_striker': 9500}
-FAR_BUDGET_OVERRIDE = {'tier1_rov7_reef_striker': 3200}
-
 # Hull length in model units after normalisation (old jet = 11.8). Heavier
 # classes read a touch bigger on track; sim hitboxes are separate.
 TARGET_LEN = {
-    'tier1_rov7_reef_striker': 11.0,
-    'tier2_uaf9_shadow_ray': 11.4,
     'tier3_vx1_abyssal_viper': 11.6,
     'tier4_s12_barracuda': 12.2,
     'tier5_kr5_crimson_mako': 12.4,
@@ -268,7 +264,7 @@ def bake(ship_id, src_path, vfx_names, lod):
     def mesh_verts(mi):
         return sum(j['accessors'][p['attributes']['POSITION']]['count'] for p in j['meshes'][mi]['primitives'])
     total = sum(mesh_verts(mi) * c for mi, c in uses.items())
-    budget = {'race': RACE_BUDGET_OVERRIDE, 'far': FAR_BUDGET_OVERRIDE}.get(lod, {}).get(ship_id, BUDGETS[lod])
+    budget = BUDGETS[lod]
 
     def keep_for(scale):
         out = {}
@@ -445,6 +441,8 @@ def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     total = 0
     for m in reg['models']['ships']:
+        if m['id'] not in TARGET_LEN:
+            continue
         src = os.path.join(ROOT, m['master_path'])
         if not os.path.exists(src):
             src = os.path.join(ROOT, m['runtime_path'])

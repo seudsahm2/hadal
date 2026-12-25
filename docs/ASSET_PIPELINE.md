@@ -142,18 +142,41 @@ canonical IDs, and `schema_version: 3` on every file.
 
 ## 10. Ship LODs (`tools/bake_ship_lods.py` → `assets/models/ships_lod/`)
 
-### Sunlit Shelf submarines and guardian
+### Ship 1, the ship of the logo (`tools/shipyard/`)
 
-The first two hulls use separate procedural sources. Run these commands from the project root with NumPy and Pillow installed.
+ROV-7 is the ship of `branding/hadal-master.png`. Its shape, paint, light and reflections are measured from that picture through the picture's own camera, so the model and the logo match. It needs NumPy, SciPy and Pillow, and moderngl for the studio pictures (`pip install --target build/pylib moderngl`).
 
 ```sh
-python tools/build_reef_striker.py
-python tools/render_reef_striker.py
+python tools/shipyard/build.py rov7 paint      # paint the parts (all, or only the ones named)
+python tools/shipyard/build.py rov7 light      # read the light and the mirrors of the logo, put the sheet together
+python tools/shipyard/build.py rov7 models     # write show, race and far
+python tools/shipyard/build.py rov7 portrait   # draw assets/images/ship_rov7_tidelance.png
+python tools/shipyard/build.py rov7 proof      # draw what the game must match (test/support/hulls)
+flutter test test/painted_hull_test.dart test/ship_lod_test.dart test/engine_wash_test.dart
+```
+
+| File | What it holds |
+|---|---|
+| `rov7_shape.py` | The surfaces, the places on the paint sheet, the drawing order and the mounts |
+| `rov7_paint.py` | The paint of every part, and which parts take it from the logo |
+| `logo.py`, `paint.py`, `forge.py` | Reading the logo, the paint sheet, the shape tools |
+| `studio.py` | True pictures of the hull with a depth buffer |
+| `export.py` | The three game models |
+
+The model carries one paint sheet and its light (`extras.painted`). `render/painted_hull.dart` draws every triangle twice in one call: what the gloss mirrors, then the paint over it. Paint alpha is the cover, so clear alpha means a mirror. Light and mirrors depend only on how a surface stands to the eye, so no light is worked out in the game. Parts are ordered by planes (`cut`), not by their distance; `when` draws a group only from one side. A hull like this costs about a third of the old one per frame.
+
+A new hull needs its own `<name>_shape.py` and `<name>_paint.py`. Keep about 12 units from bow to stern, +Z forward, +Y up, and the mounts `Socket_Camera_Cockpit`, `Socket_Thruster_Left/Right`, `Socket_Wingtip_Left/Right` and the ship's own special.
+
+### Ship 2 and the guardian
+
+```sh
+python tools/build_shadow_ray.py
+python tools/render_shadow_ray.py
 python tools/build_guardian_skin.py
 flutter test test/ship_lod_test.dart test/reef_striker_test.dart test/sunlit_shelf_test.dart test/descent_render_snapshot_test.dart
 ```
 
-The first two commands generate three meshes and one dock portrait per submarine. Keep `rov7_tidelance` and `uaf9_shadow_ray` mapped to the existing ship IDs. Future submarines should use the same approximately 12-unit bow-to-stern length, +Z forward and +Y up. The Shelf renderer applies the 1.6× multiplier once to all racers. Use the same shaft coordinates for rotor pivots, exhaust sockets and the offline portrait.
+The first two commands make the three meshes and the portrait of `uaf9_shadow_ray`. The Shelf renderer applies the 1.6� multiplier once to all racers. Use the same shaft coordinates for rotor pivots, exhaust sockets and the offline portrait.
 
 The third command bakes the tileable skin for the Reef Dragon. Its geometry and jaw hinges live in `render/reef_guardian.dart`. The simulation owns the den, warning, strike and recovery state. For reproducible captures, the Shadow Ray encounter test uses seed 11.
 

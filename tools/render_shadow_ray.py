@@ -4,21 +4,21 @@ This is a build-time software renderer. The in-race mesh stays fully 3D.
 import math
 import numpy as np
 from PIL import Image
-from build_reef_striker import make,finish,OUT,ids,axle
+from build_shadow_ray import make,finish,OUT,ID,AXLE
 
 def unit(v):
     return v/np.maximum(np.linalg.norm(v,axis=-1,keepdims=True),1e-9)
 
-def draw(azimuth, elevation, file,ray):
+def draw(azimuth, elevation, file):
     v=unit(np.array([math.sin(azimuth),elevation,math.cos(azimuth)]))
     x=unit(np.cross(v,[0,1,0]))
     up=np.cross(x,v)
     matrix=np.stack((x,-up,v))
     width,height=2048,1280
     layers=[]
-    for (group,m),(p,t,n) in make(2,ray).items():
+    for (group,m),(p,t,n) in make(2).items():
         p=np.asarray(p)
-        if group!='keel':p+=np.array([int(group.split('_')[1])*axle(ray),-.09,-5.83])
+        if group!='keel':p+=np.array([int(group.split('_')[1])*AXLE,-.09,-5.83])
         layers.append((p@matrix.T,t,np.asarray(n),m))
     pp=np.concatenate([p for p,_,_,_ in layers])
     scale=.922*min(width/np.ptp(pp[:,0]),height/np.ptp(pp[:,1]))
@@ -56,12 +56,12 @@ def draw(azimuth, elevation, file,ray):
         pos=np.c_[(np.c_[xp,y]-[width/2,height/2])/scale+mid,z]@matrix
         xx,hh,zz=pos.T
         N=unit(normal[y,xp])
-        ids=mats[y,xp]
-        colors=np.asarray(list(finish.values()))[ids]
+        kind=mats[y,xp]
+        colors=np.asarray(list(finish.values()))[kind]
         base=colors[:,:3]**1.55
         metal,rough=colors[:,3],colors[:,4]
-        def material(m):return ids==list(finish).index(m)
-        ceramic=material('Cobalt' if ray else 'Porcelain')
+        def material(m):return kind==list(finish).index(m)
+        ceramic=material('Cobalt')
         glass=material('Sapphire')
         # Paint cut lines, anti-slip pads, a racing stripe and inspection marks
         # in hull coordinates. The primer stays visible at the panel edges.
@@ -71,16 +71,14 @@ def draw(azimuth, elevation, file,ray):
         seam=np.abs((zz+hh*.19+.14)%1.54-.77)
         paint((seam<.013)|(band(hh-.083,.012)),[.022,.039,.055])
         paint(band(hh-.018,.054),[.056,.075,.088])
-        paint((lateral>2.3)&band(zz+2.44,.067),[.98,.53,.06] if ray else [.94,.092,.009])
+        paint((lateral>2.3)&band(zz+2.44,.067),[.98,.53,.06])
         paint((lateral>2.3)&band(zz+2.22,.027),[.088,.10,.114])
         paint((hh>1.68)&band(zz-.4,.031),[.025,.036,.046])
-        for i,line in enumerate(['1110111','1010101','1010111','1010001','1110111'] if ray else ['1110111','1010001','1010010','1010100','1110100']):
+        for i,line in enumerate(['1110111','1010101','1010111','1010001','1110111']):
             for j,ink in enumerate(line):
                 if ink=='1':
-                    if ray:
-                        mask=material('Carbon')&(lateral>3.1)&band(zz-.63-j*.119,.061)&band(hh+.04+i*.079,.04)
-                        base[mask]=[.63,.74,.91]
-                    else:paint((lateral>1.85)&band(zz-.63-j*.119,.061)&band(hh-.69+i*.079,.04),[.008,.023,.039])
+                    mask=material('Carbon')&(lateral>3.1)&band(zz-.63-j*.119,.061)&band(hh+.04+i*.079,.04)
+                    base[mask]=[.63,.74,.91]
         ao=np.zeros(len(xp))
         for j in range(20):
             a=j*2.399963
@@ -121,5 +119,5 @@ def draw(azimuth, elevation, file,ray):
     Image.fromarray(pix.clip(0,255).astype(np.uint8)).save(file)
 
 if __name__=='__main__':
-    for ray in [False,True]:draw(.91,.51,OUT.parents[1]/'images'/f'ship_{ids[ray]}.png',ray)
+    draw(.91,.51,OUT.parents[1]/'images'/f'ship_{ID}.png')
 

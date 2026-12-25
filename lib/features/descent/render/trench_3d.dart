@@ -2109,7 +2109,7 @@ class _Trench3D {
   final List<double> _mp = [0, 0, 0];
 
   // Keep the simulation and the other oceans at their authored scale.
-  double get modelScale => 7.0 * g._hullScale;
+  double get modelScale => g._modelScale;
 
   /// On-screen hull length (px) around which the far LOD switches.
   static const double _farLodPx = 150;

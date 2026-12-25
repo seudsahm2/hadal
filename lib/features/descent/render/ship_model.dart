@@ -11,6 +11,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart' show rootBundle;
 
+part 'painted_hull.dart';
+
 /// Anything that can project a point in track space (x lateral, y along the
 /// course, h altitude) to the screen. Results land in [px], [py], [ps]
 /// (pixels per world unit) and [dz] (view depth).
@@ -158,7 +160,6 @@ class _Mat {
   bool doubleSided = false;
   // Small coplanar panels may request a sort offset in local model units.
   double relief = 0;
-  bool ceramic = false;
   bool satin = false;
   bool accent = false;
   bool fx = false;
@@ -312,12 +313,14 @@ class ShipModel {
   }
 
   static Future<ShipModel> parse(Uint8List bytes) async {
-    final m = ShipModel._();
     final bd = ByteData.sublistView(bytes);
     final jsonLen = bd.getUint32(12, Endian.little);
     final j =
         jsonDecode(utf8.decode(bytes.sublist(20, 20 + jsonLen)))
             as Map<String, dynamic>;
+    final extras = j['extras'];
+    final painted = extras is Map ? extras['painted'] as Map<String, dynamic>? : null;
+    final m = painted == null ? ShipModel._() : PaintedHull._(painted);
     final bin = 20 + jsonLen + 8;
     final views = (j['bufferViews'] as List).cast<Map<String, dynamic>>();
     final accs = (j['accessors'] as List).cast<Map<String, dynamic>>();
@@ -399,7 +402,6 @@ class ShipModel {
       final n = mat.name;
       if (mj['extras'] case {'relief': num relief}) {
         mat.relief=relief.toDouble();
-        mat.ceramic=n=='Porcelain';
         mat.satin=true;
       }
       // Team-colour parts: the jet's neon/visor, and the v3 hulls' cyan
@@ -414,8 +416,9 @@ class ShipModel {
       m._mats.add(mat);
     }
 
-    // Texture atlas: brightened albedo on top, a white patch below for untextured materials.
-    const texS = 256.0;
+    // A painted hull brings its sheet; the others get theirs brightened, with
+    // a white patch below for untextured materials.
+    const texS = _texS;
     ui.Image? tex;
     final images =
         (j['images'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
@@ -425,52 +428,15 @@ class ShipModel {
       final img = images[textures.first['source'] as int];
       final v = views[img['bufferView'] as int];
       final off = bin + ((v['byteOffset'] as int?) ?? 0);
+      final size = painted == null ? texS.toInt() : null;
       final codec = await ui.instantiateImageCodec(
         bytes.sublist(off, off + (v['byteLength'] as int)),
-        targetWidth: texS.toInt(),
-        targetHeight: texS.toInt(),
+        targetWidth: size,
+        targetHeight: size,
       );
       tex = (await codec.getNextFrame()).image;
     }
-    final rec = ui.PictureRecorder();
-    final c = ui.Canvas(rec);
-    if (tex != null) {
-      c.drawImageRect(
-        tex,
-        ui.Rect.fromLTWH(0, 0, tex.width.toDouble(), tex.height.toDouble()),
-        const ui.Rect.fromLTWH(0, 0, texS, texS + 2),
-        ui.Paint()
-          ..filterQuality = ui.FilterQuality.medium
-          ..colorFilter = const ui.ColorFilter.matrix([
-            _texK,
-            0,
-            0,
-            0,
-            0,
-            0,
-            _texK,
-            0,
-            0,
-            0,
-            0,
-            0,
-            _texK,
-            0,
-            0,
-            0,
-            0,
-            0,
-            1,
-            0,
-          ]),
-      );
-    }
-    c.drawRect(
-      const ui.Rect.fromLTWH(0, texS + 2, texS, 8),
-      ui.Paint()..color = const ui.Color(0xFFFFFFFF),
-    );
-    m.atlas = rec.endRecording().toImageSync(texS.toInt(), texS.toInt() + 10);
-    tex?.dispose();
+    m.atlas = painted == null ? _brightened(tex) : tex!;
     const whiteU = texS / 2, whiteV = texS + 6;
 
     // Nodes.
@@ -607,7 +573,11 @@ class ShipModel {
           }
         }
         for (var i = 0; i < count; i++) {
-          if (mat.textured) {
+          if (painted != null) {
+            uv
+              ..add(tv[i * 2] * m.atlas.width)
+              ..add(tv[i * 2 + 1] * m.atlas.height);
+          } else if (mat.textured) {
             uv
               ..add(tv[i * 2].clamp(0.0, 1.0) * (texS - 1))
               ..add(tv[i * 2 + 1].clamp(0.0, 1.0) * (texS - 1));
@@ -625,6 +595,9 @@ class ShipModel {
           tri.add(vStart + k);
         }
         m._insts.add(_Inst(ni, matI, vStart, count, tStart, ind.length ~/ 3));
+        if (m is PaintedHull) {
+          m._addPatch(p['extras'] as Map<String, dynamic>, ni, tStart, ind.length ~/ 3);
+        }
       }
     }
     final vN = pos.length ~/ 3;
@@ -687,7 +660,6 @@ class ShipModel {
         m._clips.entries.where((e) => e.key.startsWith('Swim_')).firstOrNull?.value;
 
     // Baked v3 hulls carry their normalised length.
-    final extras = j['extras'];
     if (extras is Map && extras['length'] is num) {
       m.length = (extras['length'] as num).toDouble();
     }
@@ -709,6 +681,7 @@ class ShipModel {
       if (name.contains('Thruster') || name.contains('Exhaust')) ex.addAll(p);
     }
     if (ex.isNotEmpty) m.exhausts = ex;
+    if (m is PaintedHull) m._finish();
     return m;
   }
 
@@ -850,17 +823,36 @@ class ShipModel {
     }
   }
 
-  /// Draws one ship. Returns false if it was too close to the camera to draw.
-  bool draw(ui.Canvas canvas, TrackProjector cam, ShipPose pose, ShipLook look) {
-    // Rough near/size checks on the ship centre.
-    if (!cam.project(pose.x, pose.y, pose.h)) return false;
-    final reach = length * 0.55 * pose.scale;
-    if (cam.dz - reach < cam.near) return false;
-    final pxLen = length * pose.scale * cam.ps;
-    final detail = pxLen > 90;
+  static const double _texS = 256;
 
-    _evaluate(pose);
+  static ui.Image _brightened(ui.Image? tex) {
+    final rec = ui.PictureRecorder();
+    final c = ui.Canvas(rec);
+    if (tex != null) {
+      c.drawImageRect(
+        tex,
+        ui.Rect.fromLTWH(0, 0, tex.width.toDouble(), tex.height.toDouble()),
+        const ui.Rect.fromLTWH(0, 0, _texS, _texS + 2),
+        ui.Paint()
+          ..filterQuality = ui.FilterQuality.medium
+          ..colorFilter = const ui.ColorFilter.matrix([
+            _texK, 0, 0, 0, 0, //
+            0, _texK, 0, 0, 0, //
+            0, 0, _texK, 0, 0, //
+            0, 0, 0, 1, 0, //
+          ]),
+      );
+    }
+    c.drawRect(
+      const ui.Rect.fromLTWH(0, _texS + 2, _texS, 8),
+      ui.Paint()..color = const ui.Color(0xFFFFFFFF),
+    );
+    tex?.dispose();
+    return rec.endRecording().toImageSync(_texS.toInt(), _texS.toInt() + 10);
+  }
 
+  /// Writes where the pose puts the model into [_poseM].
+  Float64List _place(ShipPose pose) {
     // Pose matrix: world = T * Yaw * Pitch * Roll * Scale * Axis(model→world).
     // World components are (x, depth, h); model is (X right, Y up, Z nose).
     final cy = math.cos(pose.yaw), sy = math.sin(pose.yaw);
@@ -882,7 +874,7 @@ class ShipModel {
     (zx, zy) = (zx * cy + zy * sy, zy * cy - zx * sy);
     final k = pose.scale;
     final kz = k * pose.stretchZ;
-    final pm = _poseM
+    return _poseM
       ..[0] = xx * k
       ..[1] = xy * k
       ..[2] = xh * k
@@ -895,6 +887,20 @@ class ShipModel {
       ..[9] = pose.x
       ..[10] = pose.y
       ..[11] = pose.h;
+  }
+
+  /// Draws one ship. Returns false if it was too close to the camera to draw.
+  bool draw(ui.Canvas canvas, TrackProjector cam, ShipPose pose, ShipLook look) {
+    // Rough near/size checks on the ship centre.
+    if (!cam.project(pose.x, pose.y, pose.h)) return false;
+    final reach = length * 0.55 * pose.scale;
+    if (cam.dz - reach < cam.near) return false;
+    final pxLen = length * pose.scale * cam.ps;
+    final detail = pxLen > 90;
+
+    _evaluate(pose);
+
+    final pm = _place(pose);
 
     // Lighting setup (world space).
     const lx = -0.36, ly = -0.42, lh = 0.83; // key: above, behind-left
@@ -998,14 +1004,6 @@ class ShipModel {
 
         // Baked hull paint (accent parts take the team colour as-is).
         var vbr = br, vbg = bg, vbb = bb;
-        if (mat.ceramic) {
-          // Contrast trim on the pump nacelles remains visible from chase view.
-          if (px.abs()>1.6 && (pz+2.46).abs()<.14) {
-            vbr=.84;
-            vbg=.13;
-            vbb=.025;
-          }
-        }
         if (vcol != null && !(mat.accent && look.teamAccent)) {
           vbr *= vcol[v * 3];
           vbg *= vcol[v * 3 + 1];

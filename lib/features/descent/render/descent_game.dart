@@ -330,6 +330,9 @@ class DescentGame extends FlameGame with KeyboardEvents {
 
   // Shared by the player and every rival, including future hulls.
   double get _hullScale => _shelf == null ? 1.0 : _shelfHullScale;
+
+  /// Track units per model unit of a ship.
+  double get _modelScale => 7.0 * _hullScale;
   // Keep physics at 60Hz. Fade distant scenery first if presentation
   // cannot keep up. Recovery is deliberately slower than reduction.
   double _shelfLoad = 0;
@@ -1670,6 +1673,7 @@ class DescentGame extends FlameGame with KeyboardEvents {
   };
 
   double _bubbleClock = 0;
+  int _washTurn = 0;
 
   /// Bubbles from engines, wing tips, seabed vents and arches; fish schools
   /// scatter from passing jets.
@@ -1761,6 +1765,7 @@ class DescentGame extends FlameGame with KeyboardEvents {
     _bubbleClock += dt;
     if (_bubbleClock < 1 / 40) return;
     _bubbleClock = 0;
+    _washTurn++;
     for (var i = 0; i < sim.racers.length; i++) {
       final r = sim.racers[i];
       if (!_onScreen(r.y)) continue;
@@ -1780,9 +1785,14 @@ class DescentGame extends FlameGame with KeyboardEvents {
       } else if (r.hullCritical && (_clock * 7 + i).floor() % 3 == 0) {
         fx.emit(r.x, r.y, count: 1, color: const Color(0xFFFFC27A), speed: 180, life: 0.35, size: 3, drag: 2);
       }
+      // The engines' wash, shed by one exhaust after the other.
+      final out = ShipModel.cached(shipModelAsset(r.loadout.ship.id, far: true))?.exhausts ?? ShipModel.jetExhausts;
+      final e = _washTurn % (out.length ~/ 3) * 3;
+      final roll = _viewRoll(r), k = _modelScale;
+      fx.emitH = r.h + (out[e + 1] * math.cos(roll) - out[e] * math.sin(roll)) * k;
       fx.emit(
-        r.x,
-        tailY,
+        r.x + (out[e] * math.cos(roll) + out[e + 1] * math.sin(roll)) * k,
+        r.y + out[e + 2] * k,
         count: 1,
         color: const Color(0x66BDEFFF),
         speed: 30,
@@ -1791,6 +1801,7 @@ class DescentGame extends FlameGame with KeyboardEvents {
         drag: 1,
         vy: -40,
       );
+      fx.emitH = r.h;
       if (_shelf != null && r.h < 56 && r.vy > 350) {
         fx.emitH = 12;
         fx.emit(r.x,tailY,count:2,color:const Color(0x35d4c29b),speed:65,life:0.65,size:13,drag:2);

@@ -19,11 +19,22 @@ void main() {
           );
           expect(model.exhausts, hasLength(6));
           expect(model.sockets, contains(mount));
+          // The two engines are mirror images of each other.
+          expect(model.exhausts[3], closeTo(-model.exhausts[0], 1e-4));
+          expect(model.exhausts.sublist(4), [
+            closeTo(model.exhausts[1], 1e-4),
+            closeTo(model.exhausts[2], 1e-4),
+          ]);
           if (id == 'rov7_tidelance') {
+            // The harpoon leaves from under the chin, the pilot sits behind
+            // the glass and the turbines hang beside the middle of the hull.
             expect(model.sockets[mount]!.last, greaterThan(6));
+            expect(model.sockets['Socket_Camera_Cockpit']!.last, inInclusiveRange(4, 6));
+            expect(model.exhausts[2], inInclusiveRange(-3, 0));
+          } else {
+            expect(model.sockets['Socket_Camera_Cockpit']![1], greaterThan(2));
+            expect(model.exhausts[2], lessThan(-5.5));
           }
-          expect(model.sockets['Socket_Camera_Cockpit']![1], greaterThan(2));
-          expect(model.exhausts[2], lessThan(-5.5));
           final portrait = lod == 'show';
           final rec = ui.PictureRecorder();
           final c = ui.Canvas(rec);
