@@ -26,7 +26,7 @@ Reviewed on 25 December 2026 for P10.1, from the pages listed at the end. This i
 | Delete the account from a web page, without the app | **Open.** Needs a page. |
 | Privacy policy on a public page and in the app | The app shows a summary. The [draft](PRIVACY_POLICY.md) **needs a contact address and a page.** |
 | Data safety form | Answers below. **To be entered in Play Console.** |
-| Real ad identifiers and a consent message in AdMob | **Open.** The app has Google's public test identifiers, for which no consent message exists. |
+| Real ad identifiers and a consent message in AdMob | **Open.** The app has Google's public test identifiers. |
 | Age signals from Google Play | Not used. The rules differ by country and change in 2027. Sources disagree on what is required. **To be read again before release.** |
 | Apple: app identifier for ads, tracking question, own privacy form | **Open.** There is no iOS release yet. The iOS app has no ad identifier and must not be shipped like this. |
 
@@ -55,7 +55,7 @@ Quick messages are fixed sentences. The host passes them on and saves none.
 
 ## To be tried on a phone
 
-With the test identifiers Google has no question to show, so only the way without a question has been tried. As soon as the AdMob messages exist: once as a player in Europe (`DebugGeography.debugGeographyEea`), accepted, declined and changed later, once in a US state, and once without internet.
+Tried on the A56 in Ethiopia: Google answered that no question is needed, and the ads started 0.3 seconds after that answer. The question itself has not been seen on a phone. Still to try: once as a player in Europe (`DebugGeography.debugGeographyEea`), accepted, declined and changed later, once in a US state, and once without internet.
 
 ## Sources
 

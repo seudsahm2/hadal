@@ -1228,3 +1228,7 @@ The rules of Google Play and AdMob were read again and written down with the dec
 **Decisions.** 13 and older, no question about the age, and for everybody ads for teenagers that are not personal and at most PG. Buttons that start an ad now say so.
 
 Tests: `test/ad_consent_test.dart` and `test/privacy_panel_test.dart` on two screen sizes, and the affected tests of account, lobby, dock, friends, profile, results and search. 21 deliberate faults were each caught. One got through at first, a second tap while an ad is on the screen, and has an exact test now.
+
+Version 45 is installed over 44 on the A56 (SHA-256 `B0B43D6DFA55F7DE6C3263127544DDDE4668547FD38F44607EB075BB9ECE0F28`), progress kept. In its log Google's consent tool answered at 23:53:45.117, no question needed in Ethiopia, and the ads started at 23:53:45.419, after it. The privacy page was opened there. Not seen on a phone yet: the question for players in Europe, the online rules, and an ad itself. The A07 still has 44, the A17 has 41.
+
+Next: P13.1, restricted staff access and a dashboard. With the next build, a way to try the European question on a test phone.
