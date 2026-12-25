@@ -1141,4 +1141,6 @@ Tests: the database test `friends`, where 23 deliberate faults were each caught,
 
 **Left open on purpose.** Messages to a closed game need a push service. Blocked pilots can still meet in Quick Battle, to be decided with P08.3. A leaderboard of friends stays in P07.3.
 
+Version 42 is installed over 41 on the A56 (SHA-256 `372D8C87329BFF26B9C46489DD100F051B87A39E3A08FCE3DFE0A89AED933487`), progress kept. Friends have not been tried on a phone yet. The A17 still has version 41. The picture tool `descent_ui_snapshot_test` ran into its ten minutes again, as with version 35, all other affected tests passed.
+
 Next: two phones with this version, then P08.3, quick messages, mute and report.
