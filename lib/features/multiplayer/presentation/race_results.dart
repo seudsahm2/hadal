@@ -5,6 +5,7 @@ import 'package:hadal/features/descent/ui/hadal_ui.dart';
 import 'package:hadal/features/multiplayer/data/battle_session.dart';
 import 'package:hadal/features/multiplayer/data/race_rewards.dart';
 import 'package:hadal/features/multiplayer/domain/race_awards.dart';
+import 'package:hadal/features/multiplayer/domain/ranked_rules.dart';
 import 'package:hadal/features/multiplayer/presentation/victory_card.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -102,7 +103,8 @@ class RaceResults extends StatelessWidget {
                               const SizedBox(height: 4),
                               HLabel(
                                 s.photoFinish == null
-                                    ? 'Sunlit Vortex Shelf  ·  ${s.lapText}  ·  Unranked'
+                                    ? 'Sunlit Vortex Shelf  ·  ${s.lapText}  ·  '
+                                          '${s.ranked ? 'Ranked' : 'Unranked'}'
                                     : 'Photo finish  ·  ${s.photoFinish} s',
                                 size: 10,
                               ),
@@ -241,10 +243,7 @@ class _Standings extends StatelessWidget {
                     if (s.resultGap(i) case final gap?)
                       Padding(
                         padding: const EdgeInsets.only(right: 10),
-                        child: Text(
-                          gap,
-                          style: HUi.body(11, color: HUi.mist),
-                        ),
+                        child: Text(gap, style: HUi.body(11, color: HUi.mist)),
                       ),
                     Text(
                       s.resultTime(i),
@@ -349,11 +348,14 @@ class _Saved extends ConsumerWidget {
             const SizedBox(width: 6),
             Text('Lumens', style: HUi.body(13, color: HUi.lumen)),
             const Spacer(),
-            Text(
-              '${summary.wins} ${summary.wins == 1 ? 'win' : 'wins'} in '
-              '${summary.races} ${summary.races == 1 ? 'race' : 'races'}',
-              style: HUi.body(12, color: HUi.mist),
-            ),
+            if (summary.rating case final rating?)
+              _Rating(rating)
+            else
+              Text(
+                '${summary.wins} ${summary.wins == 1 ? 'win' : 'wins'} in '
+                '${summary.races} ${summary.races == 1 ? 'race' : 'races'}',
+                style: HUi.body(12, color: HUi.mist),
+              ),
           ],
         ),
         const SizedBox(height: 4),
@@ -377,6 +379,39 @@ class _Saved extends ConsumerWidget {
             style: HUi.body(11, color: HUi.mist),
           ),
         ],
+      ],
+    );
+  }
+}
+
+/// The new rating and what this race did to it.
+class _Rating extends StatelessWidget {
+  const _Rating(this.rating);
+  final ({int before, int after, int races}) rating;
+
+  @override
+  Widget build(BuildContext context) {
+    final change = rating.after - rating.before;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text.rich(
+          TextSpan(
+            text: '${rating.after} points  ',
+            children: [
+              TextSpan(
+                text: '${change < 0 ? '−' : '+'}${change.abs()}',
+                style: TextStyle(color: change < 0 ? HUi.coral : HUi.gold),
+              ),
+            ],
+          ),
+          style: HUi.body(15),
+        ),
+        if (rating.races <= placementRaces)
+          Text(
+            'Placement ${rating.races} of $placementRaces',
+            style: HUi.body(10, color: HUi.mist),
+          ),
       ],
     );
   }
@@ -477,6 +512,7 @@ class _Actions extends StatelessWidget {
               label: s.wantsRematch ? 'WAITING FOR RIVALS' : 'REMATCH',
               sublabel:
                   '${s.rematchVotes.length} of ${s.rematchHere.length} ready'
+                  '${s.ranked ? '  ·  Unranked' : ''}'
                   '  ·  ${s.rematchSeconds}s',
               icon: s.wantsRematch ? Icons.close_rounded : Icons.replay_rounded,
               tone: s.wantsRematch ? ChunkyTone.teal : ChunkyTone.gold,

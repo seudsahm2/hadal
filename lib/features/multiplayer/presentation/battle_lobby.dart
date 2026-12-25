@@ -1,9 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hadal/core/app_version.dart';
 import 'package:hadal/features/descent/ui/hadal_ui.dart';
 import 'package:hadal/features/multiplayer/data/battle_session.dart';
 import 'package:hadal/features/multiplayer/data/battle_transport.dart';
+import 'package:hadal/features/multiplayer/data/ranked_standing.dart';
+import 'package:hadal/features/multiplayer/domain/ranked_rules.dart';
 import 'package:hadal/features/multiplayer/presentation/room_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -17,6 +20,7 @@ class BattleLobby extends StatelessWidget {
     required this.waited,
     required this.side,
     required this.onQuick,
+    required this.onRanked,
     required this.onPractice,
     required this.onCreate,
     required this.onJoin,
@@ -34,7 +38,13 @@ class BattleLobby extends StatelessWidget {
 
   /// The ship to fly, or the code of a private room.
   final Widget side;
-  final VoidCallback onQuick, onPractice, onCreate, onJoin, onRename, onRetry;
+  final VoidCallback onQuick,
+      onRanked,
+      onPractice,
+      onCreate,
+      onJoin,
+      onRename,
+      onRetry;
   final VoidCallback onLeave;
 
   @override
@@ -141,7 +151,12 @@ class _Header extends StatelessWidget {
             const SizedBox(height: 4),
             HLabel(
               'Sunlit Vortex Shelf  ·  ${lobby.session?.lapText ?? '1 lap'}'
-              '  ·  Fair class  ·  Unranked'
+              '  ·  Fair class'
+              '${switch (lobby.session?.ranked) {
+                null => '',
+                true => '  ·  Ranked',
+                false => '  ·  Unranked',
+              }}'
               '${BattleTransport.internet ? '' : '  ·  USB test'}',
               size: 10,
             ),
@@ -181,12 +196,35 @@ class _Header extends StatelessWidget {
 }
 
 /// Nothing chosen yet.
-class _Modes extends StatelessWidget {
+class _Modes extends ConsumerWidget {
   const _Modes(this.lobby);
   final BattleLobby lobby;
 
+  Widget _ranked(BuildContext context, WidgetRef ref, double height) {
+    final standing = ref.watch(rankedStandingProvider).valueOrNull;
+    final open = standing?.open ?? true;
+    return ChunkyButton(
+      label: 'RANKED',
+      sublabel: standing?.label ?? 'Race for points',
+      icon: open ? Icons.emoji_events_rounded : Icons.lock_rounded,
+      tone: open ? ChunkyTone.teal : ChunkyTone.steel,
+      height: height,
+      fontSize: 17,
+      onTap: open
+          ? lobby.onRanked
+          : () => ScaffoldMessenger.of(context)
+              ..hideCurrentSnackBar()
+              ..showSnackBar(
+                SnackBar(
+                  content: Text(rankedLater(standing!.missing)),
+                  duration: const Duration(seconds: 2),
+                ),
+              ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context, WidgetRef ref) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Expanded(
@@ -206,14 +244,22 @@ class _Modes extends StatelessWidget {
       Expanded(
         flex: 4,
         child: LayoutBuilder(
-          builder: (_, box) => ChunkyButton(
-            label: 'PRACTICE',
-            sublabel: 'The same race against AI, no waiting',
-            icon: Icons.sports_esports_rounded,
-            tone: ChunkyTone.steel,
-            height: box.maxHeight,
-            fontSize: 18,
-            onTap: lobby.onPractice,
+          builder: (_, box) => Row(
+            children: [
+              Expanded(child: _ranked(context, ref, box.maxHeight)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: ChunkyButton(
+                  label: 'PRACTICE',
+                  sublabel: 'No waiting',
+                  icon: Icons.sports_esports_rounded,
+                  tone: ChunkyTone.steel,
+                  height: box.maxHeight,
+                  fontSize: 17,
+                  onTap: lobby.onPractice,
+                ),
+              ),
+            ],
           ),
         ),
       ),

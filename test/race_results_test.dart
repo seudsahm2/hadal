@@ -172,6 +172,54 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('A ranked race shows the new points', (tester) async {
+    for (final (rating, change) in [
+      ((before: 1000, after: 1027, races: 1), '1027 points  +27'),
+      ((before: 1027, after: 1010, races: 2), '1010 points  −17'),
+      ((before: 1300, after: 1300, races: 9), '1300 points  +0'),
+    ]) {
+      for (final size in const [Size(568, 320), Size(780, 360)]) {
+        await tester.pumpWidget(const SizedBox());
+        final session = _Finished(pilots: 6, here: [0, 1, 2])..ranked = true;
+        await open(
+          tester,
+          session,
+          size: size,
+          load: (_) async => RaceSummary(
+            lumen: 60,
+            balance: 480,
+            races: 7,
+            wins: 1,
+            rating: rating,
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump();
+        expect(find.textContaining('·  RANKED'), findsOneWidget);
+        expect(find.text(change), findsOneWidget);
+        expect(
+          find.text('Placement ${rating.races} of 5'),
+          rating.races <= 5 ? findsOneWidget : findsNothing,
+        );
+        // The same rivals arrange that race, so it is not for points.
+        expect(find.textContaining('UNRANKED'), findsOneWidget);
+        await shot(tester, 'ranked-${rating.races}-${size.width.round()}');
+        expect(tester.takeException(), isNull);
+      }
+    }
+  });
+
+  test('a summary of an older or unranked race has no rating', () {
+    const json = {'lumen': 1, 'balance': 1, 'races': 1, 'wins': 0};
+    expect(RaceSummary.fromJson(json).rating, isNull);
+    expect(RaceSummary.fromJson({...json, 'rating': null}).rating, isNull);
+    final rated = RaceSummary.fromJson({
+      ...json,
+      'rating': {'before': 1000, 'after': 973, 'races': 1},
+    });
+    expect(rated.rating, (before: 1000, after: 973, races: 1));
+  });
+
   testWidgets('A long outage is explained and still ends well', (tester) async {
     RaceSummary? saved;
     await open(tester, _Finished(pilots: 2), load: (_) async => saved);
@@ -285,12 +333,10 @@ void main() {
 
   test('Gaps and photo finishes are exact', () {
     final s = _Finished(pilots: 4)..times = [41.5, 41.4702, 44.0, null];
-    expect([for (var i = 0; i < 4; i++) s.resultGap(i)], [
-      '+0.030 s',
-      null,
-      '+2.530 s',
-      null,
-    ]);
+    expect(
+      [for (var i = 0; i < 4; i++) s.resultGap(i)],
+      ['+0.030 s', null, '+2.530 s', null],
+    );
     expect(s.photoFinish, '0.030');
     s.times = [41.0, 41.05];
     expect(s.photoFinish, isNull, reason: 'more than one ship length');

@@ -47,7 +47,10 @@ class _ShelfBattleScreenState extends ConsumerState<ShelfBattleScreen>
       HadalStorageService.instance.readMap(onlinePilotKey)?['name']
           as String? ??
       '';
+
+  /// Empty for a Quick Battle, else [_rankedMode], 'create' or a room code.
   String mode = '';
+  static const _rankedMode = 'ranked';
   bool prompting = false;
 
   Future<String?> _prompt({bool code = false}) async {
@@ -209,7 +212,8 @@ class _ShelfBattleScreenState extends ConsumerState<ShelfBattleScreen>
     final s = BattleSession(
       port: widget.port,
       pilotName: pilot,
-      invite: mode,
+      invite: mode == _rankedMode ? '' : mode,
+      wantsRanked: mode == _rankedMode,
       ship: ref.read(descentProgressProvider).ship,
       returnOnly: back,
     );
@@ -379,7 +383,13 @@ class _ShelfBattleScreenState extends ConsumerState<ShelfBattleScreen>
           session: s,
           results: RaceResults(
             session: s,
-            onAgain: () => _choose(private ? 'create' : ''),
+            onAgain: () => _choose(
+              private
+                  ? 'create'
+                  : mode == _rankedMode
+                  ? mode
+                  : '',
+            ),
             onJoinRoom: () => _choose('join'),
             onMenu: _menu,
           ),
@@ -398,6 +408,7 @@ class _ShelfBattleScreenState extends ConsumerState<ShelfBattleScreen>
             // A race that is already waiting keeps its ship.
             : ShipChoice(locked: waiting),
         onQuick: () => _choose(''),
+        onRanked: () => _choose(_rankedMode),
         onPractice: _practice,
         onCreate: () => _choose('create'),
         onJoin: () => _choose('join'),

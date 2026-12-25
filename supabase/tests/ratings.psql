@@ -8,7 +8,7 @@
 \ir ../migrations/20261224163040_delete_account.sql
 \ir ../migrations/20261224194559_race_counts.sql
 \ir ../migrations/20261225010005_race_pairs.sql
-\ir ../migrations/20261225090000_ratings.sql
+\ir ../migrations/20261225082633_ratings.sql
 
 create function public.pilot(n integer) returns uuid language sql immutable as
   $$ select ('00000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid $$;

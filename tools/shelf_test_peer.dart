@@ -1,6 +1,7 @@
 // Explicit development opponent for one Android integration test. Never
 // invoked by the matchmaking service or by the phone. Requires a live guest.
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:hadal/features/descent/sim/race_sim.dart';
@@ -8,6 +9,7 @@ import 'package:hadal/features/descent/sim/race_entities.dart';
 import 'package:hadal/features/descent/sim/ship_spec.dart';
 import 'package:hadal/features/multiplayer/data/battle_session.dart';
 import 'package:hadal/features/multiplayer/data/battle_transport.dart';
+import 'package:hadal/features/multiplayer/domain/ranked_rules.dart';
 import '../server/seat_tickets.dart';
 import 'guest_battle_smoke.dart' show guest;
 
@@ -96,6 +98,12 @@ Future<void> main(List<String> args) async {
       await Future.wait([_runPeer(rematches: 1), _runPeer(rematches: 1)]);
       return;
     }
+    // Two new guests earn Ranked with Quick Battles, then race for points.
+    if (args.length == 1 && args.single == '--internet-ranked') {
+      final project = ProjectAuth.local();
+      await Future.wait([for (var i = 0; i < 2; i++) _runRanked(project)]);
+      return;
+    }
     if (args.length != 1 || args.single != '--internet-pair') {
       throw StateError('Explicit --internet-pair required.');
     }
@@ -112,12 +120,71 @@ Future<void> main(List<String> args) async {
   await _runPeer();
 }
 
+Future<void> _runRanked(ProjectAuth project) async {
+  final token = await guest(project);
+  if (token == null) throw StateError('Test sign-in failed.');
+  final name = 'Test${math.Random.secure().nextInt(9999999)}';
+  Future<BattleSession> race({required bool ranked}) async {
+    final session = BattleSession(
+      pilotName: name,
+      wantsRanked: ranked,
+      transport: _DropOnce(),
+    );
+    await _runPeer(session: session, account: token);
+    return session;
+  }
+
+  try {
+    final early = BattleSession(pilotName: name, wantsRanked: true);
+    await early.join(token);
+    for (var i = 0; i < 60 && early.stage != BattleStage.failed; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    stdout.writeln('Ranked before any race: ${early.error}');
+    early.dispose();
+    for (var i = 0; i < rankedAfter; i++) {
+      await race(ranked: false);
+      // The host saves the race just after the finish.
+      await Future<void>.delayed(const Duration(seconds: 4));
+    }
+    final last = await race(ranked: true);
+    stdout.writeln('Ranked race: ${last.ranked}');
+    stdout.writeln('Summary: ${await _summary(project, token, last.raceId)}');
+  } finally {
+    await guest(project, logout: token);
+  }
+}
+
+/// What the results page of this guest shows, straight from the database.
+Future<String> _summary(ProjectAuth project, String token, String race) async {
+  final http = HttpClient();
+  try {
+    for (var i = 0; i < 10; i++) {
+      final req = await http.postUrl(
+        project.origin.resolve('/rest/v1/rpc/race_summary'),
+      );
+      req.headers.set('apikey', project.publishableKey);
+      req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+      req.headers.contentType = ContentType.json;
+      req.write(jsonEncode({'p_race': race}));
+      final res = await req.close();
+      final body = await utf8.decoder.bind(res).join();
+      if (body != 'null') return body;
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
+    return 'not saved';
+  } finally {
+    http.close(force: true);
+  }
+}
+
 Future<void> _runPeer({
   _DropOnce? drop,
   String invite = '',
   BattleSession? session,
   Completer<String>? created,
   int rematches = 0,
+  String? account,
 }) async {
   final project = ProjectAuth.local();
   var client =
@@ -126,10 +193,9 @@ Future<void> _runPeer({
         pilotName: 'Test${math.Random.secure().nextInt(9999999)}',
         invite: invite,
         transport: _DropOnce(),
-        ship: ShipId
-            .values[math.Random.secure().nextInt(ShipId.values.length)],
+        ship: ShipId.values[math.Random.secure().nextInt(ShipId.values.length)],
       );
-  final token = await guest(project);
+  final token = account ?? await guest(project);
   if (token == null) throw StateError('Test sign-in failed.');
   try {
     final clock = Stopwatch()..start();
@@ -182,7 +248,7 @@ Future<void> _runPeer({
         throw TimeoutException('No peer joined.');
       }
       if (client.stage == BattleStage.loading && sim == null) {
-        if (session != null) {
+        if (session != null && account == null) {
           final suffix = client.pilotName.substring(2);
           if ((client.names.toList()..sort()).join(',') !=
                   'MK$suffix,OR$suffix' ||
@@ -302,7 +368,7 @@ Future<void> _runPeer({
     throw TimeoutException('USB test did not finish.');
   } finally {
     client.dispose();
-    await guest(project, logout: token);
+    if (account == null) await guest(project, logout: token);
     stdout.writeln('Development peer signed out.');
   }
 }

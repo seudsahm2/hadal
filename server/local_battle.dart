@@ -12,6 +12,7 @@ import 'race_timing.dart';
 import 'package:hadal/core/new_uuid.dart';
 import 'package:hadal/features/descent/sim/ship_spec.dart';
 import 'package:hadal/features/multiplayer/domain/pilot_name.dart';
+import 'package:hadal/features/multiplayer/domain/ranked_rules.dart';
 
 /// One pilot's place in one race. The key opens nothing else. It stays the
 /// same for the whole race, because a reply that carries a new one can get
@@ -52,6 +53,36 @@ class _Rematch {
   final votes = <String>{};
 }
 
+/// Pilots who look for the same kind of public race.
+class _Search {
+  _Search(this.mode);
+  final String mode;
+  final queue = BattleQueue();
+
+  /// How long the latest races took to come together, and when.
+  final _waits = <({int tick, int ms})>[];
+
+  /// A typical wait, for the pilots who are searching. Null without enough
+  /// recent races, because a guess would be worse than nothing.
+  int? usualWait(int ticks) {
+    _waits.removeWhere((w) => ticks - w.tick > 30 * 60 * 60);
+    if (_waits.length < 3) return null;
+    final sorted = [for (final w in _waits) w.ms]..sort();
+    return sorted[sorted.length ~/ 2];
+  }
+
+  /// The pilots of the next race, if there is one now.
+  List<String> take(int ticks) {
+    final now = ticks * 1000 ~/ 60, waited = queue.wait(now);
+    final seats = queue.take(now);
+    if (seats.isNotEmpty) {
+      _waits.add((tick: ticks, ms: waited));
+      if (_waits.length > 9) _waits.removeAt(0);
+    }
+    return seats;
+  }
+}
+
 /// Development-only transport on loopback. The CLI requires tickets by
 /// default. The offline constructor is reserved for local protocol tests.
 class LocalRaceHost {
@@ -65,6 +96,7 @@ class LocalRaceHost {
     Iterable<WebSocket> peers = const [],
     this.outbox,
   }) : _tickets = null,
+       finishedRaces = null,
        previewAccess = '' {
     for (final peer in peers) {
       _listen('socket-${++_serial}', peer);
@@ -74,6 +106,7 @@ class LocalRaceHost {
     SeatTickets tickets, {
     String access = '',
     this.outbox,
+    this.finishedRaces,
     this.course,
   }) : _tickets = tickets,
        previewAccess = access;
@@ -82,8 +115,15 @@ class LocalRaceHost {
   final RaceOutbox? outbox;
   final _matches = <BattleRoom, ({String id, String mode})>{};
 
-  /// Quick races and when their pilots were put together.
-  final _quick = <BattleRoom, int>{};
+  /// How many Quick Battles a pilot has finished, as saved. Without it there
+  /// are no ranked races.
+  final Future<int> Function(String pilot)? finishedRaces;
+
+  /// Pilots who may race ranked. Nobody loses that again.
+  final _proven = <String>{};
+
+  /// Races out of a public search and when their pilots were put together.
+  final _grids = <BattleRoom, ({_Search search, int met})>{};
 
   /// When a race could not start as planned because of this pilot.
   final _broken = <String, List<int>>{};
@@ -134,20 +174,8 @@ class LocalRaceHost {
   final _loading = <BattleRoom, int>{};
   final _loaded = <String>{};
   final _ready = <String>{};
-  final _queue = BattleQueue();
-
-  /// How long the latest quick races took to come together, and when.
-  final _waits = <({int tick, int ms})>[];
-
-  /// A typical wait, for the pilots who are searching. Null without enough
-  /// recent races, because a guess would be worse than nothing.
-  int? get _usualWait {
-    _waits.removeWhere((w) => _ticks - w.tick > 30 * 60 * 60);
-    if (_waits.length < 3) return null;
-    final sorted = [for (final w in _waits) w.ms]..sort();
-    return sorted[sorted.length ~/ 2];
-  }
-
+  final _quick = _Search('quick'), _ranked = _Search('ranked');
+  late final _searches = [_quick, _ranked];
   late final _friends = FriendRooms(_key);
   final _names = <String, String>{};
   final _ships = <String, ShipId>{};
@@ -521,9 +549,12 @@ class LocalRaceHost {
                 keys: race.keys,
               );
             }
-          } else if (_queue.waiting.contains(id)) {
-            _queue.vote(id);
-            _notifyQueue();
+          } else if (_searches
+                  .where((s) => s.queue.waiting.contains(id))
+                  .firstOrNull
+              case final search?) {
+            search.queue.vote(id);
+            _notifySearch(search);
           }
         } else if (message['type'] == 'loaded' && _seats[id]?.loading == true) {
           _loaded.add(id);
@@ -589,9 +620,7 @@ class LocalRaceHost {
                   n.key != id &&
                   n.value.toUpperCase() == requested.toUpperCase(),
             ))) {
-      _clients[id]?.add(jsonEncode({'type': 'nameTaken'}));
-      _clients[id]?.close();
-      return;
+      return _refuse(id, {'type': 'nameTaken'});
     }
     _names[id] = requested is String && validPilotName(requested)
         ? requested
@@ -600,8 +629,11 @@ class LocalRaceHost {
     final invite = message['invite'];
     if (invite == null) {
       _friends.leave(id);
-      _queue.join(id, _ticks * 1000 ~/ 60);
-      _notifyQueue();
+      if (message['ranked'] == 1) {
+        unawaited(_searchRanked(id));
+      } else {
+        _search(id, _quick);
+      }
       return;
     }
     if (invite == 'create') {
@@ -609,10 +641,54 @@ class LocalRaceHost {
       return;
     }
     final refused = _friends.enter(id, invite is String ? invite : '');
-    if (refused != null) {
-      _clients[id]?.add(jsonEncode({'type': 'denied', 'why': refused}));
-      _clients[id]?.close();
+    if (refused != null) _refuse(id, {'type': 'denied', 'why': refused});
+  }
+
+  void _refuse(String id, Map<String, Object> answer) {
+    _clients[id]?.add(jsonEncode(answer));
+    _clients[id]?.close();
+  }
+
+  void _search(String id, _Search search) {
+    search.queue.join(id, _ticks * 1000 ~/ 60);
+    _notifySearch(search);
+  }
+
+  /// The phone only says what the pilot wants. Whether Ranked is open for them
+  /// comes from the saved races.
+  Future<void> _searchRanked(String id) async {
+    final socket = _clients[id];
+    if (!_proven.contains(id)) {
+      int? done;
+      try {
+        // A race that cannot be saved could not be rated either.
+        if (outbox != null) {
+          done = await finishedRaces
+              ?.call(id)
+              .timeout(const Duration(seconds: 6));
+        }
+      } catch (_) {
+        // The database does not answer. Quick Battle still works.
+      }
+      // Gone, or back on another connection, which asked for itself.
+      if (_stopping ||
+          !identical(socket, _clients[id]) ||
+          !_ready.contains(id)) {
+        return;
+      }
+      if (done == null) {
+        return _refuse(id, {'type': 'denied', 'why': 'rankedClosed'});
+      }
+      if (done < rankedAfter) {
+        return _refuse(id, {
+          'type': 'denied',
+          'why': 'rankedLater',
+          'left': rankedAfter - done,
+        });
+      }
+      _proven.add(id);
     }
+    _search(id, _ranked);
   }
 
   List<String> _roster(List<String> seats) {
@@ -623,8 +699,9 @@ class LocalRaceHost {
     });
   }
 
-  void _notifyQueue() {
-    final seats = _queue.waiting.take(6).toList();
+  void _notifySearch(_Search search) {
+    final queue = search.queue;
+    final seats = queue.waiting.take(6).toList();
     final names = _roster(seats);
     for (final id in seats) {
       _clients[id]?.add(
@@ -632,10 +709,11 @@ class LocalRaceHost {
           'type': 'queued',
           'count': seats.length,
           'names': names,
-          'wait': _queue.wait(_ticks * 1000 ~/ 60),
-          'usual': ?_usualWait,
-          'votes': _queue.votes.length,
-          'voted': _queue.votes.contains(id),
+          if (search == _ranked) 'ranked': 1,
+          'wait': queue.wait(_ticks * 1000 ~/ 60),
+          'usual': ?search.usualWait(_ticks),
+          'votes': queue.votes.length,
+          'voted': queue.votes.contains(id),
         }),
       );
     }
@@ -720,9 +798,11 @@ class LocalRaceHost {
     _leaveRematch(id);
     _forgetPilot(id);
     _friends.leave(id);
-    final before = _queue.length;
-    _queue.cancel(id);
-    if (_queue.length != before) _notifyQueue();
+    for (final search in _searches) {
+      final before = search.queue.length;
+      search.queue.cancel(id);
+      if (search.queue.length != before) _notifySearch(search);
+    }
     for (final room in _rooms.toList()) {
       if (room.participating(id)) {
         _depart(room, id, forfeit: explicit || socket.closeCode == 4001);
@@ -767,7 +847,7 @@ class LocalRaceHost {
     }
     // No frame has left yet, so nobody has seen anything of the race.
     final early = room.sim.ticks < 3;
-    if (early && _quick.containsKey(room)) _brokeGrid(id);
+    if (early && _grids.containsKey(room)) _brokeGrid(id);
     room.depart(id, forfeit: forfeit);
     _loaded.remove(id);
     _forgetSeat(id);
@@ -819,7 +899,7 @@ class LocalRaceHost {
       );
     }
     _trace(room, 'end=${reason ?? "finish"} order=${room.sim.order.join(",")}');
-    final met = _quick.remove(room);
+    final grid = _grids.remove(room);
     final early = room.sim.ticks < 3;
     _loading.remove(room);
     final timing = _timing.remove(room);
@@ -834,19 +914,17 @@ class LocalRaceHost {
         }
       }
     }
-    var requeued = false;
     for (final id in room.members) {
       if (!room.participating(id)) continue;
       _loaded.remove(id);
       _ready.remove(id);
       if (reason != null) {
         _forgetSeat(id);
-        if (met != null && early && !_stopping && _clients.containsKey(id)) {
+        if (grid != null && early && !_stopping && _clients.containsKey(id)) {
           // Left alone before the start through no fault of their own. The
           // time already waited still counts.
           _ready.add(id);
-          _queue.join(id, met * 1000 ~/ 60);
-          requeued = true;
+          grid.search.queue.join(id, grid.met * 1000 ~/ 60);
           continue;
         }
         _cancelFor(id, reason);
@@ -861,7 +939,7 @@ class LocalRaceHost {
       }
       _offerRematch(room, id);
     }
-    if (requeued) _notifyQueue();
+    if (grid != null && early && !_stopping) _notifySearch(grid.search);
   }
 
   /// Also reached by a pilot who reconnects just after the finish.
@@ -932,9 +1010,9 @@ class LocalRaceHost {
     _changedRematches.clear();
   }
 
-  void _start(
+  BattleRoom _start(
     List<String> seats, {
-    String mode = 'quick',
+    required String mode,
     int laps = 1,
     Map<String, String> keys = const {},
   }) {
@@ -952,7 +1030,6 @@ class LocalRaceHost {
       _matches[room] = (id: newUuid(), mode: mode);
     }
     _loading[room] = _ticks;
-    if (mode == 'quick') _quick[room] = _ticks;
     _trace(
       room,
       'start seats=${seats.length} capable=${room.members.where(_capable.contains).length}',
@@ -965,6 +1042,7 @@ class LocalRaceHost {
       }
       _announce(room, id);
     }
+    return room;
   }
 
   /// Tells a pilot which race and seat they have.
@@ -976,6 +1054,7 @@ class LocalRaceHost {
         if (room.sim.fairCombat) 'combat': 1,
         if (_rematchCapable.contains(id)) 'rematch': 1,
         'race': ?_matches[room]?.id,
+        if (_matches[room]?.mode == _ranked.mode) 'ranked': 1,
         if (_seats[id] case final seat?) ...{
           'resume': seat.key,
           'hold': holdSeconds,
@@ -1009,13 +1088,12 @@ class LocalRaceHost {
     }
     _friends.tick(_ticks).forEach(_forgetPilot);
     _friends.takeChanged().forEach(_notifyRoom);
-    final now = _ticks * 1000 ~/ 60, waited = _queue.wait(now);
-    final seats = _queue.take(now);
-    if (seats.isNotEmpty) {
-      _waits.add((tick: _ticks, ms: waited));
-      if (_waits.length > 9) _waits.removeAt(0);
-      _start(seats);
-      _notifyQueue();
+    for (final search in _searches) {
+      final seats = search.take(_ticks);
+      if (seats.isEmpty) continue;
+      final room = _start(seats, mode: search.mode);
+      _grids[room] = (search: search, met: _ticks);
+      _notifySearch(search);
     }
     for (final room in _rooms.toList()) {
       final pending = _loading[room];

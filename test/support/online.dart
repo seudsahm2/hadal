@@ -6,8 +6,10 @@ import 'package:hadal/features/descent/sim/race_sim.dart';
 import 'package:hadal/features/descent/sim/ship_spec.dart';
 import 'package:hadal/features/multiplayer/data/battle_session.dart';
 import 'package:hadal/features/multiplayer/data/battle_transport.dart';
+import 'package:hadal/features/multiplayer/domain/ranked_rules.dart';
 
 import '../../server/local_battle.dart';
+import '../../server/race_store.dart';
 import '../../server/seat_tickets.dart';
 
 Future<void> until(
@@ -124,9 +126,19 @@ class Relay {
 
 /// One phone: its connection, its session and its own copy of the race.
 class Phone {
-  Phone(int port, this.pilot, {this.ship = ShipId.rov7, String invite = ''})
-    : line = Line(port) {
-    session = BattleSession(transport: line, ship: ship, invite: invite);
+  Phone(
+    int port,
+    this.pilot, {
+    this.ship = ShipId.rov7,
+    String invite = '',
+    bool ranked = false,
+  }) : line = Line(port) {
+    session = BattleSession(
+      transport: line,
+      ship: ship,
+      invite: invite,
+      wantsRanked: ranked,
+    );
   }
   final ShipId ship;
   final String pilot;
@@ -191,11 +203,15 @@ class Trial {
     int size, {
     int? course,
     List<ShipId> ships = const [],
+    RaceStore? store,
+    bool ranked = false,
   }) async {
     HttpOverrides.global = null;
     final host = LocalRaceHost.authenticated(
       SeatTickets((id) async => id),
       course: course,
+      outbox: store == null ? null : RaceOutbox(store),
+      finishedRaces: ranked ? (_) async => rankedAfter : null,
     );
     final trial = _trial = Trial._(host);
     host.recoveryTrace = trial.log.add;
@@ -212,6 +228,7 @@ class Trial {
           host.port,
           'pilot-$i',
           ship: i < ships.length ? ships[i] : ShipId.rov7,
+          ranked: ranked,
         ),
       );
     }

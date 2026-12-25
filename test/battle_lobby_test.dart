@@ -11,6 +11,7 @@ import 'package:hadal/features/descent/sim/ship_spec.dart';
 import 'package:hadal/features/descent/ui/descent_race_screen.dart';
 import 'package:hadal/features/descent/ui/race_factory.dart';
 import 'package:hadal/features/multiplayer/data/battle_session.dart';
+import 'package:hadal/features/multiplayer/data/ranked_standing.dart';
 import 'package:hadal/features/multiplayer/presentation/battle_lobby.dart';
 import 'package:hadal/features/multiplayer/presentation/shelf_battle_screen.dart';
 import 'package:material_ui/material_ui.dart';
@@ -29,6 +30,7 @@ class _Search extends BattleSession {
     List<int> ready = const [],
     List<int> away = const [],
     bool go = false,
+    bool ranked = false,
     int wait = 0,
     int? usual,
   }) : super(pilotName: 'Diver') {
@@ -58,6 +60,7 @@ class _Search extends BattleSession {
         'votes': 1,
         'voted': false,
         'usual': ?usual,
+        if (ranked) 'ranked': 1,
       },
     });
     lobbyEnabled = true;
@@ -103,6 +106,7 @@ void main() {
     WidgetTester tester, [
     BattleSession? session,
     Size size = const Size(780, 360),
+    RankedStanding? standing,
   ]) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -111,6 +115,9 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(
       ProviderScope(
+        overrides: [
+          rankedStandingProvider.overrideWith((ref) async => standing),
+        ],
         child: MaterialApp(
           home: RepaintBoundary(
             key: picture,
@@ -219,6 +226,47 @@ void main() {
       await open(tester, lost, size);
       expect(find.text('RETRY'), findsOneWidget);
       await shot(tester, 'failed-$w');
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('Ranked says what it needs and opens when it is earned', (
+    tester,
+  ) async {
+    for (final size in sizes) {
+      final w = size.width.round();
+      // Unknown, so the host decides.
+      await open(tester, null, size);
+      await tester.pump();
+      expect(find.text('RACE FOR POINTS'), findsOneWidget);
+
+      const newcomer = RankedStanding(finished: 1);
+      final dynamic locked = await open(tester, null, size, newcomer);
+      await tester.pump();
+      expect(find.text('2 BATTLES LEFT'), findsOneWidget);
+      await shot(tester, 'locked-$w');
+      await tester.tap(find.text('RANKED'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(locked.session, isNull);
+      expect(
+        find.text('Finish 2 more Quick Battles to open Ranked'),
+        findsOneWidget,
+      );
+
+      const known = RankedStanding(finished: 3, rating: 1027, races: 2);
+      final dynamic state = await open(tester, null, size, known);
+      await tester.pump();
+      expect(find.text('PLACEMENT 2 OF 5'), findsOneWidget);
+      await shot(tester, 'ranked-$w');
+      await tester.tap(find.text('RANKED'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(state.session.wantsRanked, isTrue);
+      expect(state.session.invite, isEmpty);
+
+      await open(tester, _Search(ranked: true), size);
+      expect(find.textContaining('·  RANKED'), findsOneWidget);
+      await open(tester, _Search(), size);
+      expect(find.textContaining('·  UNRANKED'), findsOneWidget);
       expect(tester.takeException(), isNull);
     }
   });

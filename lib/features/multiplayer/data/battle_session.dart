@@ -11,6 +11,7 @@ import 'package:hadal/features/descent/sim/race_sim.dart';
 import 'package:hadal/features/descent/sim/ship_spec.dart';
 import 'package:hadal/features/multiplayer/data/battle_transport.dart';
 import 'package:hadal/features/multiplayer/domain/race_awards.dart';
+import 'package:hadal/features/multiplayer/domain/ranked_rules.dart';
 import 'finish_ledger.dart';
 import 'race_agreement.dart';
 import 'race_metrics.dart';
@@ -29,10 +30,15 @@ class BattleSession {
     this.pilotName = '',
     this.returnOnly = false,
     this.invite = '',
+    this.wantsRanked = false,
     this.ship = ShipId.rov7,
     BattleTransport? transport,
   }) : _transport = transport ?? BattleTransport(port);
   final String pilotName, invite;
+
+  /// Asks for a race that changes the rating. [ranked] is what the host gave.
+  final bool wantsRanked;
+  bool ranked = false;
 
   /// What the pilot wants to fly. The host confirms it with the race.
   final ShipId ship;
@@ -689,6 +695,7 @@ class BattleSession {
     'v': 1,
     if (pilotName.isNotEmpty) 'name': pilotName,
     if (invite.isNotEmpty) 'invite': invite,
+    if (wantsRanked) 'ranked': 1,
     'ship': ship.name,
     'left': ?_abandoned,
     if (returnOnly) 'back': 1,
@@ -714,11 +721,13 @@ class BattleSession {
       case 'nameTaken':
         return _nameTaken();
       case 'denied':
-        fail(
-          m['why'] == 'full'
-              ? 'This room is full.'
-              : 'Room not found. Check the code or ask for a new room.',
-        );
+        fail(switch (m['why']) {
+          'full' => 'This room is full.',
+          'rankedLater' => rankedLater(m['left'] as int),
+          'rankedClosed' =>
+            'Ranked is not available right now. Quick Battle is open.',
+          _ => 'Room not found. Check the code or ask for a new room.',
+        });
       case 'wait':
         final minutes = ((m['seconds'] as int) / 60).ceil();
         fail(
@@ -739,6 +748,7 @@ class BattleSession {
         names = (m['names'] as List?)?.cast<String>() ?? const [];
         _abandoned = null;
         roomCode = m['room'] as String? ?? '';
+        ranked = m['ranked'] == 1;
         final lapsNow = m['laps'] as int? ?? 1, duelNow = m['duel'] == true;
         if (lapsNow != laps || duelNow != duel) _readyOnReturn = false;
         laps = lapsNow;
@@ -774,6 +784,7 @@ class BattleSession {
         names = (m['names'] as List?)?.cast<String>() ?? names;
         seat = m['seat'] as int;
         seed = m['seed'] as int;
+        ranked = m['ranked'] == 1;
         laps = m['laps'] as int? ?? 1;
         final known = ShipId.values.asNameMap();
         ships = [for (final s in m['ships'] as List? ?? const []) ?known[s]];

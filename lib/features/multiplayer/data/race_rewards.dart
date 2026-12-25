@@ -12,13 +12,23 @@ class RaceSummary {
     required this.races,
     required this.wins,
     this.best,
+    this.rating,
   });
   RaceSummary.fromJson(Map<String, dynamic> json)
     : lumen = json['lumen'] as int,
       balance = json['balance'] as int,
       races = json['races'] as int,
       wins = json['wins'] as int,
-      best = (json['best'] as num?)?.toDouble();
+      best = (json['best'] as num?)?.toDouble(),
+      rating = switch (json['rating']) {
+        {
+          'before': final int before,
+          'after': final int after,
+          'races': final int races,
+        } =>
+          (before: before, after: after, races: races),
+        _ => null,
+      };
 
   /// Paid for this race, and everything won online so far.
   final int lumen, balance;
@@ -26,6 +36,9 @@ class RaceSummary {
 
   /// The best time before this race, over the same laps and rules.
   final double? best;
+
+  /// What a ranked race did to the rating, and how many there were so far.
+  final ({int before, int after, int races})? rating;
 }
 
 enum RewardStage {

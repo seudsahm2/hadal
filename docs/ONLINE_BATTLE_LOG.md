@@ -904,7 +904,7 @@ Next: the developer decides between the home screen that heats the phone and the
 
 Local results only, nothing applied to the live database. The developer keeps the regions of `GLOBAL_SERVERS.md` for their turn, P04.2. P04.6 waits for two phones on separate networks.
 
-`20261225090000_ratings.sql` adds the mode `ranked`, a rating with its uncertainty for each pilot and one lasting row for each change. `record_race` works it out while it saves the race, so a retry cannot count twice and no phone or host can write a rating. Only finished ranked races count.
+`20261225082633_ratings.sql` adds the mode `ranked`, a rating with its uncertainty for each pilot and one lasting row for each change. `record_race` works it out while it saves the race, so a retry cannot count twice and no phone or host can write a rating. Only finished ranked races count.
 
 The rules follow Glicko, with a pair of pilots as one game. `tools/rating_sim.py` compares them on 48 pilots of known strength, in races of two to six:
 
@@ -919,4 +919,24 @@ An opponent counts fully after five ranked races. The last column already halves
 
 `supabase/tests/ratings.psql` covers new pilots, favourites, upsets, ties, leaving, six pilots, one friend over and over, fresh and deleted accounts, a long break, access rights and 200 races of the same six pilots saved by eight connections at once. The expected numbers come from the simulation. Six protections were taken out one after another, and each time a test failed. All database tests pass.
 
-Next: apply it to the live database, then the Ranked button and its queue on the host, the open part of P04.3.
+Next was the live database, then the Ranked button and its queue on the host, the open part of P04.3.
+
+## December 25 | Rating live, Ranked button and search built
+
+Live database, left to me by the developer. The migration is applied as 20261225082633. All four functions have the MD5 of the tested file. Before and after: 58 races, 120 seats, 90 rewards with 5069 Lumens, 151 accounts, 1 save. One ranked race of two test accounts, rolled back at once, gave 1027 and 973 points, and the repeated save returned `duplicate`. A temporary guest could read its own empty rating, was refused when it tried to write one or call `rate_race`, and then deleted itself.
+
+Built and tested locally, not deployed yet:
+
+- **Two searches on the host.** Quick and Ranked pilots never share a grid. Votes, waiting times and the usual wait belong to one search. A pilot left alone before the start goes back to the search they came from.
+- **Ranked opens after three finished Quick Battles.** My decision, so that throwaway accounts cost time and new pilots know the race. The host reads the count from the saved races. The phone only shows it. Without an answer from the database Ranked is closed and Quick Battle goes on.
+- **Placement.** The first five ranked races are marked as such. After five, a pilot also counts fully as an opponent.
+- **Results** show the new points and the change. A rematch after a ranked race is arranged between the same rivals, so it stays unranked, and the button says so. RACE AGAIN searches in Ranked again.
+- Older apps keep working with the new host. They never ask for Ranked.
+
+`test/ranked_test.dart` runs a real host with real connections. Eight protections were taken out one after another. Seven were caught at once, the eighth (leaving a ranked search) got its own test. The host was compiled from exactly the files in the Dockerfile, because it needs one new shared file.
+
+The complete suite passes, 534 tests. It first found that `.dockerignore` hid the new shared file, which would have stopped the cloud build.
+
+A second search splits the few pilots there are. Quick Battle therefore stays the large button. Matching by skill, region and connection is P04.2.
+
+Next: release the host, let two new scripted guests earn Ranked and race for points, then the next app version.

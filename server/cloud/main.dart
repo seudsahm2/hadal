@@ -28,13 +28,12 @@ Future<void> main() async {
     return project.reserve(token, name);
   }
 
+  final store = SupabaseRaceStore(origin, need('SUPABASE_RACE_KEY'));
   final host = LocalRaceHost.authenticated(
     SeatTickets(project.verify, reserve: reserve),
     access: access,
-    outbox: RaceOutbox(
-      SupabaseRaceStore(origin, need('SUPABASE_RACE_KEY')),
-      trace: stdout.writeln,
-    ),
+    outbox: RaceOutbox(store, trace: stdout.writeln),
+    finishedRaces: store.finishedRaces,
   )..timingTrace = stdout.writeln;
   await host.start(
     port: int.parse(Platform.environment['PORT'] ?? '10000'),

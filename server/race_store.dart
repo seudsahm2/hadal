@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:hadal/features/multiplayer/domain/ranked_rules.dart';
+
 import 'race_record.dart';
 
 /// The database refused this race for good. Sending it again cannot help.
@@ -20,38 +22,56 @@ abstract interface class RaceStore {
 
 /// Calls `record_race`, the only way to write a result.
 class SupabaseRaceStore implements RaceStore {
-  SupabaseRaceStore(Uri project, this._key)
-    : _url = project.resolve('/rest/v1/rpc/record_race') {
-    if (project.scheme != 'https' || !_key.startsWith('sb_secret_')) {
+  SupabaseRaceStore(this._project, this._key) {
+    if (_project.scheme != 'https' || !_key.startsWith('sb_secret_')) {
       throw ArgumentError('Expected a project URL and a secret key');
     }
   }
-  final Uri _url;
+  final Uri _project;
   final String _key;
 
   @override
-  Future<void> save(RaceRecord record) async {
+  Future<void> save(RaceRecord record) => _call(
+    'POST',
+    _project.resolve('/rest/v1/rpc/record_race'),
+    {'p_race_id': record.id, 'p_race': record.race, 'p_inputs': record.inputs},
+  );
+
+  /// Quick Battles this pilot finished. Counts to [rankedAfter] at most.
+  Future<int> finishedRaces(String pilot) async {
+    final rows = await _call(
+      'GET',
+      _project.replace(
+        path: '/rest/v1/race_seats',
+        queryParameters: {
+          'select': 'race_id,races!inner(mode)',
+          'pilot_id': 'eq.$pilot',
+          'status': 'eq.finished',
+          'races.mode': 'eq.quick',
+          'limit': '$rankedAfter',
+        },
+      ),
+    );
+    return (jsonDecode(rows) as List).length;
+  }
+
+  Future<String> _call(String method, Uri url, [Object? body]) async {
     final http = HttpClient()..connectionTimeout = const Duration(seconds: 5);
     try {
-      final req = await http.postUrl(_url);
+      final req = await http.openUrl(method, url);
       req.followRedirects = false;
       req.headers.set('apikey', _key);
-      req.headers.contentType = ContentType.json;
-      req.add(
-        utf8.encode(
-          jsonEncode({
-            'p_race_id': record.id,
-            'p_race': record.race,
-            'p_inputs': record.inputs,
-          }),
-        ),
-      );
+      if (body != null) {
+        req.headers.contentType = ContentType.json;
+        req.add(utf8.encode(jsonEncode(body)));
+      }
       final res = await req.close().timeout(const Duration(seconds: 10));
-      final body = await utf8.decoder
+      final answer = await utf8.decoder
           .bind(res)
           .join()
           .timeout(const Duration(seconds: 5));
-      if (res.statusCode != 200) throw failure(res.statusCode, body);
+      if (res.statusCode != 200) throw failure(res.statusCode, answer);
+      return answer;
     } finally {
       // Also cancels a request that timed out.
       http.close(force: true);
