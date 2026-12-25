@@ -807,3 +807,11 @@ The race host was deployed with protocol `shelf-7.3` and version 33 installed on
 - The two guests lost their connection for more than 15 seconds and were placed as not finished. They run on the development PC behind the phone's hotspot, which was also short of memory. The phone was not affected.
 
 Fault found only on the phone: the special button named the special of the first seat's ship. Everybody flew the same ship before, so nothing showed it. The host always computed the right special. Fixed in version 34, with a race in the lobby test where the pilot is not in the first seat.
+
+Version 34 checked live on the A56 the same morning, course 348108952. The first seat flew ROV-7, the pilot the own Shadow Ray, and the button showed Acoustic Ghost during the whole race. Finished in 47.388 s and saved with the right ships.
+
+Both scripted guests lost their connection again after nine seconds and did not get back. They reconnected in 1.1 s each time, asked to return and received nothing for five seconds, three times in a row. The host answers or refuses such a request at once, so this points to the line. Measured afterwards for 45 s without any race: from the PC, 4 of 40 connections to Google failed and many others to Google and Cloudflare needed one or three seconds, which are the waiting times after a lost packet. The way to the phone, which is the hotspot, took 2 ms. So the loss lies behind it, on the hotspot's way to the mobile network. The loss during the race itself was not recorded. The phone's own connection to the host showed 32 to 43 ms in the race.
+
+Live races with guests on this PC are therefore no evidence for or against returning to a race. That needs a second phone on its own network, P04.6.
+
+Next is P04.4, private rooms, after the developer agrees.
