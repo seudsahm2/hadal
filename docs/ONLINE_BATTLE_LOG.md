@@ -899,3 +899,24 @@ A measuring copy of version 36 replayed a recorded race of six ships over three 
 8681 ticks played with no difference from the recording. Because the phone was warm, the game chose detail level 2 and then 3 by itself, so full detail on a cool phone is not measured. The second race also ran at 60 in its three samples, but the tool stopped it near the end when Android reached status 3 at 45.3 degrees. That belongs to the heat work of P11.1. The A07 still has to be measured with the new water.
 
 Next: the developer decides between the home screen that heats the phone and the preparation for several regions.
+
+## December 25 | P07.1 rating rules in the database
+
+Local results only, nothing applied to the live database. The developer keeps the regions of `GLOBAL_SERVERS.md` for their turn, P04.2. P04.6 waits for two phones on separate networks.
+
+`20261225090000_ratings.sql` adds the mode `ranked`, a rating with its uncertainty for each pilot and one lasting row for each change. `record_race` works it out while it saves the race, so a retry cannot count twice and no phone or host can write a rating. Only finished ranked races count.
+
+The rules follow Glicko, with a pair of pilots as one game. `tools/rating_sim.py` compares them on 48 pilots of known strength, in races of two to six:
+
+| Rule | Average error after 5 / 10 / 20 / 40 races | Won by 60 wins over fresh accounts | Over one helper |
+|---|---:|---:|---:|
+| Elo, 64 then 24 points | 150 / 121 / 103 / 80 | 392 | 97 |
+| Elo, 120 then 32 points | 128 / 114 / 92 / 69 | 438 | 146 |
+| Glicko, all opponents alike | 105 / 78 / 57 / 44 | 603 | 207 |
+| In use, newcomers count less | 116 / 84 / 61 / 45 | 402 | 153 |
+
+An opponent counts fully after five ranked races. The last column already halves every race of the same two pilots after the third within a day. The simulation assumes that strength never changes and that every pilot appears equally often. Real pilots will differ, so the numbers need another look once enough ranked races are saved.
+
+`supabase/tests/ratings.psql` covers new pilots, favourites, upsets, ties, leaving, six pilots, one friend over and over, fresh and deleted accounts, a long break, access rights and 200 races of the same six pilots saved by eight connections at once. The expected numbers come from the simulation. Six protections were taken out one after another, and each time a test failed. All database tests pass.
+
+Next: apply it to the live database, then the Ranked button and its queue on the host, the open part of P04.3.

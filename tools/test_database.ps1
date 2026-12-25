@@ -1,7 +1,7 @@
 # Local PostgreSQL only. No credentials, ports or data from an existing instance.
 param(
     [string]$Bin = 'C:\Program Files\PostgreSQL\17\bin',
-    [string[]]$Tests = @('guest_boundaries', 'race_results', 'race_counts', 'race_pairs', 'race_records', 'cloud_saves', 'delete_account')
+    [string[]]$Tests = @('guest_boundaries', 'race_results', 'race_counts', 'race_pairs', 'ratings', 'race_records', 'cloud_saves', 'delete_account')
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
@@ -16,9 +16,13 @@ do {
     try { $probe.Start(); $free = $true } catch { $free = $false } finally { $probe.Stop() }
 } until ($free)
 $oldPass = $env:PGPASSWORD
+$oldPath = $env:PATH
 $running = $false
 New-Item -ItemType Directory -Path $work | Out-Null
+Push-Location $root
 try {
+    # Tests start pgbench themselves, by paths from the repository root.
+    $env:PATH = "$Bin;$env:PATH"
     $env:PGPASSWORD = [guid]::NewGuid().ToString('N')
     $pw = Join-Path $work 'bootstrap'
     Set-Content -LiteralPath $pw -Value $env:PGPASSWORD -Encoding ascii
@@ -36,9 +40,7 @@ try {
     $running = $true
     $records = (Join-Path $work 'records.sql').Replace('\', '/')
     if ($Tests -contains 'race_records') {
-        Push-Location $root
-        try { $sql = & dart --packages=.dart_tool/package_config.json tools/race_record_sql.dart }
-        finally { Pop-Location }
+        $sql = & dart --packages=.dart_tool/package_config.json tools/race_record_sql.dart
         if ($LASTEXITCODE) { throw 'Could not build the host records' }
         [IO.File]::WriteAllLines($records, [string[]]$sql)
     }
@@ -49,6 +51,8 @@ try {
         if ($LASTEXITCODE) { throw "$name failed" }
     }
 } finally {
+    Pop-Location
+    $env:PATH = $oldPath
     $env:PGPASSWORD = $oldPass
     if ($running) {
         & "$Bin\pg_ctl.exe" -D $cluster -m fast -w stop

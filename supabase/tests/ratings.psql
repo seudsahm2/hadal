@@ -1,0 +1,230 @@
+-- Only run with tools/test_database.ps1 in its new private cluster.
+\ir bootstrap.psql
+\ir ../migrations/001_hadal_schema.sql
+\ir ../migrations/20261218113440_guest_boundaries.sql
+\ir ../migrations/20261221195316_reserve_battle_names.sql
+\ir ../migrations/20261224143118_race_results.sql
+\ir ../migrations/20261224155115_cloud_saves.sql
+\ir ../migrations/20261224163040_delete_account.sql
+\ir ../migrations/20261224194559_race_counts.sql
+\ir ../migrations/20261225010005_race_pairs.sql
+\ir ../migrations/20261225090000_ratings.sql
+
+create function public.pilot(n integer) returns uuid language sql immutable as
+  $$ select ('00000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid $$;
+insert into auth.users select public.pilot(n) from generate_series(1, 200) n;
+-- Saves one race. Place 0 means forfeit and -1 a lost connection.
+create function public.race(p_mode text, pilots integer[], places integer[],
+  p_id uuid default gen_random_uuid()) returns text language sql as $$
+  select public.record_race(p_id, jsonb_build_object('mode', p_mode,
+    'outcome', 'finished', 'rules', 4, 'seed', 42, 'laps', 1, 'seats',
+    jsonb_agg(jsonb_strip_nulls(jsonb_build_object('seat', i - 1,
+      'pilot', public.pilot(pilots[i]), 'ship', 'rov7',
+      'status', case places[i] when 0 then 'forfeit' when -1 then 'dnf' else 'finished' end,
+      'place', case when places[i] > 0 then places[i] end,
+      'time', case when places[i] > 0 then 50 + places[i] end)) order by i)), 'inputs')
+  from generate_subscripts(pilots, 1) i $$;
+create function public.rating(n integer) returns double precision language sql as
+  $$ select rating from public.pilot_ratings where pilot_id = public.pilot(n) $$;
+-- What the last race changed for a pilot.
+create function public.moved(n integer) returns numeric language sql as $$
+  select round((rating_after - rating_before)::numeric, 6) from public.rating_changes
+  where pilot_id = public.pilot(n) order by races desc limit 1 $$;
+create function public.veteran(n integer, points double precision) returns void language sql as $$
+  insert into public.pilot_ratings (pilot_id, rating, deviation, races)
+  values (public.pilot(n), points, 60, 50) $$;
+
+-- The expected numbers come from tools/rating_sim.py, which works them out
+-- in another language.
+do $$
+declare
+  v_id uuid := gen_random_uuid();
+  v_before double precision;
+  v_first numeric;
+  i integer;
+begin
+  -- Two new pilots, and the same race delivered again.
+  if public.race('ranked', array[1, 2], array[1, 2], v_id) <> 'saved'
+    or public.race('ranked', array[1, 2], array[1, 2], v_id) <> 'duplicate' then
+    raise exception 'ranked race not saved';
+  end if;
+  if (public.moved(1), public.moved(2)) <> (26.500142, -26.500142)
+    or (select round(deviation::numeric, 6) from public.pilot_ratings
+      where pilot_id = public.pilot(1)) <> 242.416125
+    or (select sum(races) from public.pilot_ratings) <> 2 then
+    raise exception 'duel: % %', public.moved(1), public.moved(2);
+  end if;
+
+  -- Six new pilots.
+  perform public.race('ranked', array[3, 4, 5, 6, 7, 8], array[1, 2, 3, 4, 5, 6]);
+  if array[public.moved(3), public.moved(4), public.moved(5), public.moved(6),
+      public.moved(7), public.moved(8)] <> array[55.180694, 33.108417, 11.036139,
+      -11.036139, -33.108417, -55.180694] then
+    raise exception 'six pilots: %', public.moved(3);
+  end if;
+
+  -- An upset moves both pilots far, the expected result hardly at all.
+  perform public.veteran(11, 1000), public.veteran(12, 1400),
+    public.veteran(13, 1000), public.veteran(14, 1400);
+  perform public.race('ranked', array[11, 12], array[1, 2]);
+  perform public.race('ranked', array[13, 14], array[2, 1]);
+  if (public.moved(11), public.moved(12), public.moved(13), public.moved(14))
+    <> (18.257707, -18.257707, -1.901507, 1.901507) then
+    raise exception 'upset: % favourite: %', public.moved(11), public.moved(14);
+  end if;
+
+  -- An exact tie between equals changes nothing, and shared places are equal.
+  perform public.race('ranked', array[15, 16], array[1, 1]);
+  perform public.race('ranked', array[17, 18, 19], array[1, 1, 3]);
+  if public.moved(15) <> 0 or public.moved(16) <> 0 or public.moved(17) <= 0
+    or public.moved(17) <> public.moved(18) or public.moved(19) >= 0 then
+    raise exception 'ties';
+  end if;
+
+  -- Leaving is never better than finishing last, and both ways to leave
+  -- cost the same.
+  perform public.race('ranked', array[21, 22, 23, 24], array[1, 2, 0, -1]);
+  perform public.race('ranked', array[25, 26, 27, 28], array[1, 2, 3, 4]);
+  if public.moved(23) <> public.moved(24) or public.moved(23) >= public.moved(22)
+    or abs(public.moved(23) + public.moved(24) - public.moved(27) - public.moved(28)) > .00001
+    or public.moved(23) >= 0 then
+    raise exception 'leaving: %', public.moved(23);
+  end if;
+
+  -- The same two pilots over and over. The first three count in full, then
+  -- each counts half as much, so the whole day is worth only a few of them.
+  for i in 1..3 loop perform public.race('ranked', array[31, 32], array[1, 2]); end loop;
+  v_before := public.rating(31);
+  for i in 1..40 loop perform public.race('ranked', array[31, 32], array[1, 2]); end loop;
+  if public.moved(31) > .001 or public.rating(31) - v_before > v_before - 1000 then
+    raise exception 'farming one friend: % then %', v_before, public.rating(31);
+  end if;
+  -- Tomorrow they count again.
+  update public.races set recorded_at = recorded_at - interval '25 hours'
+  where mode = 'ranked' and id in (select race_id from public.race_seats
+    where pilot_id = public.pilot(31));
+  perform public.race('ranked', array[31, 32], array[2, 1]);
+  if public.moved(31) > -10 then raise exception 'next day: %', public.moved(31); end if;
+
+  -- A win over an unknown account is worth less than one over a known equal.
+  perform public.veteran(41, 1000), public.veteran(42, 1000), public.veteran(43, 1000);
+  perform public.race('ranked', array[41, 44], array[1, 2]);
+  perform public.race('ranked', array[42, 43], array[1, 2]);
+  if public.moved(41) * 3 > public.moved(42) then
+    raise exception 'fresh account: % known: %', public.moved(41), public.moved(42);
+  end if;
+
+  -- After a long break the next race moves a pilot more.
+  perform public.veteran(45, 1000), public.veteran(46, 1000);
+  update public.pilot_ratings set updated_at = now() - interval '3 years'
+  where pilot_id = public.pilot(45);
+  perform public.race('ranked', array[45, 46], array[1, 2]);
+  if public.moved(45) < 5 * -public.moved(46) then
+    raise exception 'after a break: %', public.moved(45);
+  end if;
+
+  -- Nothing but a finished ranked race is rated.
+  perform public.race('quick', array[51, 52], array[1, 2]);
+  perform public.race('private', array[51, 52], array[1, 2]);
+  perform public.record_race(gen_random_uuid(), jsonb_build_object('mode', 'ranked',
+    'outcome', 'void', 'reason', 'restart', 'rules', 4, 'seed', 1, 'laps', 1, 'seats',
+    (select jsonb_agg(jsonb_build_object('seat', n, 'pilot', public.pilot(51 + n),
+      'ship', 'rov7', 'status', 'void')) from generate_series(0, 1) n)), null);
+  if public.rating(51) is not null then raise exception 'rated without a ranked race'; end if;
+
+  -- An account deleted before the result arrived. The others still count.
+  delete from auth.users where id = public.pilot(62);
+  perform public.race('ranked', array[61, 62, 63], array[2, 1, 3]);
+  if public.moved(61) <> -public.moved(63) or public.moved(61) <= 0 then
+    raise exception 'deleted opponent';
+  end if;
+  delete from auth.users where id = public.pilot(65);
+  perform public.race('ranked', array[64, 65], array[1, 2]);
+  if (select races from public.pilot_ratings where pilot_id = public.pilot(64)) <> 0 then
+    raise exception 'rated without an opponent';
+  end if;
+  -- And one deleted afterwards takes its own rating along, nobody else's.
+  v_first := public.moved(1);
+  delete from auth.users where id = public.pilot(2);
+  if public.rating(2) is not null or public.moved(1) <> v_first then
+    raise exception 'deleted pilot';
+  end if;
+end $$;
+
+-- Ranked races belong in the report about pilots who trade wins.
+set role service_role;
+do $$ begin
+  if not exists (select 1 from public.race_pairs(3, 6)
+    where winner = public.pilot(31) and loser = public.pilot(32)) then
+    raise exception 'ranked pairs not reported';
+  end if;
+  begin
+    update public.pilot_ratings set rating = 9999;
+    raise exception 'the service key edited a rating';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.rate_race(gen_random_uuid());
+    raise exception 'the service key rated a race';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+
+-- A pilot sees the own rating, and cannot touch any.
+select race_id as mine from public.rating_changes where pilot_id = public.pilot(3) \gset
+select race_id as quick from public.race_seats join public.races on id = race_id
+  where mode = 'quick' and pilot_id = public.pilot(51) \gset
+set role authenticated;
+set request.jwt.claim.role = 'authenticated';
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000003';
+select set_config('test.mine', :'mine', false) \g (format=unaligned tuples_only) nul
+do $$
+declare v text;
+begin
+  if (select count(*) from public.pilot_ratings) <> 1
+    or (select count(*) from public.rating_changes) <> 1 then
+    raise exception 'another pilot''s rating is visible';
+  end if;
+  if public.race_summary(current_setting('test.mine')::uuid) -> 'rating'
+    <> '{"before": 1000, "after": 1055, "races": 1}'::jsonb then
+    raise exception 'summary: %', public.race_summary(current_setting('test.mine')::uuid);
+  end if;
+  foreach v in array array['update public.pilot_ratings set rating = 9999',
+      'delete from public.rating_changes',
+      'insert into public.pilot_ratings (pilot_id) values (public.pilot(90))',
+      'select public.rate_race(gen_random_uuid())'] loop
+    begin
+      execute v;
+      raise exception 'allowed: %', v;
+    exception when insufficient_privilege then null; end;
+  end loop;
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000051';
+select set_config('test.mine', :'quick', false) \g (format=unaligned tuples_only) nul
+do $$ begin
+  if public.race_summary(current_setting('test.mine')::uuid) -> 'rating' <> 'null'::jsonb then
+    raise exception 'a quick race shows a rating';
+  end if;
+end $$;
+reset role;
+
+-- Many races of the same few pilots saved at the same moment, as two hosts
+-- could do. None may fail or be lost, and each builds on the one before.
+\setenv PGHOST :HOST
+\setenv PGPORT :PORT
+\setenv PGUSER :USER
+\setenv PGDATABASE :DBNAME
+\! pgbench -n -c 8 -j 2 -t 25 -f supabase/tests/ratings_together.pgbench > nul
+\if :SHELL_ERROR
+  do $$ begin raise exception 'saving together failed'; end $$;
+\endif
+do $$ begin
+  if (select sum(races) from public.pilot_ratings
+      where pilot_id between public.pilot(101) and public.pilot(106)) <> 8 * 25 * 3
+    or exists (select 1 from (
+      select rating_before, lag(rating_after) over (partition by pilot_id order by races) as last
+      from public.rating_changes
+      where pilot_id between public.pilot(101) and public.pilot(106)) c
+      where rating_before <> last) then
+    raise exception 'a rating was lost';
+  end if;
+end $$;

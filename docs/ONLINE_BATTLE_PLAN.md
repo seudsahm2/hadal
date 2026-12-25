@@ -76,7 +76,7 @@ Read this section and the latest entry in [the work log](ONLINE_BATTLE_LOG.md) b
 
 ## 07 · Rating, leaderboards and profiles
 
-- [ ] P07.1 Use placement matches and opponent-strength-adjusted ratings normalized by field size. Test favorites, upsets, ties, forfeits, two-player rematch farming and six-player finishes.
+- [~] P07.1 Rating rules written and tested in a local database on 25 December. Open: the live database, and real ranked races, which need the Ranked button of P04.3. Use placement matches and opponent-strength-adjusted ratings normalized by field size. Test favorites, upsets, ties, forfeits, two-player rematch farming and six-player finishes.
 - [ ] P07.2 Implement Reef → Current → Trench → Abyss → Kraken → Leviathan → Hadal Elite → Ocean Sovereign. Add promotion animations, emblems, highest rank, win streaks, champion badges and season history.
 - [ ] P07.3 Build paginated global, country and friends standings by week, month, season and all time. Include personal neighbors, wins, streaks, championships, combat, predator hunting, submarine records, fastest laps and full runs per ocean. Separate rules revisions.
 - [ ] P07.4 Add pilot IDs, moderated names, avatar, optional country, animated frame, level, favorite sub, rank, trophy shelf, achievements, recent matches, wins, rates, overtakes, damage, dodge and predator stats, favorite power and records. Respect visibility controls.
