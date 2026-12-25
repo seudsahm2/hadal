@@ -939,4 +939,16 @@ The complete suite passes, 534 tests. It first found that `.dockerignore` hid th
 
 A second search splits the few pilots there are. Quick Battle therefore stays the large button. Matching by skill, region and connection is P04.2.
 
-Next: release the host, let two new scripted guests earn Ranked and race for points, then the next app version.
+Next was the host release, a live test and the next app version.
+
+## December 25 | Ranked live on the race host
+
+Production host, commit 23430d0, ready at 09:05 UTC. Two scripted guests on this computer raced through the internet, no phone involved (`tools/shelf_test_peer.dart --internet-ranked`):
+
+- Before any race the host refused Ranked and named the three missing Quick Battles.
+- After three finished Quick Battles it opened. The ranked race was saved with the ratings 1000 to 1027 for the winner and 1000 to 973 for the other, and both read it back through `race_summary`.
+- All compared frames were equal in all four races.
+
+**Dropped races, still open under P05.1.** The first two attempts lost both guests about three seconds into a race. In one of them no server could be reached. In the other, new connections to the host opened but the message after them was not answered within five seconds, six times for each guest. The host went on, and cancelled the race for both after 15 seconds as intended. Three timed races right after were clean, while new connections to Google hung for 6 to 13 seconds eighteen times. The computer was on the A56 hotspot. That points to the link, but the unanswered connections are not explained.
+
+Version 1.1.0-beta.36+37 brings the button to the phone. Next: install it when a phone is connected, look at the lobby and race Ranked there. Then P04.2, matching by skill, connection and region.

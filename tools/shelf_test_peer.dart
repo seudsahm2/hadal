@@ -100,8 +100,7 @@ Future<void> main(List<String> args) async {
     }
     // Two new guests earn Ranked with Quick Battles, then race for points.
     if (args.length == 1 && args.single == '--internet-ranked') {
-      final project = ProjectAuth.local();
-      await Future.wait([for (var i = 0; i < 2; i++) _runRanked(project)]);
+      await _runRanked();
       return;
     }
     if (args.length != 1 || args.single != '--internet-pair') {
@@ -120,38 +119,69 @@ Future<void> main(List<String> args) async {
   await _runPeer();
 }
 
-Future<void> _runRanked(ProjectAuth project) async {
-  final token = await guest(project);
-  if (token == null) throw StateError('Test sign-in failed.');
-  final name = 'Test${math.Random.secure().nextInt(9999999)}';
-  Future<BattleSession> race({required bool ranked}) async {
-    final session = BattleSession(
-      pilotName: name,
-      wantsRanked: ranked,
-      transport: _DropOnce(),
-    );
-    await _runPeer(session: session, account: token);
-    return session;
+Future<void> _runRanked() async {
+  final project = ProjectAuth.local();
+  final pilots = [
+    for (var i = 0; i < 2; i++)
+      (
+        name: 'Test${math.Random.secure().nextInt(9999999)}',
+        token: (await guest(project))!,
+      ),
+  ];
+
+  /// Both sessions, or null when the connection of this computer broke.
+  Future<List<BattleSession>?> race({required bool ranked}) async {
+    final sessions = [
+      for (final p in pilots)
+        BattleSession(
+          pilotName: p.name,
+          wantsRanked: ranked,
+          transport: _DropOnce(),
+        ),
+    ];
+    try {
+      await Future.wait([
+        for (final (i, s) in sessions.indexed)
+          _runPeer(session: s, account: pilots[i].token),
+      ]);
+      // The host saves the race just after the finish.
+      await Future<void>.delayed(const Duration(seconds: 4));
+      return sessions;
+    } catch (error) {
+      stdout.writeln('Race did not finish: $error');
+      return null;
+    }
   }
 
   try {
-    final early = BattleSession(pilotName: name, wantsRanked: true);
-    await early.join(token);
+    final early = BattleSession(pilotName: pilots[0].name, wantsRanked: true);
+    await early.join(pilots[0].token);
     for (var i = 0; i < 60 && early.stage != BattleStage.failed; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 200));
     }
     stdout.writeln('Ranked before any race: ${early.error}');
     early.dispose();
-    for (var i = 0; i < rankedAfter; i++) {
-      await race(ranked: false);
-      // The host saves the race just after the finish.
-      await Future<void>.delayed(const Duration(seconds: 4));
+    var done = 0;
+    for (var tries = 0; done < rankedAfter && tries < 8; tries++) {
+      if (await race(ranked: false) != null) {
+        stdout.writeln('Quick Battles finished: ${++done}');
+      }
     }
-    final last = await race(ranked: true);
-    stdout.writeln('Ranked race: ${last.ranked}');
-    stdout.writeln('Summary: ${await _summary(project, token, last.raceId)}');
+    for (var tries = 0; tries < 4; tries++) {
+      final last = await race(ranked: true);
+      if (last == null) continue;
+      for (final (i, s) in last.indexed) {
+        stdout.writeln(
+          'Ranked race: ${s.ranked}, place ${s.placeOf(s.seat)}, '
+          'saved ${await _summary(project, pilots[i].token, s.raceId)}',
+        );
+      }
+      return;
+    }
   } finally {
-    await guest(project, logout: token);
+    for (final p in pilots) {
+      await guest(project, logout: p.token);
+    }
   }
 }
 
