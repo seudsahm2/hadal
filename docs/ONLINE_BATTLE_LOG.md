@@ -832,3 +832,14 @@ Cost with six pilots and constant random controls, six courses each, on this PC:
 `shelf_dock_test` failed because the last tap of one test blocked the first tap of the next. It now has its own clock. The game was not at fault.
 
 Next: the full suite, version 35 together with a new deployment of the host, and a check on the A56, after the developer agrees. Versions 33 and 34 cannot race online after that.
+
+## December 25 | Version 35 live, private rooms on an A07
+
+Host deployed with protocol `shelf-8.3`. The complete suite found one test that still expected a room to end after 90 seconds away. It now checks the return. `descent_ui_snapshot_test`, which draws pictures, ran into its limit of ten minutes. 520 other tests passed.
+
+Version 35 installed over version 10 on a Galaxy A07 with the same signature, its progress is intact. Real network, through the hotspot of the A56, against one scripted friend:
+
+- The A07 opened a room, went Home and lost its Wi-Fi for about half a minute. The friend entered with the code in that time. Back in the game the A07 was host again and the friend ready.
+- Two laps, 1v1. The finish was 88.796 and 95.105 s, 1963 of 1963 frames equal at the friend, the race saved as private with two laps.
+
+Next: version 35 on the A56, then a room between both phones. The A07 needs its own mobile data for that, because the hotspot of a racing phone delays the other.
