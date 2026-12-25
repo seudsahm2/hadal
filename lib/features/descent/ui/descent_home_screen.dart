@@ -100,8 +100,8 @@ class _DescentHomeScreenState extends ConsumerState<DescentHomeScreen>
   Future<void> _push(Widget screen) async {
     _attract.pauseEngine();
     _bob.stop();
-    final result = await Navigator.of(context).push<Object?>(
-      PageRouteBuilder<Object?>(
+    await Navigator.of(context).push<void>(
+      PageRouteBuilder<void>(
         pageBuilder: (_, _, _) => screen,
         transitionDuration: const Duration(milliseconds: 380),
         transitionsBuilder: (_, a, _, child) =>
@@ -112,10 +112,6 @@ class _DescentHomeScreenState extends ConsumerState<DescentHomeScreen>
       // Brings in what the online races paid.
       if (screen is ShelfBattleScreen) {
         unawaited(ref.read(saveSyncProvider.notifier).sync());
-      }
-      if (screen is ShelfBattleScreen && result == true) {
-        _descend();
-        return;
       }
       _attract.resumeEngine();
       _bob.repeat();

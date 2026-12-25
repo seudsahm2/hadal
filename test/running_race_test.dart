@@ -44,7 +44,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     expect(asked, 1);
-    expect(find.text('Race unavailable'), findsOneWidget);
+    expect(find.text('RACE UNAVAILABLE'), findsOneWidget);
     expect(RunningRace.pending, isFalse);
   });
 }

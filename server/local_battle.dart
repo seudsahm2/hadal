@@ -134,6 +134,19 @@ class LocalRaceHost {
   final _loaded = <String>{};
   final _ready = <String>{};
   final _queue = BattleQueue();
+
+  /// How long the latest quick races took to come together, and when.
+  final _waits = <({int tick, int ms})>[];
+
+  /// A typical wait, for the pilots who are searching. Null without enough
+  /// recent races, because a guess would be worse than nothing.
+  int? get _usualWait {
+    _waits.removeWhere((w) => _ticks - w.tick > 30 * 60 * 60);
+    if (_waits.length < 3) return null;
+    final sorted = [for (final w in _waits) w.ms]..sort();
+    return sorted[sorted.length ~/ 2];
+  }
+
   final _friends = <String, List<String>>{};
   final _names = <String, String>{};
   final _ships = <String, ShipId>{};
@@ -479,6 +492,8 @@ class LocalRaceHost {
             _leave(id, ws, explicit: true);
             ws.close(4001);
           }
+        } else if (message['type'] == 'ping') {
+          ws.add('{"type":"pong"}');
         } else if (message['type'] == 'rematch') {
           _voteRematch(id, message['want'] == true);
         } else if (message['type'] == 'timing') {
@@ -585,6 +600,7 @@ class LocalRaceHost {
             'host': id == seats.first,
           } else ...{
             'wait': _queue.wait(_ticks * 1000 ~/ 60),
+            'usual': ?_usualWait,
             'votes': _queue.votes.length,
             'voted': _queue.votes.contains(id),
           },
@@ -936,8 +952,11 @@ class LocalRaceHost {
         _depart(seat.room, id, forfeit: false);
       }
     }
-    final seats = _queue.take(_ticks * 1000 ~/ 60);
+    final now = _ticks * 1000 ~/ 60, waited = _queue.wait(now);
+    final seats = _queue.take(now);
     if (seats.isNotEmpty) {
+      _waits.add((tick: _ticks, ms: waited));
+      if (_waits.length > 9) _waits.removeAt(0);
       _start(seats);
       _notifyQueue();
     }

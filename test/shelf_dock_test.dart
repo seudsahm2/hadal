@@ -69,14 +69,13 @@ void main() {
     );
     await tester.tap(find.text('MULTIPLAYER'));
     await tester.pumpAndSettle();
-    expect(find.text('FIND RACE'), findsOneWidget);
-    expect(find.textContaining('No code needed'), findsOneWidget);
+    expect(find.text('QUICK BATTLE'), findsOneWidget);
     expect(find.text('PLAY WITH FRIENDS'), findsOneWidget);
     expect(find.text('ROOM CODE'), findsNothing);
     expect(find.text('SHARE'), findsNothing);
     expect(find.textContaining('USB TEST'), findsOneWidget);
     expect(tester.takeException(), isNull);
-    await tester.tap(find.text('BACK TO DOCK'));
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
     await tester.pumpAndSettle();
     expect(find.text('START RACE'), findsOneWidget);
   });
@@ -87,7 +86,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(child: MaterialApp(home: ShelfBattleScreen(connect: () async => null))),
     );
-    await tester.tap(find.text('FIND RACE'));
+    await tester.tap(find.text('QUICK BATTLE'));
     await tester.pumpAndSettle();
     expect(find.text('Choose your pilot name'), findsOneWidget);
     await tester.enterText(find.byType(TextFormField), 'YOU');

@@ -95,6 +95,39 @@ abstract final class RaceFactory {
     );
   }
 
+  /// What an online race is like, against AI: the same course type, one lap,
+  /// and ships that all start equal. Upgrades would teach the wrong timing.
+  static RaceConfig practice(DescentProgress p) {
+    final s = DateTime.now().microsecondsSinceEpoch & 0x7FFFFFFF;
+    final rng = DescentRng(s ^ 0x51);
+    final ships = List.of(ShipSpec.all);
+    return RaceConfig(
+      seed: s,
+      laps: 1,
+      setups: _shuffleIn(
+        rng,
+        RacerSetup(
+          pilot: PilotSpec.nami,
+          callsign: 'YOU',
+          isHuman: true,
+          loadout: ShipLoadout.fair(ShipSpec.of(p.ship)),
+        ),
+        [
+          for (final rival in _rivals(rng, p, 3, 0, tiersFor(p.rank)))
+            RacerSetup(
+              pilot: rival.pilot,
+              callsign: rival.callsign,
+              botTier: rival.botTier,
+              loadout: ShipLoadout.fair(
+                ships.removeAt(rng.nextInt(ships.length)),
+              ),
+            ),
+        ],
+      ),
+      label: 'PRACTICE',
+    );
+  }
+
   static RaceConfig daily(DescentProgress p) {
     final s = dailySeed(todayKey());
     final rng = DescentRng(s ^ 0x51);

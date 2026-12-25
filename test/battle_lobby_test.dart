@@ -1,0 +1,279 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hadal/core/storage/hadal_storage_service.dart';
+import 'package:hadal/core/ui/tap_gate.dart';
+import 'package:hadal/features/descent/progress/descent_progress.dart';
+import 'package:hadal/features/descent/sim/ship_spec.dart';
+import 'package:hadal/features/descent/ui/descent_race_screen.dart';
+import 'package:hadal/features/descent/ui/race_factory.dart';
+import 'package:hadal/features/multiplayer/data/battle_session.dart';
+import 'package:hadal/features/multiplayer/presentation/battle_lobby.dart';
+import 'package:hadal/features/multiplayer/presentation/shelf_battle_screen.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../server/local_battle.dart';
+import '../server/seat_tickets.dart';
+import 'support/online.dart' show until;
+
+class _Search extends BattleSession {
+  _Search({
+    int pilots = 1,
+    String room = '',
+    bool host = false,
+    int wait = 0,
+    int? usual,
+  }) : super(pilotName: 'Diver') {
+    receivePacket({
+      'type': 'queued',
+      'count': pilots,
+      'names': [
+        'Diver',
+        'MARLIN',
+        'NAUTILUS_123',
+        'KELP',
+        'RAY',
+        'ORCA_77',
+      ].take(pilots).toList(),
+      if (room.isNotEmpty) ...{
+        'room': room,
+        'host': host,
+      } else ...{
+        'wait': wait,
+        'votes': 1,
+        'voted': false,
+        'usual': ?usual,
+      },
+    });
+    lobbyEnabled = true;
+  }
+
+  void start() => receivePacket({
+    'type': 'start',
+    'v': 1,
+    'hz': 60,
+    'seat': 0,
+    'size': 2,
+    'seed': 5,
+    'names': ['Diver', 'MARLIN'],
+    'ships': ['rov7', 'viper'],
+    'dnf': 1,
+    'combat': 1,
+  });
+}
+
+void main() {
+  setUpAll(() => HadalStorageService.instance.init());
+  var now = 0;
+  setUp(() => TapGate.testClock = () => now += 1000);
+  tearDown(() => TapGate.testClock = null);
+  final picture = GlobalKey();
+
+  Future<dynamic> open(
+    WidgetTester tester, [
+    BattleSession? session,
+    Size size = const Size(780, 360),
+  ]) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    // The key of the picture would keep the last screen alive.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: RepaintBoundary(
+            key: picture,
+            child: ShelfBattleScreen(connect: () async => null),
+          ),
+        ),
+      ),
+    );
+    final dynamic state = tester.state(find.byType(ShelfBattleScreen));
+    state.pilot = 'Diver';
+    if (session != null) state.follow(session);
+    tester.element(find.byType(ShelfBattleScreen)).markNeedsBuild();
+    await tester.pump();
+    return state;
+  }
+
+  // Look at the pictures with HADAL_SHOTS=1.
+  Future<void> shot(WidgetTester tester, String name) async {
+    if (Platform.environment['HADAL_SHOTS'] != '1') return;
+    await tester.runAsync(() async {
+      for (final e in find.byType(Image).evaluate()) {
+        await precacheImage((e.widget as Image).image, e);
+      }
+    });
+    await tester.pump();
+    final box =
+        picture.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    await tester.runAsync(() async {
+      final image = await box.toImage(pixelRatio: 2);
+      final png = await image.toByteData(format: ui.ImageByteFormat.png);
+      File('build/lobby-$name.png').writeAsBytesSync(png!.buffer.asUint8List());
+    });
+  }
+
+  const sizes = [Size(568, 320), Size(780, 360), Size(1024, 768)];
+
+  testWidgets('Every state of the lobby fits every phone', (tester) async {
+    for (final size in sizes) {
+      final w = size.width.round();
+      await open(tester, null, size);
+      expect(find.text('QUICK BATTLE'), findsOneWidget);
+      expect(find.text('PRACTICE'), findsOneWidget);
+      expect(find.textContaining('FAIR CLASS'), findsOneWidget);
+      await shot(tester, 'idle-$w');
+
+      await open(tester, _Search(usual: 95000), size);
+      expect(find.text('LOOKING FOR RIVALS'), findsOneWidget);
+      expect(find.text('Waiting for a second pilot'), findsOneWidget);
+      expect(find.textContaining('Usually 1:35'), findsOneWidget);
+      expect(find.text('START NOW'), findsNothing);
+      expect(find.text('Open seat'), findsNWidgets(5));
+      await shot(tester, 'alone-$w');
+
+      await open(tester, _Search(pilots: 6, wait: 2000), size);
+      expect(find.text('Race starts in 3 s'), findsOneWidget);
+      expect(find.text('START NOW'), findsOneWidget);
+      expect(find.text('1 OF 6 AGREE'), findsOneWidget);
+      // Nobody searches any more, so a usual wait says nothing.
+      expect(find.textContaining('Usually'), findsNothing);
+      await shot(tester, 'six-$w');
+
+      await open(tester, _Search(pilots: 2, room: 'W8M2X7', host: true), size);
+      expect(find.text('START NOW'), findsOneWidget);
+      expect(find.text('LEAVE ROOM'), findsOneWidget);
+      await shot(tester, 'room-$w');
+      await open(tester, _Search(pilots: 2, room: 'W8M2X7'), size);
+      expect(find.text('START NOW'), findsNothing);
+
+      final lost = _Search()
+        ..fail(
+          'You left several races before the start. '
+          'Search again in 3 minutes.',
+        );
+      await open(tester, lost, size);
+      expect(find.text('RETRY'), findsOneWidget);
+      await shot(tester, 'failed-$w');
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('An online race ends the practice in front of it', (
+    tester,
+  ) async {
+    final search = _Search();
+    await open(tester, search);
+    await tester.tap(find.text('PRACTICE'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    DescentRaceScreen race() =>
+        tester.widget<DescentRaceScreen>(find.byType(DescentRaceScreen));
+    expect(race().battle, isNull);
+    expect(race().config.label, 'PRACTICE');
+    expect(search.stage, BattleStage.queued);
+    expect(find.textContaining('Searching for rivals'), findsOneWidget);
+    // Someone joins while the pilot practises.
+    search.receivePacket({
+      'type': 'queued',
+      'count': 2,
+      'names': ['Diver', 'MARLIN'],
+      'wait': 20000,
+    });
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('2 pilots  ·  race starts in'), findsOneWidget);
+    // A question on top must not keep the pilot from the race either.
+    showDialog<void>(
+      context: tester.element(find.byType(DescentRaceScreen)),
+      builder: (_) => const AlertDialog(content: Text('on top')),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('on top'), findsOneWidget);
+    search.start();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('on top'), findsNothing);
+    expect(race().battle, search);
+    expect(find.byType(BattleLaunch), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Practice without a search returns to the lobby', (tester) async {
+    await open(tester);
+    await tester.tap(find.text('PRACTICE'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(DescentRaceScreen), findsOneWidget);
+    expect(find.byType(SearchStatus), findsNothing);
+    Navigator.of(tester.element(find.byType(DescentRaceScreen))).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(DescentRaceScreen), findsNothing);
+    expect(find.text('QUICK BATTLE'), findsOneWidget);
+  });
+
+  test('practice flies what an online race flies', () {
+    final p = const DescentProgress().copyWith(ship: ShipId.mako);
+    for (var i = 0; i < 40; i++) {
+      final race = RaceFactory.practice(p);
+      expect(race.laps, 1);
+      expect(race.setups, hasLength(4));
+      final me = race.setups.singleWhere((s) => s.isHuman);
+      expect(me.loadout!.ship.id, ShipId.mako);
+      for (final s in race.setups) {
+        final fair = ShipLoadout.fair(s.loadout!.ship);
+        expect(s.loadout!.cruiseMul, fair.cruiseMul);
+        expect(s.loadout!.levels, everyElement(0));
+      }
+    }
+  });
+
+  test('the host tells the usual wait only from recent races', () async {
+    HttpOverrides.global = null;
+    final host = LocalRaceHost.authenticated(SeatTickets((id) async => id));
+    await host.start(manual: true);
+    addTearDown(host.stop);
+    void steps(int count) {
+      for (var i = 0; i < count; i++) {
+        host.step();
+      }
+    }
+
+    var pilots = 0;
+    Future<BattleSession> search() async {
+      final s = BattleSession(port: host.port);
+      addTearDown(s.dispose);
+      await s.join('pilot-${pilots++}');
+      await until(() => s.stage == BattleStage.queued && s.lobbyPing != null);
+      return s;
+    }
+
+    // The second pilot comes later every time.
+    for (final seconds in [2, 10, 20]) {
+      final first = await search();
+      expect(first.usualWait, isNull, reason: 'before $seconds s');
+      steps(seconds * 60);
+      final second = await search();
+      steps(25 * 60);
+      await until(
+        () => [first, second].every((s) => s.stage == BattleStage.loading),
+      );
+      first.dispose();
+      second.dispose();
+      await until(() => host.raceTicks.isEmpty);
+    }
+    // The first pilot waits 25 seconds at most once somebody else is there.
+    final now = await search();
+    expect(now.usualWait!.inSeconds, inInclusiveRange(25, 26));
+    now.dispose();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    steps(31 * 60 * 60);
+    expect((await search()).usualWait, isNull);
+  });
+}

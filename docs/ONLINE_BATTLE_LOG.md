@@ -785,3 +785,13 @@ Until now everybody flew the same ROV-7 online. Pilots now fly a ship they own. 
 A first fit on races of six alone left the Leviathan with 37.5% of its duels. The fit now uses both sizes.
 
 Also repaired: `tools/shelf_profile.dart` had not compiled since the heat change. The guardian recovery test now looks for a race with every kind of encounter instead of a fixed one, which any change of the rules broke.
+
+## December 25 | P04.3 lobby and practice
+
+Protocol `shelf-7.3`. Local results only, not deployed.
+
+The Multiplayer page has a new layout that never scrolls: Quick Battle, Practice and the rooms for friends. While waiting it shows who is there, when the race starts, the connection and how long races usually took to come together. The host works that time out from its last nine quick races and says nothing with fewer than three in half an hour.
+
+Practice is one lap on the Sunlit Shelf against AI with the same fair ships as online. It can run while the search goes on. When the online race is ready, practice closes by itself, with anything on top of it. No advertisement can open during a search.
+
+Tested on three screen sizes, for the hand-over from practice, and for wait and ping against a real host on this computer. There is no Ranked button yet, because there is no rating. The next step is version 33 with a new deployment of the host.

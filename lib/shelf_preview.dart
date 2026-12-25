@@ -88,10 +88,9 @@ class _ShelfDockState extends State<ShelfDock> {
 
   Future<void> _multiplayer() async {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    final practice = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(builder: (_) => const ShelfBattleScreen()),
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const ShelfBattleScreen()),
     );
-    if (mounted && practice == true) _launch();
   }
 
   void _launch() {

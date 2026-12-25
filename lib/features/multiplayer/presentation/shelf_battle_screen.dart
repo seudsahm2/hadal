@@ -1,5 +1,5 @@
 import 'package:share_plus/share_plus.dart';
-import 'package:hadal/core/app_version.dart';
+import 'package:hadal/core/audio/hadal_audio_engine.dart';
 import 'dart:async';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:hadal/core/storage/hadal_storage_service.dart';
@@ -11,12 +11,13 @@ import 'package:hadal/features/descent/ui/hadal_ui.dart';
 import 'package:hadal/features/descent/render/descent_game.dart';
 import 'package:hadal/features/descent/sim/ship_spec.dart';
 import 'package:hadal/features/descent/ui/descent_race_screen.dart';
+import 'package:hadal/features/descent/ui/race_factory.dart';
 import 'package:hadal/features/multiplayer/data/battle_session.dart';
-import 'package:hadal/features/multiplayer/data/battle_transport.dart';
 import 'package:hadal/features/multiplayer/data/hadal_supabase_client.dart';
 import 'package:hadal/features/multiplayer/data/race_link.dart';
 import 'package:hadal/features/multiplayer/data/running_race.dart';
 import 'package:hadal/features/multiplayer/data/shelf_account.dart';
+import 'package:hadal/features/multiplayer/presentation/battle_lobby.dart';
 import 'package:hadal/features/multiplayer/presentation/race_podium.dart';
 import 'package:hadal/features/multiplayer/presentation/race_results.dart';
 
@@ -38,7 +39,6 @@ class ShelfBattleScreen extends ConsumerStatefulWidget {
 
 class _ShelfBattleScreenState extends ConsumerState<ShelfBattleScreen>
     with WidgetsBindingObserver {
-  static const mint = Color(0xff89fadd);
   BattleSession? session;
   Timer? refresh;
   final elapsed = Stopwatch();
@@ -213,7 +213,7 @@ class _ShelfBattleScreenState extends ConsumerState<ShelfBattleScreen>
       ship: ref.read(descentProgressProvider).ship,
       returnOnly: back,
     );
-    _follow(s);
+    follow(s);
     try {
       final kept = old != null && await s.continueFrom(old);
       old?.dispose();
@@ -231,7 +231,7 @@ class _ShelfBattleScreenState extends ConsumerState<ShelfBattleScreen>
     }
   }
 
-  void _follow(BattleSession s) {
+  void follow(BattleSession s) {
     setState(() => session = s);
     s.changed = () {
       if (!mounted || session != s || leaving) return;
@@ -241,7 +241,7 @@ class _ShelfBattleScreenState extends ConsumerState<ShelfBattleScreen>
           pilotName: pilot,
           ship: s.ship,
         );
-        _follow(next);
+        follow(next);
         next.enterRematch(s);
         s.dispose();
         return;
@@ -254,6 +254,7 @@ class _ShelfBattleScreenState extends ConsumerState<ShelfBattleScreen>
         elapsed.stop();
       }
       if (s.stage == BattleStage.loading) {
+        _endPractice();
         RunningRace.started();
       } else if (s.stage == BattleStage.queued ||
           s.stage == BattleStage.finished ||
@@ -265,12 +266,56 @@ class _ShelfBattleScreenState extends ConsumerState<ShelfBattleScreen>
     };
   }
 
-  void _exit({bool practice = false}) {
+  void _exit() {
     if (leaving) return;
-    if (practice && session?.stage != BattleStage.queued) return;
     leaving = true;
     session?.dispose();
-    Navigator.of(context).pop(practice ? true : null);
+    Navigator.of(context).pop();
+  }
+
+  void _menu() {
+    session?.dispose();
+    refresh?.cancel();
+    refresh = null;
+    elapsed.stop();
+    setState(() {
+      session = null;
+      mode = '';
+    });
+  }
+
+  bool _practising = false;
+
+  /// The same race against AI. A search goes on behind it.
+  Future<void> _practice() async {
+    if (_practising || leaving) return;
+    final s = session;
+    _practising = true;
+    await Navigator.of(context).push(
+      PageRouteBuilder<void>(
+        transitionDuration: const Duration(milliseconds: 380),
+        pageBuilder: (_, _, _) => DescentRaceScreen(
+          config: RaceFactory.practice(ref.read(descentProgressProvider)),
+          next: RaceFactory.practice,
+          search: s?.stage == BattleStage.queued ? s : null,
+        ),
+        transitionsBuilder: (_, a, _, child) =>
+            FadeTransition(opacity: a, child: child),
+      ),
+    );
+    _practising = false;
+    if (!mounted) return;
+    if (session?.stage != BattleStage.loading) {
+      HadalAudioEngine.instance.playMusic(HadalMusic.menu);
+    }
+    setState(() {});
+  }
+
+  /// The online race is ready, so practice and anything above it closes.
+  void _endPractice() {
+    if (!_practising) return;
+    final lobby = ModalRoute.of(context);
+    Navigator.of(context).popUntil((route) => route == lobby);
   }
 
   @override
@@ -326,49 +371,7 @@ class _ShelfBattleScreenState extends ConsumerState<ShelfBattleScreen>
       );
     }
 
-    final waiting = stage == BattleStage.queued;
-    final busy = waiting || stage == BattleStage.connecting;
-    final count = s?.count ?? 0;
     final private = s?.roomCode.isNotEmpty == true;
-    final seconds = s?.waitSeconds ?? 0;
-    final left = ((count >= 4 ? 5 : 25) - seconds).clamp(0, 25);
-    final title = switch (stage) {
-      BattleStage.connecting => 'Connecting…',
-      BattleStage.queued =>
-        private
-            ? 'Friends only'
-            : count == 1
-            ? 'Waiting for a rival'
-            : 'Forming the grid',
-      BattleStage.failed => s!.nameConflict ? 'Name taken' : 'Race unavailable',
-      _ => 'Public race',
-    };
-    final description = switch (stage) {
-      BattleStage.connecting => 'Verifying your pilot and reserving a seat.',
-      BattleStage.queued =>
-        private
-            ? (s!.host
-                  ? 'Share your code. Start when your group is ready.'
-                  : 'Waiting for the host to start.')
-            : count == 1 && s!.regrouped
-            ? 'The others left before the start. Looking for new rivals.'
-            : count == 1
-            ? 'A second pilot is needed. Invite friends using a room from the menu.'
-            : 'Auto-start in ${left}s  •  ${s!.votes}/$count voted to start now',
-      BattleStage.failed => s!.error,
-      _ => 'Find Race groups 2–6 online pilots automatically. No code needed.',
-    };
-    const actionStyle = TextStyle(color: mint, fontWeight: FontWeight.w700);
-    void menu() {
-      session?.dispose();
-      refresh?.cancel();
-      elapsed.stop();
-      setState(() {
-        session = null;
-        mode = '';
-      });
-    }
-
     if (stage == BattleStage.finished) {
       return _Water(
         child: RaceEnding(
@@ -378,295 +381,33 @@ class _ShelfBattleScreenState extends ConsumerState<ShelfBattleScreen>
             session: s,
             onAgain: () => _choose(private ? 'create' : ''),
             onJoinRoom: () => _choose('join'),
-            onMenu: menu,
+            onMenu: _menu,
           ),
         ),
       );
     }
 
+    final waiting = stage == BattleStage.queued;
     return _Water(
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 16),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 840),
-            child: Row(
-              children: [
-                Expanded(
-                  flex: 4,
-                  child: Column(
-                    children: [
-                      const Text(
-                        'SUNLIT VORTEX SHELF',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: mint,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 11,
-                          letterSpacing: 2,
-                        ),
-                      ),
-                      if (waiting && private)
-                        RoomInvite(code: s!.roomCode)
-                      else ...[
-                        const SizedBox(height: 12),
-                        // A race that is already waiting keeps its ship.
-                        ShipChoice(locked: waiting),
-                        const Text(
-                          '1 lap  •  Unranked',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: Color(0xffb6d2dd),
-                            fontSize: 12,
-                          ),
-                        ),
-                        if (stage == null)
-                          const Padding(
-                            padding: EdgeInsets.only(top: 6),
-                            child: Text(
-                              'v$appVersion',
-                              style: TextStyle(
-                                color: Color(0xffa3c6d5),
-                                fontSize: 11,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 28),
-                Expanded(
-                  flex: 6,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        BattleTransport.internet
-                            ? 'MULTIPLAYER   /   ONLINE'
-                            : 'MULTIPLAYER   /   USB TEST',
-                        style: TextStyle(
-                          color: mint,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.6,
-                          fontSize: 11,
-                        ),
-                      ),
-                      const SizedBox(height: 7),
-                      FittedBox(
-                        child: Text(
-                          title,
-                          style: const TextStyle(
-                            fontSize: 31,
-                            color: Colors.white,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      if (waiting) ...[
-                        Row(
-                          children: [
-                            for (int i = 0; i < 6; i++)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 5),
-                                child: Icon(
-                                  Icons.person_rounded,
-                                  size: 20,
-                                  color: i < count ? mint : Colors.white24,
-                                ),
-                              ),
-                            Flexible(
-                              child: Text(
-                                '$count/6  •  ${elapsed.elapsed.inSeconds}s',
-                                style: const TextStyle(
-                                  color: mint,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                      ],
-                      if (waiting && s!.names.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 6),
-                          child: Wrap(
-                            spacing: 8,
-                            runSpacing: 4,
-                            children: [
-                              for (final name in s.names)
-                                Text(
-                                  name,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      if (stage == null)
-                        TextButton.icon(
-                          onPressed: _edit,
-                          icon: const Icon(
-                            Icons.edit_rounded,
-                            size: 16,
-                            color: mint,
-                          ),
-                          label: Text(
-                            pilot.isEmpty ? 'Choose pilot name' : pilot,
-                            style: actionStyle,
-                          ),
-                        ),
-                      Text(
-                        description,
-                        style: const TextStyle(
-                          color: Color(0xffc9e4ef),
-                          height: 1.35,
-                          fontSize: 13,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      if (busy)
-                        const LinearProgressIndicator(
-                          color: mint,
-                          minHeight: 2,
-                          backgroundColor: Colors.white12,
-                        ),
-                      FittedBox(
-                        child: Row(
-                          children: [
-                            if (waiting &&
-                                count >= 2 &&
-                                s!.lobbyEnabled &&
-                                (!private || s.host))
-                              FilledButton(
-                                onPressed: s.startNow,
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: mint,
-                                  foregroundColor: const Color(0xff032132),
-                                ),
-                                child: Text(
-                                  s.voted ? 'UNDO VOTE' : 'START NOW',
-                                ),
-                              ),
-                            if (!busy)
-                              FilledButton.icon(
-                                onPressed: s?.nameConflict == true
-                                    ? () async {
-                                        if (await _edit() && mounted) {
-                                          await _join();
-                                        }
-                                      }
-                                    : () => _choose(mode),
-                                icon: const Icon(Icons.groups_rounded),
-                                label: Text(
-                                  s?.nameConflict == true
-                                      ? 'RENAME & RETRY'
-                                      : stage == BattleStage.failed
-                                      ? 'RETRY'
-                                      : 'FIND RACE',
-                                ),
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: mint,
-                                  foregroundColor: const Color(0xff032132),
-                                ),
-                              ),
-                            if (stage == BattleStage.failed)
-                              TextButton.icon(
-                                onPressed: () => _choose('join'),
-                                icon: const Icon(
-                                  Icons.key_rounded,
-                                  color: mint,
-                                  size: 18,
-                                ),
-                                label: const Text(
-                                  'JOIN ROOM',
-                                  style: actionStyle,
-                                ),
-                              ),
-                            if (waiting && count == 1)
-                              TextButton.icon(
-                                onPressed: () => _exit(practice: true),
-                                icon: const Icon(Icons.sports_esports_outlined),
-                                label: const Text('LEAVE & PRACTICE'),
-                                style: TextButton.styleFrom(
-                                  foregroundColor: mint,
-                                ),
-                              ),
-                            TextButton(
-                              onPressed: stage == BattleStage.failed
-                                  ? menu
-                                  : _exit,
-                              child: Text(
-                                busy
-                                    ? (private ? 'LEAVE ROOM' : 'CANCEL SEARCH')
-                                    : stage == null
-                                    ? 'BACK TO DOCK'
-                                    : 'MENU',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (stage == null)
-                        const Padding(
-                          padding: EdgeInsets.only(top: 8),
-                          child: Text(
-                            'PLAY WITH FRIENDS',
-                            style: TextStyle(
-                              color: Colors.white70,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 1.7,
-                            ),
-                          ),
-                        ),
-                      if (stage == null)
-                        FittedBox(
-                          child: Row(
-                            children: [
-                              TextButton.icon(
-                                onPressed: () => _choose('create'),
-                                icon: const Icon(
-                                  Icons.add_circle_outline,
-                                  color: mint,
-                                  size: 18,
-                                ),
-                                label: const Text(
-                                  'CREATE ROOM',
-                                  style: actionStyle,
-                                ),
-                              ),
-                              TextButton.icon(
-                                onPressed: () => _choose('join'),
-                                icon: const Icon(
-                                  Icons.key_rounded,
-                                  color: mint,
-                                  size: 18,
-                                ),
-                                label: const Text(
-                                  'JOIN ROOM',
-                                  style: actionStyle,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+      child: BattleLobby(
+        session: s,
+        pilot: pilot,
+        waited: elapsed.elapsed,
+        side: waiting && private
+            ? RoomInvite(code: s!.roomCode)
+            // A race that is already waiting keeps its ship.
+            : ShipChoice(locked: waiting),
+        onQuick: () => _choose(''),
+        onPractice: _practice,
+        onCreate: () => _choose('create'),
+        onJoin: () => _choose('join'),
+        onRename: _edit,
+        onRetry: () async {
+          if (s?.nameConflict != true) return _choose(mode);
+          if (await _edit() && mounted) await _join();
+        },
+        // Back to the choice first, then out.
+        onLeave: s == null ? _exit : _menu,
       ),
     );
   }

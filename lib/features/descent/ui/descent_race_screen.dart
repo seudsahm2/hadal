@@ -1,5 +1,6 @@
 import 'package:hadal/core/ui/tap_gate.dart';
 import 'package:hadal/features/multiplayer/data/battle_session.dart';
+import 'package:hadal/features/multiplayer/presentation/battle_lobby.dart';
 import '../render/frame_policy.dart';
 import '../render/graphics_settings.dart';
 import '../render/phone_heat.dart';
@@ -35,7 +36,21 @@ import 'package:material_ui/material_ui.dart';
 part 'shelf_hud.dart';
 
 class DescentRaceScreen extends ConsumerStatefulWidget {
-  const DescentRaceScreen({super.key, required this.config, this.event, this.preview = false, this.battle});
+  const DescentRaceScreen({
+    super.key,
+    required this.config,
+    this.event,
+    this.preview = false,
+    this.battle,
+    this.next = RaceFactory.descent,
+    this.search,
+  });
+
+  /// The race after this one, unless it is a career event or the daily.
+  final RaceConfig Function(DescentProgress) next;
+
+  /// An online search that goes on behind this race and may end it.
+  final BattleSession? search;
   final BattleSession? battle;
   final bool preview;
   final RaceConfig config;
@@ -252,7 +267,11 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> with Widg
     }
   }
 
+  /// An advertisement must not hide an online race that starts.
+  bool get _searching => widget.search?.stage == BattleStage.queued;
+
   Future<void> _maybeInterstitial() async {
+    if (_searching) return;
     final p = ref.read(descentProgressProvider);
     final noAds = ref.read(playerProfileProvider).hasNoAdsLicense;
     final won = (_game.hud.outcome.value?.place ?? 4) == 1;
@@ -293,7 +312,7 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> with Widg
     final e = _event;
     final next = e != null
         ? RaceFactory.career(e, p)
-        : (_config.isDaily ? RaceFactory.daily(p) : RaceFactory.descent(p));
+        : (_config.isDaily ? RaceFactory.daily(p) : widget.next(p));
     setState(() {
       _config = next;
       _reward = null;
@@ -364,7 +383,7 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> with Widg
 
   Future<void> _doubleLumen() async {
     final r = _reward;
-    if (r == null || _doubled) return;
+    if (r == null || _doubled || _searching) return;
     final ok = await HadalAdService.instance.showRewardedAd(
       RewardedPlacement.doubleLumen,
     );
@@ -479,6 +498,14 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> with Widg
                     child: _ModeLine(hud: hud),
                   ),
                   ],
+                  if (widget.search case final search?)
+                    Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: SearchStatus(search),
+                      ),
+                    ),
                   _ToastLayer(key:ObjectKey(hud),hud: hud,compact:_config.ocean==OceanId.sunlitShelf),
                   _CountdownLayer(
                     hud: hud,
@@ -502,7 +529,9 @@ class _DescentRaceScreenState extends ConsumerState<DescentRaceScreen> with Widg
                   doubled: _doubled,
                   onAgain: () => TapGate.run(_raceAgain),
                   onHome: () => TapGate.run(_home),
-                  onDouble: () => TapGate.run(_doubleLumen),
+                  onDouble: _searching
+                      ? null
+                      : () => TapGate.run(_doubleLumen),
                   onChapter: _openChapter,
                 );
               },
@@ -1413,7 +1442,7 @@ class _ResultsOverlay extends StatelessWidget {
   final bool doubled;
   final VoidCallback onAgain;
   final VoidCallback onHome;
-  final VoidCallback onDouble;
+  final VoidCallback? onDouble;
   final void Function(StoryChapter) onChapter;
 
   @override
@@ -1807,7 +1836,7 @@ class _RewardStrip extends StatelessWidget {
   });
   final RaceReward reward;
   final bool doubled;
-  final VoidCallback onDouble;
+  final VoidCallback? onDouble;
 
   @override
   Widget build(BuildContext context) {
@@ -1833,12 +1862,12 @@ class _RewardStrip extends StatelessWidget {
               style: HUi.body(10, color: HUi.mist).copyWith(letterSpacing: 2),
             ),
             const Spacer(),
-            if (!doubled)
+            if (!doubled && onDouble != null)
               GestureDetector(
                 onTap: () {
                   if (!TapGate.accept()) return;
                   HUi.tap();
-                  onDouble();
+                  onDouble!();
                 },
                 child: HPill(
                   color: HUi.gold,

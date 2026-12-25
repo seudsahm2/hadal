@@ -202,7 +202,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 16));
     await tester.pump(const Duration(minutes: 2));
     expect(calls, 1);
-    expect(find.text('FIND RACE'), findsOneWidget);
+    expect(find.text('QUICK BATTLE'), findsOneWidget);
   });
 
   testWidgets('Ties, lost pilots and titles read correctly', (tester) async {

@@ -52,6 +52,30 @@ class BattleSession {
   final _sinceQueueUpdate = Stopwatch();
   int get waitSeconds =>
       (waitingMs + _sinceQueueUpdate.elapsedMilliseconds) ~/ 1000;
+
+  /// Seconds until a public race starts by itself, or null while it still
+  /// needs a second pilot. The host decides, with the same limits.
+  int? get startsIn => count < 2 || roomCode.isNotEmpty
+      ? null
+      : ((count >= 4 ? 5 : 25) - waitSeconds).clamp(0, 25);
+
+  /// What quick races took lately to come together, if the host knows.
+  Duration? usualWait;
+
+  /// The way to the host and back, measured while waiting.
+  int? get lobbyPing => _pings.isEmpty ? null : _pings.reduce(math.min);
+  final _pings = <int>[];
+  final _pinged = Stopwatch();
+  Timer? _pinging;
+  void _ping() {
+    // One at a time, so an answer always belongs to the last question.
+    if (_pinged.isRunning && _pinged.elapsed.inSeconds < 8) return;
+    _pinged
+      ..reset()
+      ..start();
+    _send({'type': 'ping'});
+  }
+
   String nameAt(int i) => i < names.length ? names[i] : 'P${i + 1}';
   void startNow() {
     if (stage == BattleStage.queued && count >= 2 && lobbyEnabled) {
@@ -289,6 +313,13 @@ class BattleSession {
       _away = null;
     }
     stage = next;
+    if (next != BattleStage.queued) {
+      _pinging?.cancel();
+      _pinging = null;
+    } else if (_pinging == null) {
+      _pinging = Timer.periodic(const Duration(seconds: 3), (_) => _ping());
+      _ping();
+    }
     _syncActivity();
     changed?.call();
   }
@@ -610,6 +641,12 @@ class BattleSession {
           return fail('Friend rooms require an updated host.');
         }
         _sendReady();
+      case 'pong':
+        if (!_pinged.isRunning) return;
+        _pinged.stop();
+        _pings.add(_pinged.elapsedMilliseconds);
+        if (_pings.length > 5) _pings.removeAt(0);
+        if (stage == BattleStage.queued) changed?.call();
       case 'nameTaken':
         return _nameTaken();
       case 'denied':
@@ -637,6 +674,10 @@ class BattleSession {
         voted = m['voted'] == true;
         votes = m['votes'] as int? ?? 0;
         waitingMs = m['wait'] as int? ?? 0;
+        usualWait = switch (m['usual']) {
+          final int ms => Duration(milliseconds: ms),
+          _ => null,
+        };
         _sinceQueueUpdate
           ..reset()
           ..start();
@@ -1089,6 +1130,7 @@ class BattleSession {
     _grace = null;
     _away?.cancel();
     _controls?.cancel();
+    _pinging?.cancel();
     changed = null;
     _watchdog?.cancel();
     _socket?.close(4001);
