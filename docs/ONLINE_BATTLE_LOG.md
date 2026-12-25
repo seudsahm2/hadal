@@ -971,3 +971,17 @@ Changed:
 - The app asks again when the host is busy or restarting (status 500 and above) instead of showing "Seat unavailable". This reaches phones with version 38.
 
 The same rough run afterwards: 243 race starts, 406 broken connections, no error at all, at most 103 MB. `test/host_errors_test.dart` has six tests. Six parts of the fix were taken out one after another, and each time the matching test failed.
+
+## December 25 | Crash fix live, dropped races measured
+
+Production host, commit a43ae9a, ready at 11:03:57 UTC. Scripted guests raced on it through the A56 hotspot. A refused Ranked search, many dropped connections and two saved Quick Battles later it had not restarted and its log had no `PROBLEM` line. Both saved races had equal frames.
+
+The ranked race with the A56 did not happen. The two guests on this computer lost their connections too often to earn Ranked. Measured from this computer, for P05.1:
+
+- Both guests lose the stream in the same moment. A local relay that notes every arriving byte shows that the host's bytes stop arriving, so the app does not lose them.
+- In that moment new connections are slow too: 1.1 instead of 0.07 seconds to open, or 0.6 instead of 0.2 seconds for the first answer. Two reopened connections then got no answer to `back` within five seconds.
+- Computer load was about 20 percent, and it had to send almost nothing twice. In a separate minute, 45 of 45 short connections to the host worked.
+
+This points to the mobile link. It is **not proven**, because nobody recorded on the host whether it sent those answers. That recording is the next step for P05.1, which stays paused. Until then a phone race with guests behind the same hotspot says little about Ranked.
+
+Next: P04.2, matching by skill on the one host.
