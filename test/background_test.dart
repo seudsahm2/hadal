@@ -138,6 +138,44 @@ void main() {
     expect(s.error, contains('Your place in the room is gone'));
   });
 
+  testWidgets('A hidden app leaves the public search and returns to it', (
+    tester,
+  ) async {
+    final line = _Memory();
+    final s = BattleSession(transport: line);
+    addTearDown(s.dispose);
+    await s.join('');
+    void search(Wire host) => host.add(
+      jsonEncode({
+        'type': 'queued',
+        'count': 1,
+        'names': ['MAKO'],
+        'resume': 'key',
+        'hold': 60,
+      }),
+    );
+    search(line.hosts.single);
+    await tester.pump();
+    s.setActivity(focused: false, hidden: true);
+    await tester.pump(const Duration(seconds: 4));
+    expect(s.reconnecting, isFalse, reason: 'a glance at a message');
+    await tester.pump(const Duration(seconds: 2));
+    expect(s.reconnecting, isTrue, reason: 'nobody races against a pocket');
+    s.setActivity(focused: true, hidden: false);
+    await tester.pump();
+    search(line.hosts.last);
+    await tester.pump();
+    expect(line.keys, ['key']);
+    expect(s.stage, BattleStage.queued);
+    expect(s.reconnecting, isFalse);
+
+    s.setActivity(focused: false, hidden: true);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pump(const Duration(seconds: 61));
+    expect(s.stage, BattleStage.failed);
+    expect(s.error, contains('Search again'));
+  });
+
   // Without a seat key there is nothing to come back to. The other case is in
   // reconnect_test.dart.
   testWidgets('Held input clears and short background transitions recover', (

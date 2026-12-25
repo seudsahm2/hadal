@@ -144,7 +144,8 @@ class BattleSession {
   String? _resumeKey;
   Timer? _grace;
 
-  /// The host keeps the seat in this race or room if the connection is lost.
+  /// The host keeps the place in this race, room or search if the connection is
+  /// lost.
   bool get _held =>
       _resumeKey != null &&
       !_final &&
@@ -267,10 +268,15 @@ class BattleSession {
       _away = null;
       return;
     }
-    // Stay connected for a while when the pilot sends the room code.
-    final lobby = stage == BattleStage.queued && _held;
     if (reconnecting) return;
-    _away ??= Timer(Duration(seconds: lobby ? 90 : (_held ? 3 : 5)), () {
+    final seconds = stage != BattleStage.queued
+        ? (_held ? 3 : 5)
+        // Stay connected for a while when the pilot sends the room code. A
+        // public search would find rivals for somebody who is not there.
+        : roomCode.isNotEmpty
+        ? 90
+        : 5;
+    _away ??= Timer(Duration(seconds: seconds), () {
       _away = null;
       if (!_hidden || _disposed) return;
       if (_held) {
@@ -588,11 +594,13 @@ class BattleSession {
     _watchdog?.cancel();
     _grace ??= Timer(
       _hold,
-      () => fail(
-        stage == BattleStage.queued
-            ? 'You were away too long. Your place in the room is gone.'
-            : 'You were away too long. The race went on without you.',
-      ),
+      () => fail(switch (stage) {
+        BattleStage.queued when roomCode.isEmpty =>
+          'You were away too long. Search again to find a race.',
+        BattleStage.queued =>
+          'You were away too long. Your place in the room is gone.',
+        _ => 'You were away too long. The race went on without you.',
+      }),
     );
     _syncActivity();
     neutral();
@@ -639,12 +647,14 @@ class BattleSession {
               if (wanted() && e is WebSocketException) {
                 final status = e.httpStatusCode;
                 if (status == 410) {
-                  fail(
-                    stage == BattleStage.queued
-                        ? 'The room is closed, or your friends started '
-                              'without you.'
-                        : 'This race is over for you. No result recorded.',
-                  );
+                  fail(switch (stage) {
+                    BattleStage.queued when roomCode.isEmpty =>
+                      'Your search ended while you were away. Search again.',
+                    BattleStage.queued =>
+                      'The room is closed, or your friends started without '
+                          'you.',
+                    _ => 'This race is over for you. No result recorded.',
+                  });
                 }
                 if (status == 412) fail('Update HADAL to join this race.');
               }
@@ -673,7 +683,7 @@ class BattleSession {
     changed?.call();
   }
 
-  /// Back in the room, or in the race that began there in the meantime.
+  /// Back in the room or search, or in the race that began there meanwhile.
   void _backInRoom() {
     _watchdog?.cancel();
     if (!reconnecting) return;
@@ -702,6 +712,7 @@ class BattleSession {
     'dnf': 1,
     'combat': 1,
     'rematch': 1,
+    'search': 1,
     'v': 1,
     if (pilotName.isNotEmpty) 'name': pilotName,
     if (invite.isNotEmpty) 'invite': invite,

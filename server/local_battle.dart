@@ -30,6 +30,21 @@ class _Seat {
   bool loading = false;
 }
 
+/// One pilot's place in a public search. Kept for a while when the connection
+/// is gone, but nobody is matched with a pilot who is not there. The key works
+/// like that of a [_Seat], and the race that comes out of the search keeps it.
+class _Place {
+  _Place(this.key, this.search, this.ms);
+  final String key;
+  final _Search search;
+
+  /// Since when the pilot searches.
+  final int ms;
+
+  /// When the place is given up. Null while the pilot is connected.
+  int? expires;
+}
+
 /// Messages a connection may still send. A phone needs at most one per picture,
 /// and may send a long backlog at once after its network was gone.
 class _Allowance {
@@ -149,6 +164,7 @@ class LocalRaceHost {
   final _dnfCapable = <String>{};
   final _combatCapable = <String>{};
   final _rematchCapable = <String>{};
+  final _searchCapable = <String>{};
   final _rematches = <BattleRoom, _Rematch>{};
 
   /// Long enough to read the results, short enough to free the connection.
@@ -157,7 +173,11 @@ class LocalRaceHost {
   /// How long a pilot can be gone. Outages of six seconds were measured on a
   /// phone hotspot. The ship drifts on without controls meanwhile.
   static const holdSeconds = 15;
+
+  /// Longer than in a race, because nobody waits for this pilot.
+  static const searchHoldSeconds = 60;
   final _seats = <String, _Seat>{};
+  final _places = <String, _Place>{};
 
   /// The newest frame of each race. Older ones follow from the controls.
   final _newest = <BattleRoom, String>{};
@@ -376,6 +396,14 @@ class LocalRaceHost {
             : _return(racer, ws, seat, message['after']),
       );
     }
+    for (final MapEntry(key: id, value: place) in _places.entries) {
+      if (place.key != key) continue;
+      return _listen(
+        id,
+        await _upgrade(req),
+        back: (ws, _) => _returnToSearch(id, ws, place),
+      );
+    }
     final friend = _friends.holder(key);
     if (friend == null) return _reply(req, 410);
     _listen(
@@ -390,6 +418,20 @@ class LocalRaceHost {
     final old = _clients[id];
     _clients[id] = ws;
     if (old != null && !identical(old, ws)) _supersede(old);
+  }
+
+  /// Searches on as if nothing had happened.
+  bool _returnToSearch(String id, WebSocket ws, _Place place) {
+    // A race may have begun while this connection was opened. The phone tries
+    // again and finds its seat.
+    if (!identical(_places[id], place)) return false;
+    _take(id, ws);
+    _ready.add(id);
+    place.expires = null;
+    final search = place.search;
+    search.queue.join(id, place.ms, rating: _rating(search, id));
+    _notifySearch(search);
+    return true;
   }
 
   bool _returnToRoom(String id, WebSocket ws, String key) {
@@ -525,6 +567,7 @@ class LocalRaceHost {
         if (message['dnf'] == 1) _dnfCapable.add(id);
         if (message['combat'] == 1) _combatCapable.add(id);
         if (message['rematch'] == 1) _rematchCapable.add(id);
+        if (message['search'] == 1) _searchCapable.add(id);
         deadline.cancel();
         // Looking for another race on the same connection.
         _leaveRematch(id);
@@ -631,6 +674,8 @@ class LocalRaceHost {
   }
 
   void _join(String id, Map message, String? reserved) {
+    // From an earlier connection. The pilot chooses anew.
+    _places.remove(id);
     final requested = reserved ?? message['name'];
     if (requested is String &&
         requested.isNotEmpty &&
@@ -676,8 +721,24 @@ class LocalRaceHost {
   }
 
   void _search(String id, _Search search) {
-    search.queue.join(id, _ticks * 1000 ~/ 60, rating: _rating(search, id));
+    _enter(id, search, _ticks * 1000 ~/ 60);
     _notifySearch(search);
+  }
+
+  void _enter(String id, _Search search, int ms) {
+    // An older app would not know what to do with the key.
+    if (_capable.contains(id) && _searchCapable.contains(id)) {
+      _places[id] = _Place(_key(), search, ms);
+    }
+    search.queue.join(id, ms, rating: _rating(search, id));
+  }
+
+  void _withdraw(String id) {
+    for (final search in _searches) {
+      final before = search.queue.length;
+      search.queue.cancel(id);
+      if (search.queue.length != before) _notifySearch(search);
+    }
   }
 
   /// The phone only says what the pilot wants. Whether Ranked is open for them,
@@ -747,6 +808,10 @@ class LocalRaceHost {
           'usual': ?search.usualWait(_ticks),
           'votes': seats.where(queue.votes.contains).length,
           'voted': queue.votes.contains(id),
+          if (_places[id] case final place?) ...{
+            'resume': place.key,
+            'hold': searchHoldSeconds,
+          },
         }),
       );
     }
@@ -780,6 +845,7 @@ class LocalRaceHost {
 
   /// Nothing connects this pilot with the host any more.
   void _forgetPilot(String id) {
+    _places.remove(id);
     _names.remove(id);
     _ships.remove(id);
     _ready.remove(id);
@@ -787,6 +853,7 @@ class LocalRaceHost {
     _dnfCapable.remove(id);
     _combatCapable.remove(id);
     _rematchCapable.remove(id);
+    _searchCapable.remove(id);
     _lastVote.remove(id);
     _awaiting.remove(id);
   }
@@ -811,6 +878,10 @@ class LocalRaceHost {
     if (seat == null && lost && _friends.of(id) != null) {
       return _friends.lose(id, _ticks);
     }
+    if (_places[id] case final place? when lost) {
+      place.expires = _ticks + searchHoldSeconds * 60;
+      return _withdraw(id);
+    }
     if (seat != null && lost) {
       _leaveRematch(id);
       if (seat.room.finished) {
@@ -831,11 +902,7 @@ class LocalRaceHost {
     _leaveRematch(id);
     _forgetPilot(id);
     _friends.leave(id);
-    for (final search in _searches) {
-      final before = search.queue.length;
-      search.queue.cancel(id);
-      if (search.queue.length != before) _notifySearch(search);
-    }
+    _withdraw(id);
     for (final room in _rooms.toList()) {
       if (room.participating(id)) {
         _depart(room, id, forfeit: explicit || socket.closeCode == 4001);
@@ -964,11 +1031,7 @@ class LocalRaceHost {
           // Left alone before the start through no fault of their own. The
           // time already waited still counts.
           _ready.add(id);
-          grid.search.queue.join(
-            id,
-            grid.met * 1000 ~/ 60,
-            rating: _rating(grid.search, id),
-          );
+          _enter(id, grid.search, grid.met * 1000 ~/ 60);
           continue;
         }
         _cancelFor(id, reason);
@@ -1130,12 +1193,23 @@ class LocalRaceHost {
         _depart(seat.room, id, forfeit: false);
       }
     }
+    for (final id in _places.keys.toList()) {
+      final expires = _places[id]!.expires;
+      if (expires == null || expires > _ticks) continue;
+      _places.remove(id);
+      // Unless the pilot is just coming in again on a new connection.
+      if (!_clients.containsKey(id)) _forgetPilot(id);
+    }
     _friends.tick(_ticks).forEach(_forgetPilot);
     _friends.takeChanged().forEach(_notifyRoom);
     for (final search in _searches) {
       final seats = search.take(_ticks);
       if (seats.isEmpty) continue;
-      final room = _start(seats, mode: search.mode);
+      final room = _start(
+        seats,
+        mode: search.mode,
+        keys: {for (final id in seats) id: ?_places.remove(id)?.key},
+      );
       _grids[room] = (search: search, met: _ticks);
       _notifySearch(search);
     }
