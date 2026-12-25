@@ -1094,4 +1094,8 @@ Tests: the database test `leaderboards`, where 13 deliberate faults were each ca
 
 **Known limit.** With 100,000 races and 20,000 pilots on this PC, a board of all time takes 0.7 to 1.5 seconds and a week 0.1. Before there are that many races, the totals need a table of their own. Today there are fewer than 200.
 
-Next: the host with the search fix, version 40 on the phone, then P07.5.
+**Live.** The host runs 21b18b1 since 14:24 UTC, when nobody was racing. Real network, one temporary guest in Quick Battle on that host: its connection was cut twice, and both times it was back in the same search with the time waited kept. The guest account was deleted afterwards. A lost Ranked search and one on a phone are covered by local tests only.
+
+Version 40 is installed over 39 on the A56 (SHA-256 `79104A6F56C81CF22AF89BF0B70502D88E4566B67AEE2B32CF2DEEAAF765F232`), progress kept. The leaderboards have not been opened on the phone yet.
+
+Next: P07.5, comparing profiles.
