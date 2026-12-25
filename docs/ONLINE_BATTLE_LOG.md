@@ -1177,4 +1177,8 @@ Live as 20261225184750 with the fingerprints of the tested functions. Reporting,
 
 Tests: the database test `reports` with 18 deliberate faults, `test/quick_message_test.dart` on a real local host, `test/quick_talk_test.dart` on three screen sizes, and the affected tests of lobby, rooms, results, friends, search and rematch. 14 deliberate faults in app and host were each caught. Two got through at first, a message that arrives just before the answer to the next search, and messages after a rematch. Both have exact tests now.
 
-Next: the race host with this commit, version 43 on the A56, then friends and messages on two phones, then P08.2.
+**Released.** Version 43 is installed over 42 on the A56 (SHA-256 `D7D38FAFA884EDE157A8A6663E42D35C8AC765C084A2AA6E28489FA635D37ACA`), progress kept.
+
+The first release of the race host failed to build, because the image lists its files and `quick_message.dart` was missing. The old host kept running, so no race was lost. `test/host_image_test.dart` finds this but was not among the tests that were run. `tools/release_host.sh` now runs it before every host release.
+
+Next: friends and messages on two phones, then P08.2.
