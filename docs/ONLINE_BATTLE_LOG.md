@@ -1181,4 +1181,6 @@ Tests: the database test `reports` with 18 deliberate faults, `test/quick_messag
 
 The first release of the race host failed to build, because the image lists its files and `quick_message.dart` was missing. The old host kept running, so no race was lost. `test/host_image_test.dart` finds this but was not among the tests that were run. `tools/release_host.sh` now runs it before every host release.
 
+The host of commit 51b1ba2 is live since 19:36 UTC. Two temporary pilots on this PC met there in a private room, and a message was heard after 103 ms. Both were deleted. Messages have not been tried on a phone yet.
+
 Next: friends and messages on two phones, then P08.2.
