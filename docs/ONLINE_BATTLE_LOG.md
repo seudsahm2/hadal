@@ -1184,3 +1184,26 @@ The first release of the race host failed to build, because the image lists its 
 The host of commit 51b1ba2 is live since 19:36 UTC. Two temporary pilots on this PC met there in a private room, and a message was heard after 103 ms. Both were deleted. Messages have not been tried on a phone yet.
 
 Next: friends and messages on two phones, then P08.2.
+
+Version 43 is also installed over 35 on the A07, progress kept.
+
+## December 25 | Favourite rivals (P08.2)
+
+**What is new.** The menu of a pilot has "Mark as rival". The friends page has a list of rivals with who was ahead how often. When a rival beats the best time of this pilot, the home screen says "Record beaten" and the friends button has a mark, until the pilot looks at the list.
+
+**Decisions.**
+
+- **Marking is the switch for the alert.** The plan asks for alerts that pilots choose, and this needs no further setting. A rival need not be a friend.
+- **Nobody learns that they were marked.** At most 20 rivals. Blocked pilots are left out while they are blocked.
+- **Told is a time below the own best, flown since the last look**, and only when this pilot had a time then. It counts what the leaderboards count: one lap, Quick Battle or Ranked, current rules, as shown with two digits. Hidden pilots show no times except to friends.
+- **The scores load when a menu opens**, not with the question every 15 seconds. With 100,000 races, 2,000 of them by this pilot and by each of 20 rivals, they take about 0.3 s on this PC. A normal pilot takes a few milliseconds. In the same extreme case `friend_home` takes about 50 ms, which matters more because it is asked again and again. To be looked at with P13.2.
+- **Ghosts moved to P12.3.** Racing something that cannot be attacked is close to the Echo Trail, which the developer did not like, and Time Attack needs the same ghosts. The saved inputs of every race already hold what a ghost needs, so nothing is lost by waiting. The developer decides then.
+- "Last rivals" on the friends page is now called "Recent pilots", because rivals are the marked ones.
+
+The pair page and the list take the races together from one function. The first rule for the alert compared with the moment of the own best time, so a pilot who improved but stayed behind was never told. A deliberate fault showed it.
+
+Live as 20261225195815 with the fingerprints of the tested functions. Tried there with two existing pilots in a transaction that was undone: both pages agree, and the other pilot sees nothing.
+
+Tests: the database test `rivals` with 21 deliberate faults, all database tests, and four new or extended cases in `test/friends_test.dart` on three screen sizes with nine deliberate faults, each caught after one gap was closed. The affected tests of lobby, messages, comparison, results and leaderboards passed.
+
+Next: version 44 on a phone, then P10.1, consent, age and store rules.

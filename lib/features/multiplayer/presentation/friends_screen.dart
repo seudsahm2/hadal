@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hadal/features/descent/ui/hadal_ui.dart';
 import 'package:hadal/features/multiplayer/data/friends.dart';
+import 'package:hadal/features/multiplayer/data/rivals.dart';
 import 'package:hadal/features/multiplayer/domain/pilot_name.dart';
 import 'package:hadal/features/multiplayer/domain/pilot_rank.dart';
 import 'package:hadal/features/multiplayer/presentation/online_page.dart';
@@ -11,14 +14,15 @@ import 'package:material_ui/material_ui.dart';
 enum _List {
   friends('Friends'),
   requests('Requests'),
-  recent('Last rivals'),
+  rivals('Rivals'),
+  recent('Recent pilots'),
   blocked('Blocked');
 
   const _List(this.label);
   final String label;
 }
 
-/// Friends, requests, the last rivals and blocked pilots.
+/// Friends, requests, marked rivals, recent and blocked pilots.
 class FriendsScreen extends ConsumerStatefulWidget {
   const FriendsScreen({
     super.key,
@@ -82,6 +86,29 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
     ),
   );
 
+  /// Everybody who is marked now. The scores follow, or are missing without a
+  /// connection.
+  List<Rival> _rivals(FriendsHome home) {
+    final known = ref.watch(rivalsProvider).valueOrNull?.all ?? const [];
+    final names = {for (final r in known) r.name};
+    return [
+      for (final r in known)
+        if (home.rivals.contains(r.name)) r,
+      for (final name in home.rivals)
+        if (!names.contains(name)) Rival(name, races: null),
+    ];
+  }
+
+  void _show(_List l) {
+    setState(() {
+      list = l;
+      page = 1;
+    });
+    if (l != _List.rivals) return;
+    if (ref.read(rivalsProvider).hasError) ref.invalidate(rivalsProvider);
+    unawaited(ref.read(rivalsProvider.notifier).look());
+  }
+
   List<_Row> _rows(FriendsHome home) => switch (list) {
     _List.friends => [
       for (final f in home.friends)
@@ -137,6 +164,30 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
           ],
         ),
     ],
+    _List.rivals => [
+      for (final r in _rivals(home))
+        _Row(
+          r.name,
+          detail: switch (r) {
+            Rival(:final beaten?) =>
+              'Beat your best time: ${beaten.toStringAsFixed(2)} s',
+            Rival(races: null) => 'Your rival',
+            Rival(races: 0) => 'No race together yet',
+            _ =>
+              'You ${r.me}  ·  Them ${r.them}  ·  '
+                  '${r.races == 1 ? '1 race' : '${r.races} races'}',
+          },
+          accent: r.beaten == null ? HUi.mist : HUi.gold,
+          buttons: [
+            _button(
+              Icons.compare_arrows_rounded,
+              'Side by side with ${r.name}',
+              () => widget.onCompare(r.name),
+            ),
+            _moreButton(r.name),
+          ],
+        ),
+    ],
     _List.recent => [
       for (final name in home.recent)
         _Row(
@@ -172,6 +223,11 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
   Widget build(BuildContext context) {
     final loaded = ref.watch(friendsProvider);
     final home = loaded.valueOrNull;
+    ref.listen(rivalsProvider, (_, next) {
+      if (list == _List.rivals && next.hasValue) {
+        unawaited(ref.read(rivalsProvider.notifier).look());
+      }
+    });
     return OnlinePage(
       children: [
         Row(
@@ -230,6 +286,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
   static const _perPage = 8;
 
   Widget _lists(FriendsHome home) {
+    final news = rivalNews(context, ref);
     final rows = _rows(home);
     final pages = rows.isEmpty ? 1 : (rows.length + _perPage - 1) ~/ _perPage;
     // The list may have become shorter meanwhile.
@@ -252,14 +309,12 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
                         '${l.label}  ${home.friends.length}',
                       _List.requests when home.asking.isNotEmpty =>
                         '${l.label}  ${home.asking.length}',
+                      _List.rivals when news > 0 => '${l.label}  $news',
                       _ => l.label,
                     },
                     size: 14,
                     selected: l == list,
-                    onTap: () => setState(() {
-                      list = l;
-                      page = 1;
-                    }),
+                    onTap: () => _show(l),
                   ),
                 ),
               ],
@@ -271,9 +326,12 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
           child: rows.isEmpty
               ? OnlineNote(switch (list) {
                   _List.friends =>
-                    'No friends yet.\nAdd one by pilot name, or look at your '
-                        'last rivals.',
+                    'No friends yet.\nAdd one by pilot name, or look at '
+                        'recent pilots.',
                   _List.requests => 'No open requests.',
+                  _List.rivals =>
+                    'No rivals yet.\nMark a pilot in the menu beside their '
+                        'name, and hear when they beat your best time.',
                   _List.recent => 'Pilots you race appear here.',
                   _List.blocked => 'You have not blocked anybody.',
                 })

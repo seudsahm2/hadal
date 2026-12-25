@@ -25,6 +25,12 @@ import 'compare_pilots_test.dart' show pair, pilot;
 class _Database {
   Map<String, dynamic>? home = page();
   Object? answer = 'sent';
+
+  /// What my_rivals knows about the marked pilots.
+  List<Map<String, Object?>> rivals = [];
+
+  /// The function that fails.
+  String? noAnswer;
   bool offline = false;
   Duration trip = const Duration(milliseconds: 50);
 
@@ -43,7 +49,8 @@ class _Database {
     Map<String, Object?> params = const {},
   ]) async {
     calls.add((function, params));
-    if (offline) throw TimeoutException('offline');
+    if (offline || function == noAnswer) throw TimeoutException('offline');
+    if (function == 'my_rivals') return {'at': 'then', 'rivals': rivals};
     if (function != 'friend_home') {
       final now = answer;
       await Future<void>.delayed(trip);
@@ -64,6 +71,7 @@ class _Database {
     List<String> waiting = const [],
     List<String> blocked = const [],
     List<String> recent = const [],
+    List<String> rivals = const [],
     List<Map<String, dynamic>> invites = const [],
   }) => {
     'named': named,
@@ -72,12 +80,26 @@ class _Database {
     'waiting': waiting,
     'blocked': blocked,
     'recent': recent,
+    'rivals': rivals,
     'invites': invites,
   };
 }
 
 Map<String, dynamic> friend(String name, [String now = 'here', int? points]) =>
     {'name': name, 'now': now, 'points': points};
+
+Map<String, Object?> rival(
+  String name, {
+  int me = 0,
+  int them = 0,
+  double? beaten,
+}) => {
+  'name': name,
+  'races': me + them,
+  'me': me,
+  'them': them,
+  'beaten': beaten,
+};
 
 void main() {
   setUpAll(() => HadalStorageService.instance.init());
@@ -234,7 +256,14 @@ void main() {
         waiting: ['KELP'],
         recent: ['RAY', 'WWWWWWWWWWMM'],
         blocked: ['PIKE'],
+        rivals: ['KELP', 'MARLIN', 'NAUTILUS_123', 'WWWWWWWWWWWW'],
       );
+      db.rivals = [
+        rival('WWWWWWWWWWWW', me: 3, beaten: 48.5),
+        rival('NAUTILUS_123', me: 102, them: 98),
+        rival('KELP'),
+        rival('MARLIN', them: 1),
+      ];
       await openFriends(tester, size: size);
       expect(find.text('In the menus'), findsOneWidget);
       expect(find.text('Racing'), findsOneWidget);
@@ -245,9 +274,15 @@ void main() {
       expect(find.text('Asks to be friends'), findsNWidgets(2));
       expect(find.text('Waiting for an answer'), findsOneWidget);
       await shot(tester, 'requests-$w');
-      await tap(tester, find.text('Last rivals'));
-      expect(find.text('Raced you lately'), findsNWidgets(2));
+      await tap(tester, find.text('Rivals  1'));
+      expect(find.text('Beat your best time: 48.50 s'), findsOneWidget);
+      expect(find.text('You 102  ·  Them 98  ·  200 races'), findsOneWidget);
+      expect(find.text('No race together yet'), findsOneWidget);
+      expect(find.text('You 0  ·  Them 1  ·  1 race'), findsOneWidget);
       await shot(tester, 'rivals-$w');
+      await tap(tester, find.text('Recent pilots'));
+      expect(find.text('Raced you lately'), findsNWidgets(2));
+      await shot(tester, 'recent-$w');
       await tap(tester, find.text('Blocked').first);
       expect(find.text('PIKE'), findsOneWidget);
       await tap(tester, find.text('ADD FRIEND'));
@@ -260,6 +295,88 @@ void main() {
       await shot(tester, 'nobody-$w');
       expect(tester.takeException(), isNull);
     }
+  });
+
+  testWidgets('A beaten record is told until the pilot looks', (tester) async {
+    db
+      ..home = _Database.page(rivals: ['KELP', 'RAY'])
+      ..rivals = [rival('KELP', beaten: 48.5), rival('RAY', me: 1)];
+    await openLobby(tester);
+    Finder badge() =>
+        find.byWidgetPredicate((w) => w is Badge && w.isLabelVisible);
+    expect(badge(), findsOneWidget);
+    await tap(tester, labelled('Friends'));
+    expect(find.text('Rivals  1'), findsOneWidget);
+    // Only looking at them counts as seen.
+    expect(db.acts.map((c) => c.$1), everyElement('my_rivals'));
+    await tap(tester, find.text('Rivals  1'));
+    expect(db.acts.last.$1, 'see_rivals');
+    expect(db.acts.last.$2, {'p_at': 'then'});
+    // It can still be read, but does not ask for attention any more.
+    expect(find.text('Beat your best time: 48.50 s'), findsOneWidget);
+    expect(find.text('Rivals'), findsOneWidget);
+    final asked = db.acts.length;
+    await tap(tester, labelled('Side by side with KELP'));
+    expect(find.byType(ComparePilotsScreen), findsOneWidget);
+    await tap(tester, labelled('Back'));
+    await tap(tester, labelled('Back'));
+    expect(find.byType(FriendsScreen), findsNothing);
+    expect(badge(), findsNothing);
+    expect(db.acts.skip(asked).where((c) => c.$1 == 'see_rivals'), isEmpty);
+  });
+
+  testWidgets('A pilot is marked and taken back in their menu', (tester) async {
+    db
+      ..home = _Database.page(friends: [friend('MARLIN')])
+      ..answer = 'marked';
+    await openFriends(tester);
+    await tap(tester, labelled('More about MARLIN'));
+    db
+      ..home = _Database.page(friends: [friend('MARLIN')], rivals: ['MARLIN'])
+      ..rivals = [rival('MARLIN', me: 2)];
+    // Nobody is marked, so there was nothing to ask.
+    expect(db.acts, isEmpty);
+    await tap(tester, find.text('MARK AS RIVAL'));
+    expect(db.acts.first.$1, 'mark_rival');
+    expect(db.acts.first.$2, {'p_name': 'MARLIN', 'p_yes': true});
+    expect(find.textContaining('MARLIN is your rival.'), findsOneWidget);
+    await tap(tester, find.text('Rivals'));
+    expect(find.text('You 2  ·  Them 0  ·  2 races'), findsOneWidget);
+    db
+      ..home = _Database.page(friends: [friend('MARLIN')])
+      ..answer = 'gone';
+    await tap(tester, labelled('More about MARLIN'));
+    await tap(tester, find.text('NOT A RIVAL'));
+    expect(db.acts.last.$2, {'p_name': 'MARLIN', 'p_yes': false});
+    expect(find.textContaining('No rivals yet'), findsOneWidget);
+  });
+
+  testWidgets('Rivals without their scores, and then with them', (
+    tester,
+  ) async {
+    db
+      ..home = _Database.page(rivals: ['KELP', 'RAY'])
+      ..rivals = [rival('KELP', me: 1), rival('RAY', me: 2)]
+      ..noAnswer = 'my_rivals';
+    await openFriends(tester);
+    await tap(tester, find.text('Rivals'));
+    expect(find.text('KELP'), findsOneWidget);
+    // Unknown is not the same as none.
+    expect(find.text('No race together yet'), findsNothing);
+    db.noAnswer = null;
+    await tap(tester, find.text('Friends').last);
+    await tap(tester, find.text('Rivals'));
+    expect(find.text('You 1  ·  Them 0  ·  1 race'), findsOneWidget);
+
+    // One is taken back, and the connection is gone again.
+    db
+      ..home = _Database.page(rivals: ['RAY'])
+      ..noAnswer = 'my_rivals';
+    await tester.pump(FriendsWatch.every);
+    await settle(tester);
+    expect(find.text('KELP'), findsNothing);
+    expect(find.text('You 2  ·  Them 0  ·  2 races'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('More friends than a page, and the page that went away', (
@@ -760,6 +877,12 @@ void main() {
       ),
     );
     expect(find.text('RACE INVITE'), findsOneWidget);
+    db.rivals = [rival('KELP', beaten: 48.5)];
+    await later(_Database.page(asking: ['RAY'], rivals: ['KELP']));
+    expect(find.text('FRIEND REQUEST'), findsOneWidget);
+    await later(_Database.page(rivals: ['KELP']));
+    expect(find.text('RECORD BEATEN'), findsOneWidget);
+    await shot(tester, 'home-record');
     await later(_Database.page());
     expect(find.text('2–6 PILOTS'), findsOneWidget);
   });

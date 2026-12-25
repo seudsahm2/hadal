@@ -31,6 +31,7 @@ class FriendsHome {
     this.waiting = const [],
     this.blocked = const [],
     this.recent = const [],
+    this.rivals = const [],
     this.invites = const [],
   });
   FriendsHome.fromJson(Map<String, dynamic> json)
@@ -47,6 +48,7 @@ class FriendsHome {
       waiting = _names(json['waiting']),
       blocked = _names(json['blocked']),
       recent = _names(json['recent']),
+      rivals = _names(json['rivals'] ?? const <Object>[]),
       invites = [
         for (final i in json['invites'] as List)
           (name: i['name'] as String, code: i['code'] as String),
@@ -66,6 +68,9 @@ class FriendsHome {
 
   /// Rivals of the last races who are none of the above.
   final List<String> recent;
+
+  /// Whom this pilot marked, friends or not.
+  final List<String> rivals;
 
   /// Friends who wait in a private room, the newest first.
   final List<({String name, String code})> invites;

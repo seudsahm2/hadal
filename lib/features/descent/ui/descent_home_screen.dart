@@ -2,6 +2,7 @@ import '../render/frame_policy.dart';
 import '../render/graphics_settings.dart';
 import 'package:hadal/core/ui/tap_gate.dart';
 import 'package:hadal/features/multiplayer/data/friends.dart';
+import 'package:hadal/features/multiplayer/data/rivals.dart';
 import 'package:hadal/features/multiplayer/presentation/shelf_battle_screen.dart';
 import 'package:hadal/features/multiplayer/data/running_race.dart';
 import 'dart:async';
@@ -662,10 +663,15 @@ class _DescentHomeScreenState extends ConsumerState<DescentHomeScreen>
                                   Expanded(
                                     child: Consumer(
                                       builder: (context, ref, _) {
-                                        final news = friendsOnScreen(
-                                          context,
-                                          ref,
-                                        )?.news;
+                                        final beaten = rivalNews(context, ref);
+                                        final news =
+                                            friendsOnScreen(
+                                              context,
+                                              ref,
+                                            )?.news ??
+                                            (beaten > 0
+                                                ? 'Record beaten'
+                                                : null);
                                         return ChunkyButton(
                                           label: 'MULTIPLAYER',
                                           sublabel: news ?? '2–6 pilots',

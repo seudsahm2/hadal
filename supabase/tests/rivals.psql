@@ -1,0 +1,217 @@
+-- Only run with tools/test_database.ps1 in its new private cluster.
+\ir bootstrap.psql
+\ir ../migrations/001_hadal_schema.sql
+\ir ../migrations/20261218113440_guest_boundaries.sql
+\ir ../migrations/20261221195316_reserve_battle_names.sql
+\ir ../migrations/20261224143118_race_results.sql
+\ir ../migrations/20261224155115_cloud_saves.sql
+\ir ../migrations/20261224163040_delete_account.sql
+\ir ../migrations/20261224194559_race_counts.sql
+\ir ../migrations/20261225010005_race_pairs.sql
+\ir ../migrations/20261225082633_ratings.sql
+\ir ../migrations/20261225121526_rank_progress.sql
+\ir ../migrations/20261225133240_pilot_profile.sql
+\ir ../migrations/20261225141004_leaderboards.sql
+\ir ../migrations/20261225152401_compare_pilots.sql
+\ir ../migrations/20261225163657_friends.sql
+\ir ../migrations/20261225184750_reports.sql
+\ir ../migrations/20261225195815_rivals.sql
+
+create function public.pilot(n integer) returns uuid language sql immutable as
+  $$ select ('00000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid $$;
+insert into auth.users select public.pilot(n) from generate_series(1, 40) n;
+insert into public.battle_names select public.pilot(n), 'Pilot' || n from generate_series(1, 40) n;
+
+create function public.ask(n integer, p_call text) returns jsonb language plpgsql as $$
+declare v jsonb;
+begin
+  perform set_config('request.jwt.claim.sub', coalesce(public.pilot(n)::text, ''), true);
+  perform set_config('request.jwt.claim.role', 'authenticated', true);
+  set local role authenticated;
+  execute 'select to_jsonb(' || p_call || ')' into v;
+  reset role;
+  return v;
+end $$;
+create function public.same(p_what text, p_got anyelement, p_want anyelement) returns void
+language plpgsql as $$
+begin
+  if p_got is distinct from p_want then
+    raise exception '%: got %, expected %', p_what, p_got, p_want;
+  end if;
+end $$;
+-- p_times in the order of p_pilots, null for one who did not finish.
+create function public.race(p_pilots integer[], p_times numeric[], p_age integer,
+  p_mode text default 'quick', p_rules integer default 4, p_laps integer default 1)
+returns void language plpgsql as $$
+declare v_id uuid := gen_random_uuid();
+begin
+  -- Nobody races alone.
+  if cardinality(p_pilots) = 1 then
+    p_pilots := p_pilots || 40;
+    p_times := p_times || null::numeric;
+  end if;
+  perform public.record_race(v_id, jsonb_build_object('mode', p_mode,
+    'outcome', 'finished', 'rules', p_rules, 'seed', 42, 'laps', p_laps, 'seats',
+    (select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('seat', i - 1,
+      'pilot', public.pilot(p), 'ship', 'rov7',
+      'status', case when t is null then 'dnf' else 'finished' end,
+      'place', case when t is not null then
+        1 + (select count(*) from unnest(p_times) o where o < t) end,
+      'time', t))) from unnest(p_pilots, p_times) with ordinality x(p, t, i))), 'inputs');
+  update public.races set recorded_at = now() - make_interval(mins => p_age) where id = v_id;
+end $$;
+create function public.mark(n integer, p_name text, p_yes boolean default true) returns text
+language sql as $$ select public.ask(n,
+  format('public.mark_rival(%L, %L)', p_name, p_yes)) #>> '{}' $$;
+-- One rival as the app of pilot n gets it.
+create function public.rival(n integer, p_name text, p_rules integer default 4) returns jsonb
+language sql as $$ select x from jsonb_array_elements(
+  public.ask(n, format('public.my_rivals(%s)', p_rules)) -> 'rivals') x where x ->> 'name' = p_name $$;
+create function public.beaten(n integer, p_name text) returns numeric
+language sql as $$ select (public.rival(n, p_name) ->> 'beaten')::numeric $$;
+-- Moves the last look into the past, where the test can put races after it.
+create function public.looked(n integer, p_age integer) returns void language sql as $$
+  update public.pilot_rivals set seen_at = now() - make_interval(mins => p_age)
+  where pilot_id = public.pilot(n) $$;
+
+do $$
+declare v jsonb;
+begin
+  -- Pilot 1 flew 50. Pilot 2 was ahead before the mark, pilot 3 was not.
+  perform public.race(array[1, 4], array[50, 60], 100);
+  perform public.race(array[2, 3], array[48, 55], 90);
+  perform public.same('mark', public.mark(1, 'pilot2'), 'marked');
+  perform public.same('mark twice', public.mark(1, 'Pilot2'), 'marked');
+  perform public.same('mark another', public.mark(1, 'Pilot3'), 'marked');
+  perform public.same('nobody', public.mark(1, 'Nobody'), 'unknown');
+  perform public.same('oneself', public.mark(1, 'Pilot1'), 'self');
+  perform public.same('names', public.ask(1, 'public.friend_home()') -> 'rivals',
+    '["Pilot2", "Pilot3"]'::jsonb);
+  perform public.same('private', public.ask(2, 'public.friend_home()') -> 'rivals', '[]'::jsonb);
+  perform public.same('never raced', public.rival(1, 'Pilot2'),
+    '{"name": "Pilot2", "beaten": null, "races": 0, "me": 0, "them": 0}'::jsonb);
+
+  -- Races of both, also with friends and also not finished.
+  perform public.race(array[1, 2], array[70, 71], 80);
+  perform public.race(array[2, 1], array[70, null], 80);
+  perform public.race(array[1, 2], array[70, null], 80);
+  perform public.race(array[1, 2], array[70, 71], 80, 'private');
+  perform public.race(array[1, 2], array[70, 70], 80);
+  perform public.same('together', public.rival(1, 'Pilot2'),
+    '{"name": "Pilot2", "beaten": null, "races": 5, "me": 3, "them": 1}'::jsonb);
+  perform public.same('the pair page agrees', public.ask(1, 'public.compare_pilots(''Pilot2'', 4)') -> 'together',
+    '{"races": 5, "me": 3, "them": 1}'::jsonb);
+
+  -- Times that do not count: with friends, more laps, other rules, the same
+  -- time as the app shows it.
+  perform public.looked(1, 60);
+  perform public.race(array[3], array[41], 50, 'private');
+  perform public.race(array[3], array[41], 50, 'quick', 4, 2);
+  perform public.race(array[3], array[41], 50, 'quick', 5);
+  perform public.race(array[3], array[49.997], 50);
+  perform public.same('no better time yet', public.beaten(1, 'Pilot3'), null::numeric);
+  perform public.race(array[3], array[49.5], 40);
+  perform public.race(array[3], array[49.25], 39);
+  perform public.race(array[2], array[47], 40);
+  perform public.same('beaten', public.beaten(1, 'Pilot3'), 49.25);
+  perform public.same('was ahead already', public.beaten(1, 'Pilot2'), null::numeric);
+  perform public.same('first in the list', public.ask(1, 'public.my_rivals(4)') #>> '{rivals,0,name}', 'Pilot3');
+  perform public.same('not under other rules', public.rival(1, 'Pilot3', 5) -> 'beaten', 'null'::jsonb);
+
+  -- Taken back, it is no news any more. Beaten again, it is.
+  perform public.race(array[1], array[49], 30);
+  perform public.same('taken back', public.beaten(1, 'Pilot3'), null::numeric);
+  perform public.race(array[3], array[48.5], 20);
+  perform public.same('beaten again', public.beaten(1, 'Pilot3'), 48.5);
+  -- Better than before, and still behind.
+  perform public.race(array[1], array[48.75], 15);
+  perform public.same('still beaten', public.beaten(1, 'Pilot3'), 48.5);
+
+  -- Hidden pilots show no times, except to friends.
+  update public.battle_names set listed = false where pilot_id = public.pilot(3);
+  perform public.same('hidden', public.rival(1, 'Pilot3') - 'name',
+    '{"beaten": null, "races": 0, "me": 0, "them": 0}'::jsonb);
+  perform public.ask(1, 'public.ask_friend(''Pilot3'')');
+  perform public.same('asked is no friend', public.beaten(1, 'Pilot3'), null::numeric);
+  perform public.ask(3, 'public.ask_friend(''Pilot1'')');
+  perform public.same('hidden friend', public.beaten(1, 'Pilot3'), 48.5);
+
+  -- Seen up to a moment. What came after it is still told.
+  perform public.ask(1, format('public.see_rivals(%L)', now() - interval '25 minutes'));
+  perform public.same('not seen yet', public.beaten(1, 'Pilot3'), 48.5);
+  perform public.ask(1, format('public.see_rivals(%L)', now() - interval '10 minutes'));
+  perform public.same('seen', public.beaten(1, 'Pilot3'), null::numeric);
+  perform public.ask(1, format('public.see_rivals(%L)', now() - interval '25 minutes'));
+  perform public.same('stays seen', public.beaten(1, 'Pilot3'), null::numeric);
+  perform public.ask(1, format('public.see_rivals(%L)', now() + interval '1 day'));
+  perform public.same('not into the future', (select max(seen_at) <= now()
+    from public.pilot_rivals), true);
+
+  -- Seeing is a matter of one pilot.
+  perform public.mark(4, 'Pilot3');
+  perform public.looked(4, 25);
+  perform public.ask(1, 'public.see_rivals(now())');
+  perform public.same('others still have to look', (select seen_at < now()
+    from public.pilot_rivals where pilot_id = public.pilot(4)), true);
+
+  -- Blocked, and back.
+  perform public.ask(1, 'public.block_pilot(''Pilot2'', true)');
+  perform public.same('blocked is hidden', public.rival(1, 'Pilot2'), null::jsonb);
+  perform public.same('nor by name', public.ask(1, 'public.friend_home()') -> 'rivals', '["Pilot3"]'::jsonb);
+  perform public.same('cannot be marked', public.mark(1, 'Pilot2'), 'blocked');
+  perform public.ask(1, 'public.block_pilot(''Pilot2'', false)');
+  perform public.same('is back', public.rival(1, 'Pilot2') ->> 'name', 'Pilot2');
+
+  perform public.mark(4, 'Pilot2');
+  perform public.same('unmark', public.mark(1, 'Pilot2', false), 'gone');
+  perform public.same('unmarked', public.rival(1, 'Pilot2'), null::jsonb);
+  perform public.same('only for oneself', public.rival(4, 'Pilot2') ->> 'name', 'Pilot2');
+
+  -- Twenty, and the ones that are marked already may be marked again.
+  for i in 5..23 loop
+    perform public.same('mark ' || i, public.mark(1, 'Pilot' || i), 'marked');
+  end loop;
+  perform public.same('full', public.mark(1, 'Pilot24'), 'full');
+  perform public.same('still marked', public.mark(1, 'Pilot23'), 'marked');
+  perform public.same('others have room', public.mark(2, 'Pilot24'), 'marked');
+
+  -- A pilot without a time is told nothing.
+  perform public.mark(30, 'Pilot2');
+  perform public.looked(30, 100);
+  perform public.same('no own time', public.beaten(30, 'Pilot2'), null::numeric);
+  perform public.race(array[30], array[80], 10);
+  perform public.same('was faster before that', public.beaten(30, 'Pilot2'), null::numeric);
+  -- Beaten in the race that set the own time.
+  perform public.mark(31, 'Pilot32');
+  perform public.looked(31, 100);
+  perform public.race(array[32, 31], array[60, 61], 10);
+  perform public.same('in the same race', public.beaten(31, 'Pilot32'), 60::numeric);
+
+  -- Gone accounts leave nothing behind.
+  delete from auth.users where id in (public.pilot(1), public.pilot(24));
+  perform public.same('deleted', (select count(*) from public.pilot_rivals
+    where pilot_id = public.pilot(1) or rival_id = public.pilot(24)), 0::bigint);
+end $$;
+
+-- Only the three functions of the app, and only signed in.
+do $$
+declare f text;
+begin
+  foreach f in array array['public.my_rivals(4)', 'public.see_rivals(now())',
+    'public.mark_rival(''Pilot5'', true)'] loop
+    begin
+      perform public.ask(null, f);
+      raise exception '% answers without a pilot', f;
+    exception when insufficient_privilege then null;
+    end;
+    perform public.same('anon ' || f, has_function_privilege('anon',
+      (split_part(f, '(', 1) || case split_part(f, '(', 1) when 'public.my_rivals' then '(integer)'
+        when 'public.see_rivals' then '(timestamptz)' else '(text, boolean)' end)::regprocedure, 'execute'), false);
+  end loop;
+  perform public.same('table', has_table_privilege('authenticated', 'public.pilot_rivals', 'select'), false);
+  for f in select unnest(array['public.rivals_of(uuid)', 'public.races_together(uuid, uuid)',
+    'public.lap_times(uuid, integer)']) loop
+    perform public.same(f, has_function_privilege('authenticated', f::regprocedure, 'execute'), false);
+  end loop;
+end $$;
+\echo Rival checks passed

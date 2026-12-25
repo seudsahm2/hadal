@@ -85,7 +85,7 @@ Read this section and the latest entry in [the work log](ONLINE_BATTLE_LOG.md) b
 ## 08 · Friends and rivals
 
 - [~] P08.1 Friends by pilot name, requests, who is here or racing, invites into a private room, last rivals, blocking and limits done on 25 December and live in the database. An invite to a pilot whose game is closed waits up to five minutes, there are no messages to closed apps. Open: two real phones. Search by pilot ID or name, requests, presence, invitations and recent racers. Rate-limit requests, respect blocks and test offline recipients.
-- [ ] P08.2 Mark favorite rivals, display head-to-head records, offer rematches, opt-in friend record alerts and challenge recorded ghosts.
+- [~] P08.2 Favourite rivals with the score against each and an alert when one beats the best time, since 25 December and live in the database. Rematches came with P03.4, the pair page with P07.5. Recorded ghosts moved to P12.3. Open: seen on a real phone. Mark favorite rivals, display head-to-head records, offer rematches, opt-in friend record alerts and challenge recorded ghosts.
 - [~] P08.3 Quick messages, mute, report and block since 25 December, version 43. Fixed messages only, never during a race. The developer reads the reports in the database. Open: tried on two real phones. Add quick communications, underwater emotes, mute, report and blocking. Build moderation review before enabling public communication.
 - [ ] P08.4 Introduce optional crews, roles and team boards once group queues can sustain them.
 
@@ -114,7 +114,7 @@ Read this section and the latest entry in [the work log](ONLINE_BATTLE_LOG.md) b
 
 - [ ] P12.1 Pilot six-week seasons with rank rewards, exclusive skins, Hall of Fame and permanent champion records. Schedule weekend tournaments and weekly ocean championships.
 - [ ] P12.2 Rotate 2v2 and 3v3 Team Warfare, Elimination, Survival Race and multi-race Championship. Publish scoring and tiebreaks. Monitor queue fragmentation.
-- [ ] P12.3 Add Time Attack with verified ghosts and cooperative Guardian Hunt. Schedule special invasions, community bosses, country competitions, double-Lumen weekends, weather and lighting variants and future ocean launches.
+- [ ] P12.3 Add Time Attack with verified ghosts, also of rivals (from P08.2, the developer first decides whether ghosts are wanted), and cooperative Guardian Hunt. Schedule special invasions, community bosses, country competitions, double-Lumen weekends, weather and lighting variants and future ocean launches.
 
 ## 13 · Operations and release
 

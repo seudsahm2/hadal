@@ -6,6 +6,7 @@ import 'package:hadal/features/descent/ui/hadal_ui.dart';
 import 'package:hadal/features/multiplayer/data/battle_session.dart';
 import 'package:hadal/features/multiplayer/data/battle_transport.dart';
 import 'package:hadal/features/multiplayer/data/friends.dart';
+import 'package:hadal/features/multiplayer/data/rivals.dart';
 import 'package:hadal/features/multiplayer/data/ranked_standing.dart';
 import 'package:hadal/features/multiplayer/domain/ranked_rules.dart';
 import 'package:hadal/features/multiplayer/presentation/online_page.dart';
@@ -128,10 +129,15 @@ class _Header extends ConsumerWidget {
     final inRoom =
         lobby.session?.stage == BattleStage.queued &&
         lobby.session!.roomCode.isNotEmpty;
-    return _row(asking: home?.asking.isNotEmpty == true, inRoom: inRoom);
+    return _row(
+      news:
+          home?.asking.isNotEmpty == true ||
+          !inRoom && rivalNews(context, ref) > 0,
+      inRoom: inRoom,
+    );
   }
 
-  Widget _row({required bool asking, required bool inRoom}) => Row(
+  Widget _row({required bool news, required bool inRoom}) => Row(
     children: [
       Semantics(
         button: true,
@@ -169,7 +175,7 @@ class _Header extends ConsumerWidget {
           button: true,
           label: inRoom ? 'Invite friends' : 'Friends',
           child: Badge(
-            isLabelVisible: asking,
+            isLabelVisible: news,
             backgroundColor: HUi.coral,
             child: HIconButton(
               icon: inRoom

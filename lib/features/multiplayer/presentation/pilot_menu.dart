@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hadal/features/descent/ui/hadal_ui.dart';
 import 'package:hadal/features/multiplayer/data/friends.dart';
 import 'package:hadal/features/multiplayer/data/muted_pilots.dart';
+import 'package:hadal/features/multiplayer/data/rivals.dart';
 import 'package:hadal/features/multiplayer/presentation/choice_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -49,7 +50,7 @@ Future<void> blockPilot(
   'p_block': block,
 }, (_) => block ? '$name is blocked.' : '$name is not blocked any more.');
 
-enum _Do { compare, ask, drop, mute, report, block }
+enum _Do { compare, ask, drop, rival, mute, report, block }
 
 /// Everything a pilot can do about another one.
 Future<void> openPilotMenu(
@@ -62,6 +63,7 @@ Future<void> openPilotMenu(
   final home = ref.read(friendsProvider).valueOrNull;
   final friend = home?.isFriend(name) == true;
   final blocked = home?.blocked.contains(name) == true;
+  final rival = home?.rivals.contains(name) == true;
   final muted = ref.read(mutedProvider).names.contains(name);
   final choice = await choose(
     context,
@@ -86,6 +88,12 @@ Future<void> openPilotMenu(
           icon: Icons.person_add_alt_1_rounded,
           tone: ChunkyTone.teal,
         ),
+      if (home != null && !blocked)
+        Choice(
+          _Do.rival,
+          rival ? 'Not a rival' : 'Mark as rival',
+          icon: rival ? Icons.star_rounded : Icons.star_outline_rounded,
+        ),
       Choice(
         _Do.mute,
         muted ? 'Show messages' : 'Mute',
@@ -102,7 +110,7 @@ Future<void> openPilotMenu(
     ],
     note:
         'Blocked pilots cannot send you requests, invites or messages. '
-        'Nobody is told that you mute, block or report them.',
+        'Nobody is told that you mark, mute, block or report them.',
   );
   if (choice == null || !context.mounted) return;
   switch (choice) {
@@ -114,6 +122,11 @@ Future<void> openPilotMenu(
       await actOnFriend(context, ref, 'drop_friend', {
         'p_name': name,
       }, (_) => '$name is not your friend any more.');
+    case _Do.rival:
+      await actOnFriend(context, ref, 'mark_rival', {
+        'p_name': name,
+        'p_yes': !rival,
+      }, (answer) => markedText(name, answer));
     case _Do.mute:
       ref.read(mutedProvider.notifier).mute(name, !muted);
       tellPilot(
